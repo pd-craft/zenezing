@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "activeId": "factory-mid-handpan",
+  "presets": [
+    {
+      "id": "factory-mid-handpan",
+      "nameKind": "factory",
+      "nameBank": "mid-handpan",
+      "pinned": true,
+      "bank": "mid-handpan",
+      "rows": {},
+      "visibleFxTabs": ["input", "output"],
+      "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
+      "gestures": {
+        "version": 1,
+        "up": { "target": "space", "reverse": false, "amount": 100, "release": "hold" },
+        "down": { "target": "magic", "reverse": false, "amount": 100, "release": "hold" },
+        "left": { "target": "crunch", "reverse": false, "amount": 100, "release": "hold" },
+        "right": { "target": "tone", "reverse": false, "amount": 100, "release": "hold" }
+      },
+      "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
+    },
+    {
+      "id": "factory-sape",
+      "nameKind": "factory",
+      "nameBank": "sape",
+      "pinned": true,
+      "bank": "sape",
+      "rows": {},
+      "visibleFxTabs": ["input", "output"],
+      "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
+      "gestures": {
+        "version": 1,
+        "up": { "target": "space", "reverse": false, "amount": 100, "release": "hold" },
+        "down": { "target": "magic", "reverse": false, "amount": 100, "release": "hold" },
+        "left": { "target": "crunch", "reverse": false, "amount": 100, "release": "hold" },
+        "right": { "target": "tone", "reverse": false, "amount": 100, "release": "hold" }
+      },
+      "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
+    },
+    {
+      "id": "factory-electro-flute",
+      "nameKind": "factory",
+      "nameBank": "electro-flute",
+      "pinned": true,
+      "bank": "electro-flute",
+      "rows": {},
+      "visibleFxTabs": ["input", "output"],
+      "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
+      "gestures": {
+        "version": 1,
+        "up": { "target": "space", "reverse": false, "amount": 100, "release": "hold" },
+        "down": { "target": "magic", "reverse": false, "amount": 100, "release": "hold" },
+        "left": { "target": "crunch", "reverse": false, "amount": 100, "release": "hold" },
+        "right": { "target": "tone", "reverse": false, "amount": 100, "release": "hold" }
+      },
+      "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
+    },
+    {
+      "id": "factory-mid-handpan-shimmer",
+      "nameKind": "factory",
+      "nameBank": "mid-handpan",
+      "pinned": true,
+      "bank": "mid-handpan",
+      "rows": { "shimmer.amount": 70, "reverb.mix": 60 },
+      "visibleFxTabs": ["input", "shimmer", "reverb", "output"],
+      "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
+      "gestures": {
+        "version": 1,
+        "up": { "target": "space", "reverse": false, "amount": 100, "release": "hold" },
+        "down": { "target": "magic", "reverse": false, "amount": 100, "release": "hold" },
+        "left": { "target": "crunch", "reverse": false, "amount": 100, "release": "hold" },
+        "right": { "target": "tone", "reverse": false, "amount": 100, "release": "hold" }
+      },
+      "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
+    }
+  ]
+}

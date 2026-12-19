@@ -1,0 +1,26 @@
+package com.dpcraft.zenezing
+
+import android.content.res.AssetManager
+import android.util.Log
+import com.dpcraft.zenezing.services.assets.api.AssetRead
+import com.dpcraft.zenezing.services.assets.api.AssetSource
+import java.io.FileNotFoundException
+import java.io.IOException
+
+/** The APK's assets (the bank samples the build copies in). Loader thread. */
+class AndroidAssetSource(private val assets: AssetManager) : AssetSource {
+    @Suppress("SwallowedException") // Missing optional asset (e.g. a bank's medium layer) maps to AssetRead.Missing.
+    override fun read(path: String): AssetRead =
+        try {
+            AssetRead.Bytes(assets.open(path).use { it.readBytes() })
+        } catch (e: FileNotFoundException) {
+            AssetRead.Missing
+        } catch (e: IOException) {
+            Log.w(TAG, "ZENEZING bank: unreadable asset $path", e)
+            AssetRead.Unreadable
+        }
+
+    private companion object {
+        const val TAG = "ZENEZING"
+    }
+}
