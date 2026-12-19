@@ -1,0 +1,179 @@
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <memory>
+#include <vector>
+
+#include "dsp/mixer_kernel.h"
+
+namespace zenezing {
+namespace {
+
+constexpr int32_t kRate = 48000;
+constexpr int32_t kBlock = 256;
+// Parameter ids: 0 bus volume, 1 bus pitch, 2 the Lowpass mix (unread), 3 Damping (s), 4 Choke (ms).
+constexpr int32_t kDamping = 3, kChoke = 4;
+// Buses (children first, the kernel's processing order): 0 and 1 pad buses (a Lowpass each), 2 a bus without one,
+// 3 the output.
+constexpr int32_t kPadA = 0, kPadB = 1, kPlain = 2, kOutput = 3;
+
+// The kernel with this file's four buses; `with_roles` false: no Damping and Choke parameters.
+std::unique_ptr<MixerKernel> make_kernel(bool with_roles) {
+    static const float initial[] = {0.0f, 1.0f, 0.0f, 0.0f, 0.0f};
+    static const EffectDefinition lowpass{EffectKind::Lowpass, nullptr, 0, 2, false, false};
+    BusDefinition buses[4];
+    for (int32_t i = 0; i < 4; i++) {
+        buses[i].parent = i == kOutput ? -1 : kOutput;
+        buses[i].is_output = i == kOutput;
+        buses[i].volume_parameter = 0;
+        buses[i].pitch_parameter = 1;
+        bool pad = i == kPadA || i == kPadB;
+        buses[i].effects = pad ? &lowpass : nullptr;
+        buses[i].effect_count = pad ? 1 : 0;
+    }
+    MixerDefinition definition;
+    definition.buses = buses;
+    definition.bus_count = 4;
+    definition.initial_values = initial;
+    definition.parameter_count = 5;
+    if (with_roles) {
+        definition.damping = kDamping;
+        definition.choke = kChoke;
+    }
+    auto kernel = std::make_unique<MixerKernel>();
+    EXPECT_TRUE(kernel->create(definition));
+    kernel->configure(kRate, kBlock);
+    return kernel;
+}
+
+int32_t frames_of(float seconds) { return static_cast<int32_t>(seconds * kRate) / kBlock * kBlock; }
+
+class VoiceDamping : public ::testing::Test {
+protected:
+    // A constant mono clip of 2 s (0.25 full scale), the samples every rendered voice plays.
+    std::vector<float> clip_ = std::vector<float>(2 * kRate, .25f);
+    std::unique_ptr<MixerKernel> kernel_ = make_kernel(true);
+
+    void set(int32_t id, float value) { kernel_->set_parameter_now(id, value); }
+
+    void start(MixerKernel& target, int32_t slot, int32_t bus) {
+        Voice voice;
+        voice.clip = ClipView{clip_.data(), static_cast<int32_t>(clip_.size())};
+        voice.channels = 1;
+        voice.frequency = kRate;
+        voice.bus = bus;
+        voice.token = slot + 1;
+        target.start(slot, voice);
+    }
+    void start(int32_t slot, int32_t bus) { start(*kernel_, slot, bus); }
+
+    // Renders `frames` stereo frames and returns them interleaved.
+    static std::vector<float> render(MixerKernel& target, int32_t frames) {
+        std::vector<float> output(static_cast<size_t>(frames) * 2);
+        target.render(output.data(), frames, 2);
+        return output;
+    }
+};
+
+TEST_F(VoiceDamping, Mapping) {
+    for (float seconds : {.3f, 1.0f, 4.0f})
+        EXPECT_NEAR(kDampingFloor, std::pow(damping_step(seconds, kRate), seconds * kRate), 1e-4f) << "-60 dB at " << seconds << " s";
+    EXPECT_EQ(1.0f, damping_step(0.0f, kRate));
+    EXPECT_NEAR(kRate * .08f, choke_frames(80.0f, kRate), 1e-2f);
+    EXPECT_EQ(0.0f, choke_frames(0.0f, kRate));
+    EXPECT_EQ(kMinFadeFrames, choke_frames(.001f, kRate));  // the 2-frame floor
+}
+
+TEST_F(VoiceDamping, ChokeFadesEveryPad) {
+    set(kChoke, 80.0f);
+    start(0, kPadA);
+    start(1, kPadB);
+    EXPECT_TRUE(kernel_->voice(0).releasing) << "earlier note of another pad";
+    start(2, kPlain);
+    start(3, kPadA);
+    EXPECT_TRUE(kernel_->voice(1).releasing) << "earlier note of any pad";
+    EXPECT_EQ(choke_frames(80.0f, kRate), kernel_->voice(1).release_frames);
+    EXPECT_FALSE(kernel_->voice(3).releasing) << "the new note";
+    start(4, kPlain);
+    EXPECT_FALSE(kernel_->voice(2).releasing) << "a bus without a Lowpass is no pad";
+}
+
+TEST_F(VoiceDamping, ChokeOffAndBypassKeepNotes) {
+    start(0, kPadA);
+    start(1, kPadA);
+    EXPECT_FALSE(kernel_->voice(0).releasing) << "Choke off";
+    set(kChoke, 80.0f);
+    kernel_->set_all_effects_bypassed(true);
+    start(2, kPadA);
+    EXPECT_FALSE(kernel_->voice(0).releasing || kernel_->voice(1).releasing) << "bypass";
+}
+
+TEST_F(VoiceDamping, DampingLatchedForPadVoices) {
+    set(kDamping, 1.0f);
+    start(0, kPadA);
+    start(1, kPlain);
+    EXPECT_EQ(damping_step(1.0f, kRate), kernel_->voice(0).damp_step);
+    EXPECT_EQ(1.0f, kernel_->voice(0).damp);
+    EXPECT_EQ(1.0f, kernel_->voice(1).damp_step) << "no pad";
+    set(kDamping, 0.0f);
+    EXPECT_EQ(damping_step(1.0f, kRate), kernel_->voice(0).damp_step) << "latched at note start";
+    start(2, kPadA);
+    EXPECT_EQ(1.0f, kernel_->voice(2).damp_step) << "Damping off";
+    set(kDamping, 1.0f);
+    kernel_->set_all_effects_bypassed(true);
+    start(3, kPadA);
+    EXPECT_EQ(1.0f, kernel_->voice(3).damp_step) << "bypass";
+}
+
+TEST_F(VoiceDamping, ReleaseKeepsTheDeclick) {
+    start(0, kPadA);
+    kernel_->release(0, 1);
+    EXPECT_TRUE(kernel_->voice(0).releasing);
+    EXPECT_NEAR(kRate * kVoiceReleaseSeconds, kernel_->voice(0).release_frames, 1e-2f);
+}
+
+TEST_F(VoiceDamping, RenderDampedVoiceEndsAtItsTime) {
+    set(kDamping, .3f);
+    start(0, kPadA);
+    render(*kernel_, frames_of(.29f));
+    EXPECT_TRUE(kernel_->voice(0).active) << "still sounding before 0.3 s";
+    render(*kernel_, frames_of(.02f) + kBlock);
+    EXPECT_FALSE(kernel_->voice(0).active) << "ended by 0.3 s";
+    EXPECT_EQ(1, kernel_->completed(0)) << "completes as a natural end";
+}
+
+TEST_F(VoiceDamping, RenderChokedVoiceEndsAfterItsTime) {
+    set(kChoke, 80.0f);
+    start(0, kPadA);
+    render(*kernel_, kBlock);
+    start(1, kPadA);
+    render(*kernel_, frames_of(.07f));
+    EXPECT_TRUE(kernel_->voice(0).active) << "fading during the 80 ms";
+    render(*kernel_, frames_of(.02f) + kBlock);
+    EXPECT_FALSE(kernel_->voice(0).active) << "ended after 80 ms";
+    EXPECT_EQ(1, kernel_->completed(0));
+    EXPECT_TRUE(kernel_->voice(1).active) << "the new note plays on";
+}
+
+TEST_F(VoiceDamping, RenderReleaseEndsAfterTheDeclick) {
+    start(0, kPadA);
+    render(*kernel_, kBlock);
+    kernel_->release(0, 1);
+    render(*kernel_, 2 * kBlock);  // 512 frames > 480 (10 ms)
+    EXPECT_FALSE(kernel_->voice(0).active);
+    EXPECT_EQ(1, kernel_->completed(0));
+}
+
+TEST_F(VoiceDamping, RenderOffSoundsAsBefore) {
+    std::unique_ptr<MixerKernel> plain = make_kernel(false);
+    start(0, kPadA);
+    start(*plain, 0, kPadA);
+    start(1, kPadA);
+    start(*plain, 1, kPadA);
+    std::vector<float> before = render(*plain, frames_of(.5f));
+    EXPECT_FLOAT_EQ(.5f, before[before.size() - 2]) << "two voices of 0.25 sound";
+    EXPECT_EQ(before, render(*kernel_, frames_of(.5f))) << "Damping and Choke at 0 = no change";
+}
+
+}  // namespace
+}  // namespace zenezing

@@ -1,0 +1,7 @@
+/* Version script of libzenezing.so: the JNI entry point is the only exported symbol; everything else stays local. */
+{
+    global:
+        JNI_OnLoad;
+    local:
+        *;
+};

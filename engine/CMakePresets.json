@@ -1,0 +1,69 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "host-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "ZENEZING_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "host-asan",
+      "inherits": "host-base",
+      "displayName": "Host tests with AddressSanitizer and UndefinedBehaviorSanitizer",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+      }
+    },
+    {
+      "name": "host-tsan",
+      "inherits": "host-base",
+      "displayName": "Host tests with ThreadSanitizer",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer"
+      }
+    },
+    {
+      "name": "host-rtsan",
+      "inherits": "host-base",
+      "displayName": "Host tests with RealtimeSanitizer",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=realtime"
+      }
+    },
+    {
+      "name": "host-timing",
+      "inherits": "host-base",
+      "displayName": "Host tests without a sanitizer: the real-time ratio tests (label timing) run only here"
+    },
+    {
+      "name": "host-tidy",
+      "inherits": "host-base",
+      "displayName": "clang-tidy (.clang-tidy) over the engine core; the tests are left out (GoogleTest macros)",
+      "cacheVariables": {
+        "ZENEZING_BUILD_TESTS": "OFF",
+        "CMAKE_CXX_CLANG_TIDY": "clang-tidy"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "host-asan", "configurePreset": "host-asan" },
+    { "name": "host-tsan", "configurePreset": "host-tsan" },
+    { "name": "host-rtsan", "configurePreset": "host-rtsan" },
+    { "name": "host-timing", "configurePreset": "host-timing" },
+    { "name": "host-tidy", "configurePreset": "host-tidy" }
+  ],
+  "testPresets": [
+    { "name": "host-test-base", "hidden": true, "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error", "timeout": 300 } },
+    { "name": "host-asan", "inherits": "host-test-base", "configurePreset": "host-asan" },
+    { "name": "host-tsan", "inherits": "host-test-base", "configurePreset": "host-tsan" },
+    { "name": "host-rtsan", "inherits": "host-test-base", "configurePreset": "host-rtsan" },
+    { "name": "host-timing", "inherits": "host-test-base", "configurePreset": "host-timing" }
+  ]
+}
