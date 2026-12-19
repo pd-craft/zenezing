@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app theme: the platform's dark Material theme, with the start window in the Christmas page colour. -->
+    <style name="Theme.Zenezing" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/start_background</item>
+    </style>
+</resources>

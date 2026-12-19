@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Start window before the first frame and the system splash (Android 12+): the Christmas page top,
+         ChristmasBackground.top in composeApp ui/theme/AppTheme.kt. Keep the two equal. -->
+    <color name="start_background">#FF0A1626</color>
+</resources>
