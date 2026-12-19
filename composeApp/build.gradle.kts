@@ -7,7 +7,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "com.dpcraft.zenezing.ui"
+        namespace = "com.pdcraft.zenezing.ui"
         compileSdk {
             version = release(libs.versions.androidCompileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.androidCompileSdkMinor.get().toInt()
@@ -36,5 +36,5 @@ kotlin {
 }
 
 compose.resources {
-    packageOfResClass = "com.dpcraft.zenezing.ui.resources"
+    packageOfResClass = "com.pdcraft.zenezing.ui.resources"
 }

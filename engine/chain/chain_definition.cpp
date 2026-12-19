@@ -1,5 +1,5 @@
 // The instrument's chain and the engine parameter table, kept by hand (chain/chain_definition.h). Kotlin twin:
-// shared/src/commonMain/kotlin/com/dpcraft/zenezing/domain/catalogue/EngineTable.kt.
+// shared/src/commonMain/kotlin/com/pdcraft/zenezing/domain/catalogue/EngineTable.kt.
 #include "chain/chain_definition.h"
 
 #include <array>

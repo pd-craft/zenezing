@@ -1,5 +1,5 @@
 // The engine parameter table and the instrument's chain, kept by hand. Kotlin twin, changed in the same commit:
-// shared/src/commonMain/kotlin/com/dpcraft/zenezing/domain/catalogue/EngineTable.kt (same ids, lanes, start values and
+// shared/src/commonMain/kotlin/com/pdcraft/zenezing/domain/catalogue/EngineTable.kt (same ids, lanes, start values and
 // fingerprint; each side's fingerprint test rejects a one-sided edit).
 #pragma once
 

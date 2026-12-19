@@ -1,0 +1,90 @@
+package com.pdcraft.zenezing.ui.components
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.pdcraft.zenezing.ui.theme.AppTheme
+import com.pdcraft.zenezing.ui.theme.favouriteFaceAt
+
+/**
+ * One favourite Sound: its [label] on one line, centred, in the unchosen face of its [slot] in the row. The chosen one has the chosen look
+ * and its name in the chosen weight, so the state is never colour alone. [loadingDescription] (null when not loading) puts a spinner at
+ * the button's end, spoken as it.
+ */
+@Suppress("LongParameterList") // Flat favourite texts and state; the caller arranges the buttons.
+@Composable
+fun FavouriteButton(
+    label: String,
+    description: String,
+    selected: Boolean,
+    slot: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    loadingDescription: String? = null,
+) {
+    val theme = AppTheme.values
+    val look = theme.controls
+    val unchosenFace = favouriteFaceAt(look.favouriteFaces, slot)
+    val face = if (selected) look.chosenButton else unchosenFace
+    val contentColor by animateColorAsState(face.content, theme.motion.spec(theme.motion.selectMs))
+    Box(
+        modifier
+            .heightIn(min = theme.sizes.touchTarget)
+            .clip(look.shape)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Keyed by the Boolean: ButtonLook has no equals, so a look key would fade again whenever the theme rebuilds it.
+        Crossfade(
+            targetState = selected,
+            modifier = Modifier.matchParentSize(),
+            animationSpec = theme.motion.spec(theme.motion.selectMs),
+        ) { chosen ->
+            val chosenFace = if (chosen) look.chosenButton else unchosenFace
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .buttonFace(chosenFace, look.shape)
+                    .then(chosenFace.border?.let { Modifier.border(it, look.shape) } ?: Modifier),
+            )
+        }
+        // Equal room at both ends, so the name stays centred; the spinner's room while the bank loads.
+        val labelSide =
+            if (loadingDescription == null) theme.spacing.small else theme.sizes.loadingSpinner + theme.spacing.small + theme.spacing.small
+        Text(
+            text = label,
+            style = theme.text.label,
+            color = contentColor,
+            fontWeight = if (selected) look.chosenWeight else null,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = labelSide),
+        )
+        if (loadingDescription != null) {
+            LoadingSpinner(
+                description = loadingDescription,
+                tint = contentColor,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = theme.spacing.small),
+            )
+        }
+    }
+}

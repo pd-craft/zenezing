@@ -14,7 +14,7 @@ kotlin {
     returnValueCheckerModeForTests = ReturnValueCheckerMode.Disabled
 
     android {
-        namespace = "com.dpcraft.zenezing.shared"
+        namespace = "com.pdcraft.zenezing.shared"
         compileSdk {
             version = release(libs.versions.androidCompileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.androidCompileSdkMinor.get().toInt()

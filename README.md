@@ -27,7 +27,7 @@ zenezing.samplesDir=/path/to/samples   # optional: sample banks copied into the 
 ./gradlew :shared:testAndroidHostTest    # logic tests on the JVM
 ```
 
-Build types: `debug` (`com.dpcraft.zenezing.debug`), `measure` (`com.dpcraft.zenezing.measure`, not debuggable, R8 on, debug-signed) and `release` (`com.dpcraft.zenezing`).
+Build types: `debug` (`com.pdcraft.zenezing.debug`), `measure` (`com.pdcraft.zenezing.measure`, not debuggable, R8 on, debug-signed) and `release` (`com.pdcraft.zenezing`).
 
 Sample files are not part of this repository.
 

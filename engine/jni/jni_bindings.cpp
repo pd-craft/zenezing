@@ -1,4 +1,4 @@
-// JNI bindings of libzenezing (Android only): the natives of the Kotlin object com.dpcraft.zenezing.services.audio.impl.NativeEngine, each a
+// JNI bindings of libzenezing (Android only): the natives of the Kotlin object com.pdcraft.zenezing.services.audio.impl.NativeEngine, each a
 // thin call into the C API. Registered from the one table below in JNI_OnLoad, so a name or signature mismatch fails
 // when the library loads. Handles cross as jlong; no native thread attaches to the VM.
 #include <android/log.h>
@@ -13,7 +13,7 @@
 
 namespace {
 
-constexpr const char* kNativeClass = "com/dpcraft/zenezing/services/audio/impl/NativeEngine";
+constexpr const char* kNativeClass = "com/pdcraft/zenezing/services/audio/impl/NativeEngine";
 // Order of the facts array of decodeClip (Kotlin NativeAudioEngine reads it by these indices).
 constexpr jsize kClipFactCount = 5;
 

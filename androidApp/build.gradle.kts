@@ -55,7 +55,7 @@ androidComponents {
 }
 
 android {
-    namespace = "com.dpcraft.zenezing"
+    namespace = "com.pdcraft.zenezing"
     compileSdk {
         version = release(libs.versions.androidCompileSdk.get().toInt()) {
             minorApiLevel = libs.versions.androidCompileSdkMinor.get().toInt()
@@ -64,7 +64,7 @@ android {
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
-        applicationId = "com.dpcraft.zenezing"
+        applicationId = "com.pdcraft.zenezing"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         versionCode = 1
