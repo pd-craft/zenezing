@@ -318,7 +318,7 @@ internal fun SettingsContent(
             )
             Divider()
             if (resetCurrentShown) {
-                ResetRow(
+                ActionRow(
                     text = shown(stringResource(Res.string.settings_reset_current_label)),
                     onClick = { pendingReset = PendingReset.Current },
                     modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsResetCurrent"),
@@ -326,7 +326,7 @@ internal fun SettingsContent(
                 Divider()
             }
             if (resetAllShown) {
-                ResetRow(
+                ActionRow(
                     text = shown(stringResource(Res.string.settings_reset_all_label)),
                     onClick = { pendingReset = PendingReset.All },
                     modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsResetAll"),
@@ -334,13 +334,13 @@ internal fun SettingsContent(
                 Divider()
             }
             if (stateFile != null) {
-                ResetRow(
+                ActionRow(
                     text = shown(stringResource(Res.string.settings_export_state_label)),
                     onClick = stateFile.onExport,
                     modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsExportState"),
                 )
                 Divider()
-                ResetRow(
+                ActionRow(
                     text = shown(stringResource(Res.string.settings_import_state_label)),
                     onClick = stateFile.onImport,
                     modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsImportState"),

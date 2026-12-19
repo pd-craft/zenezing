@@ -11,7 +11,7 @@ import com.dpcraft.zenezing.ui.theme.AppTheme
 
 /** A full-width Settings row with one Secondary button (a Reset confirm, a state file picker); [text] is the button's label. */
 @Composable
-internal fun ResetRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ActionRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val spacing = AppTheme.values.spacing
     Row(modifier.fillMaxWidth().padding(horizontal = spacing.medium, vertical = spacing.small)) {
         PageActionButton(text, onClick, style = ButtonStyle.Secondary)

@@ -141,7 +141,8 @@ data class PresetsLoaded(val library: PresetLibrary, val factory: PresetLibrary)
 
 /**
  * A state file's settings, Low Cut and Limiter, and library (Settings' Import state, the `state` start extra): applied as
- * [SettingsLoaded] and [PresetsLoaded] apply theirs (the factory stays the bundled one), but marked changed so both are saved.
+ * [SettingsLoaded] and [PresetsLoaded] apply theirs (the factory stays the bundled one; a null Low Cut or Limiter sets its catalogue
+ * default), but marked changed so both are saved.
  */
 data class StateImported(val settings: Settings, val lowCut: Float?, val limiter: Float?, val library: PresetLibrary) : Action {
     override val source = ActionSource.Settings

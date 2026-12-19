@@ -68,6 +68,17 @@ class StateImportedTests {
         assertEquals(before.presets.switchRevision + 1L, after.presets.switchRevision)
     }
 
+    // A file without the two output keys reads them as their defaults (the state file format), not as the phone's current values.
+    @Test
+    fun StateImported_WithoutOutputRows_SetsTheirCatalogueDefaults() {
+        val lowCut = id(ParameterCatalogue.KEY_OUTPUT_LOW_CUT)
+        val limiter = id(ParameterCatalogue.KEY_OUTPUT_LIMITER)
+        val changed = applied(loaded(), StateImported(importedSettings, lowCut = 1f, limiter = 0f, library = imported))
+        val after = applied(changed, StateImported(importedSettings, lowCut = null, limiter = null, library = imported))
+        assertEquals(rows[lowCut.index].default, after.base(lowCut))
+        assertEquals(rows[limiter.index].default, after.base(limiter))
+    }
+
     @Test
     fun StateImported_HidingTheViewOnScreen_ReturnsToStage() {
         val onPro = applied(loaded(), ShowView(PlayView.Pro, ActionSource.User))

@@ -1,6 +1,7 @@
 package com.dpcraft.zenezing.services.state.impl
 
 import com.dpcraft.zenezing.domain.bank.BankId
+import com.dpcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.dpcraft.zenezing.domain.catalogue.clamp
 import com.dpcraft.zenezing.domain.presets.FactoryPresets
 import com.dpcraft.zenezing.domain.presets.PresetDocument
@@ -61,11 +62,17 @@ internal fun reduceStateImported(state: State, action: StateImported): Result {
             switchRevision = state.presets.switchRevision + 1L,
         )
     val withLibrary = applyPresetDocument(state, library.activePreset(), nextPresets)
-    val imported = withLoadedSettings(withLibrary, action.settings, action.lowCut, action.limiter)
+    val lowCut = action.lowCut ?: catalogueDefault(state, ParameterCatalogue.KEY_OUTPUT_LOW_CUT)
+    val limiter = action.limiter ?: catalogueDefault(state, ParameterCatalogue.KEY_OUTPUT_LIMITER)
+    val imported = withLoadedSettings(withLibrary, action.settings, lowCut, limiter)
     return Result.Applied(
         if (imported.playView.isShownBy(imported.settings)) imported else imported.withSettings(imported.settings, PlayView.Stage),
     )
 }
+
+// A state file's missing key reads as its default (the format), unlike a start-up load, where a missing row keeps the phone's value.
+private fun catalogueDefault(state: State, key: String): Float? =
+    ParameterCatalogue.find(state.rows, key)?.let { state.rows[it.index].default }
 
 internal fun reduceSelectPreset(state: State, action: SelectPreset): Result {
     val currentLib = state.presets.library

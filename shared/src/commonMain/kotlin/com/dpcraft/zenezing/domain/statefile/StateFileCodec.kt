@@ -19,7 +19,7 @@ import com.dpcraft.zenezing.domain.settings.StoredSettings
  *
  * {
  *   "format": "zenezing-state",    must equal FORMAT_NAME, else refused
- *   "version": 1,                  whole number; missing or newer than VERSION: refused
+ *   "version": 1,                  whole number; missing, below 1 or newer than VERSION: refused
  *   "settings": { "<key>": … },    SettingsCodec's keys and values (JSON numbers for its Int and Float keys); a missing key reads as
  *                                  its default, an unknown key is skipped; a schema_version newer than SettingsCodec's: refused.
  *                                  The writer writes every key.
@@ -96,7 +96,7 @@ object StateFileCodec {
         val presetsObj = root.fields[KEY_PRESETS] as? Json.Obj
         return when {
             (root.fields[KEY_FORMAT] as? Json.Str)?.value != FORMAT_NAME -> StateFileDecode.Refused("format is not $FORMAT_NAME")
-            version == null || version != version.toInt().toDouble() -> StateFileDecode.Refused("missing or bad version")
+            version == null || version < 1 || version != version.toInt().toDouble() -> StateFileDecode.Refused("missing or bad version")
             version > VERSION -> StateFileDecode.Refused("version ${version.toInt()} is newer than $VERSION")
             settingsObj == null -> StateFileDecode.Refused("settings object missing")
             presetsObj == null -> StateFileDecode.Refused("presets object missing")

@@ -115,6 +115,15 @@ class StateFileCodecTests {
     }
 
     @Test
+    fun VersionBelowOne_IsRefused() {
+        for (version in listOf(0.0, -1.0)) {
+            val fields = root().toMutableMap()
+            fields["version"] = Json.Num(version)
+            assertEquals("missing or bad version", refused(text(fields)))
+        }
+    }
+
+    @Test
     fun NewerSettingsSchemaOrPresetSchema_IsRefused() {
         val settingsNewer = root().toMutableMap()
         settingsNewer["settings"] =

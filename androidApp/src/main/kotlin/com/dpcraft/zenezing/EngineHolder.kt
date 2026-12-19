@@ -389,20 +389,25 @@ class EngineHolder private constructor(
 
         private fun create(intent: Intent, assets: AssetManager, filesDir: File): EngineHolder {
             val extras = if (BuildConfig.DIAGNOSTICS) readExtras(intent) else StartExtras.RELEASE
-            // Beside the other extras but never part of them: it is imported into the store, not sent to the engine.
-            val stateExtra = if (BuildConfig.DIAGNOSTICS) intent.getStringExtra(StartExtras.KEY_STATE) else null
+            // Beside the other extras but never part of them: it is imported into the store, not sent to the engine. A present extra
+            // that is not a text reads as "", which decodeStateExtra refuses and logs (getStringExtra gives null for it).
+            val hasState = BuildConfig.DIAGNOSTICS && intent.hasExtra(StartExtras.KEY_STATE)
+            val stateExtra = if (hasState) intent.getStringExtra(StartExtras.KEY_STATE).orEmpty() else null
             return EngineHolder(extras, stateExtra, assets, filesDir)
         }
 
         // Loader thread only (the three below).
-        private fun decodeStateExtra(base64: String, rows: List<ParameterRow>): StateFileDecode {
-            if (base64.length > MAX_STATE_BASE64_CHARS) return StateFileDecode.Refused("state extra too long")
-            return try {
-                StateFileCodec.decode(Base64.getDecoder().decode(base64).decodeToString(), rows)
-            } catch (e: IllegalArgumentException) {
-                StateFileDecode.Refused("state extra is not base64: ${e.message ?: "IllegalArgumentException"}")
+        private fun decodeStateExtra(base64: String, rows: List<ParameterRow>): StateFileDecode =
+            when {
+                base64.isEmpty() -> StateFileDecode.Refused("state extra is empty or not a text")
+                base64.length > MAX_STATE_BASE64_CHARS -> StateFileDecode.Refused("state extra too long")
+                else ->
+                    try {
+                        StateFileCodec.decode(Base64.getDecoder().decode(base64).decodeToString(), rows)
+                    } catch (e: IllegalArgumentException) {
+                        StateFileDecode.Refused("state extra is not base64: ${e.message ?: "IllegalArgumentException"}")
+                    }
             }
-        }
 
         private fun readStateFile(resolver: ContentResolver, uri: Uri, rows: List<ParameterRow>): StateFileDecode =
             try {

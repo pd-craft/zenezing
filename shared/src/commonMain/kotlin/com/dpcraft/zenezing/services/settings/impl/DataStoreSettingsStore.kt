@@ -63,24 +63,6 @@ class DataStoreSettingsStore(
         const val SCHEMA_VERSION = SettingsCodec.SCHEMA_VERSION
         const val FILE_NAME = "zenezing_settings.preferences_pb"
 
-        val KEY_SCHEMA_VERSION = intPreferencesKey(SettingsCodec.KEY_SCHEMA_VERSION)
-        val KEY_THEME = stringPreferencesKey(SettingsCodec.KEY_THEME)
-        val KEY_MIN_VELOCITY = intPreferencesKey(SettingsCodec.KEY_MIN_VELOCITY)
-        val KEY_MAX_VELOCITY = intPreferencesKey(SettingsCodec.KEY_MAX_VELOCITY)
-        val KEY_SHOW_FX_TABS = booleanPreferencesKey(SettingsCodec.KEY_SHOW_FX_TABS)
-        val KEY_SHOW_PRO = booleanPreferencesKey(SettingsCodec.KEY_SHOW_PRO)
-        val KEY_FULL_SCREEN_SNOW = booleanPreferencesKey(SettingsCodec.KEY_FULL_SCREEN_SNOW)
-        val KEY_PAD_LAYOUT = stringPreferencesKey(SettingsCodec.KEY_PAD_LAYOUT)
-        val KEY_SHOW_NOTE_LABELS = booleanPreferencesKey(SettingsCodec.KEY_SHOW_NOTE_LABELS)
-        val KEY_GESTURE_SPAN = stringPreferencesKey(SettingsCodec.KEY_GESTURE_SPAN)
-        val KEY_SLIDE_EFFECT = stringPreferencesKey(SettingsCodec.KEY_SLIDE_EFFECT)
-        val KEY_PAD_SHAPE = stringPreferencesKey(SettingsCodec.KEY_PAD_SHAPE)
-        val KEY_FORM_IN_MS = intPreferencesKey(SettingsCodec.KEY_FORM_IN_MS)
-        val KEY_FORM_OUT_MS = intPreferencesKey(SettingsCodec.KEY_FORM_OUT_MS)
-        val KEY_FORM_HITS = intPreferencesKey(SettingsCodec.KEY_FORM_HITS)
-        val KEY_SPARKLES = booleanPreferencesKey(SettingsCodec.KEY_SPARKLES)
-        val KEY_CPU_READOUT = booleanPreferencesKey(SettingsCodec.KEY_CPU_READOUT)
-        val KEY_ANIMATION_HZ = intPreferencesKey(SettingsCodec.KEY_ANIMATION_HZ)
         val KEY_LOW_CUT = floatPreferencesKey(SettingsCodec.KEY_LOW_CUT)
         val KEY_LIMITER = floatPreferencesKey(SettingsCodec.KEY_LIMITER)
 

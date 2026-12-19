@@ -2,8 +2,11 @@ package com.dpcraft.zenezing.services.settings.impl
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.dpcraft.zenezing.domain.festive.HitEnvelope
 import com.dpcraft.zenezing.domain.festive.PadShapeMode
 import com.dpcraft.zenezing.domain.gesture.GestureSpan
@@ -22,6 +25,24 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+
+// The typed keys the store writes, built from the codec's key names as DataStoreSettingsStore.encode builds them.
+private val KEY_SCHEMA_VERSION = intPreferencesKey(SettingsCodec.KEY_SCHEMA_VERSION)
+private val KEY_THEME = stringPreferencesKey(SettingsCodec.KEY_THEME)
+private val KEY_MIN_VELOCITY = intPreferencesKey(SettingsCodec.KEY_MIN_VELOCITY)
+private val KEY_MAX_VELOCITY = intPreferencesKey(SettingsCodec.KEY_MAX_VELOCITY)
+private val KEY_SHOW_PRO = booleanPreferencesKey(SettingsCodec.KEY_SHOW_PRO)
+private val KEY_FULL_SCREEN_SNOW = booleanPreferencesKey(SettingsCodec.KEY_FULL_SCREEN_SNOW)
+private val KEY_PAD_LAYOUT = stringPreferencesKey(SettingsCodec.KEY_PAD_LAYOUT)
+private val KEY_GESTURE_SPAN = stringPreferencesKey(SettingsCodec.KEY_GESTURE_SPAN)
+private val KEY_SLIDE_EFFECT = stringPreferencesKey(SettingsCodec.KEY_SLIDE_EFFECT)
+private val KEY_PAD_SHAPE = stringPreferencesKey(SettingsCodec.KEY_PAD_SHAPE)
+private val KEY_FORM_IN_MS = intPreferencesKey(SettingsCodec.KEY_FORM_IN_MS)
+private val KEY_FORM_OUT_MS = intPreferencesKey(SettingsCodec.KEY_FORM_OUT_MS)
+private val KEY_FORM_HITS = intPreferencesKey(SettingsCodec.KEY_FORM_HITS)
+private val KEY_SPARKLES = booleanPreferencesKey(SettingsCodec.KEY_SPARKLES)
+private val KEY_CPU_READOUT = booleanPreferencesKey(SettingsCodec.KEY_CPU_READOUT)
+private val KEY_ANIMATION_HZ = intPreferencesKey(SettingsCodec.KEY_ANIMATION_HZ)
 
 private class InMemoryPreferencesDataStore(initial: Preferences = emptyPreferences()) : DataStore<Preferences> {
     private val state = MutableStateFlow(initial)
@@ -70,7 +91,7 @@ class DataStoreSettingsStoreTests {
 
             store.save(snapshot)
             assertEquals(1, backing.writeCount)
-            assertEquals(DataStoreSettingsStore.SCHEMA_VERSION, backing.current()[DataStoreSettingsStore.KEY_SCHEMA_VERSION])
+            assertEquals(DataStoreSettingsStore.SCHEMA_VERSION, backing.current()[KEY_SCHEMA_VERSION])
 
             val reloaded = DataStoreSettingsStore(backing).load()
             assertFalse(reloaded.newerVersion)
@@ -82,11 +103,11 @@ class DataStoreSettingsStoreTests {
         runTest {
             val backing = InMemoryPreferencesDataStore()
             DataStoreSettingsStore(backing).save(StoredSettings(Settings(ThemeMode.Christmas), lowCut = null, limiter = null))
-            assertEquals("christmas", backing.current()[DataStoreSettingsStore.KEY_THEME])
+            assertEquals("christmas", backing.current()[KEY_THEME])
             assertEquals(ThemeMode.Christmas, DataStoreSettingsStore(backing).load().stored.settings.theme)
 
             assertEquals(ThemeMode.Christmas, DataStoreSettingsStore(InMemoryPreferencesDataStore()).load().stored.settings.theme)
-            val dark = InMemoryPreferencesDataStore(mutablePreferencesOf(DataStoreSettingsStore.KEY_THEME to "dark"))
+            val dark = InMemoryPreferencesDataStore(mutablePreferencesOf(KEY_THEME to "dark"))
             assertEquals(ThemeMode.Dark, DataStoreSettingsStore(dark).load().stored.settings.theme)
         }
 
@@ -96,12 +117,12 @@ class DataStoreSettingsStoreTests {
             val backing =
                 InMemoryPreferencesDataStore(
                     mutablePreferencesOf(
-                        DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION,
-                        DataStoreSettingsStore.KEY_THEME to "neon_pink",
-                        DataStoreSettingsStore.KEY_MIN_VELOCITY to 10,
-                        DataStoreSettingsStore.KEY_MAX_VELOCITY to 95,
-                        DataStoreSettingsStore.KEY_PAD_LAYOUT to "hex_99",
-                        DataStoreSettingsStore.KEY_GESTURE_SPAN to "huge",
+                        KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION,
+                        KEY_THEME to "neon_pink",
+                        KEY_MIN_VELOCITY to 10,
+                        KEY_MAX_VELOCITY to 95,
+                        KEY_PAD_LAYOUT to "hex_99",
+                        KEY_GESTURE_SPAN to "huge",
                     ),
                 )
             val result = DataStoreSettingsStore(backing).load()
@@ -122,14 +143,14 @@ class DataStoreSettingsStoreTests {
         runTest {
             val missing =
                 InMemoryPreferencesDataStore(
-                    mutablePreferencesOf(DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
+                    mutablePreferencesOf(KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
                 )
             assertEquals(GestureSpan.Long, DataStoreSettingsStore(missing).load().stored.settings.gestureSpan)
             val old =
                 InMemoryPreferencesDataStore(
                     mutablePreferencesOf(
-                        DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION,
-                        DataStoreSettingsStore.KEY_GESTURE_SPAN to "normal",
+                        KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION,
+                        KEY_GESTURE_SPAN to "normal",
                     ),
                 )
             assertEquals(GestureSpan.Long, DataStoreSettingsStore(old).load().stored.settings.gestureSpan)
@@ -150,7 +171,7 @@ class DataStoreSettingsStoreTests {
             for ((span, value) in stored) {
                 val backing = InMemoryPreferencesDataStore()
                 DataStoreSettingsStore(backing).save(StoredSettings(Settings(gestureSpan = span), lowCut = null, limiter = null))
-                assertEquals(value, backing.current()[DataStoreSettingsStore.KEY_GESTURE_SPAN])
+                assertEquals(value, backing.current()[KEY_GESTURE_SPAN])
                 assertEquals(span, DataStoreSettingsStore(backing).load().stored.settings.gestureSpan)
             }
         }
@@ -173,7 +194,7 @@ class DataStoreSettingsStoreTests {
             for (shown in listOf(true, false)) {
                 val backing = InMemoryPreferencesDataStore()
                 DataStoreSettingsStore(backing).save(StoredSettings(Settings(showPro = shown), lowCut = null, limiter = null))
-                assertEquals(shown, backing.current()[DataStoreSettingsStore.KEY_SHOW_PRO])
+                assertEquals(shown, backing.current()[KEY_SHOW_PRO])
                 assertEquals(shown, DataStoreSettingsStore(backing).load().stored.settings.showPro)
             }
         }
@@ -184,7 +205,7 @@ class DataStoreSettingsStoreTests {
         runTest {
             val missing =
                 InMemoryPreferencesDataStore(
-                    mutablePreferencesOf(DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
+                    mutablePreferencesOf(KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
                 )
             assertTrue(DataStoreSettingsStore(missing).load().stored.settings.showPro)
         }
@@ -196,10 +217,10 @@ class DataStoreSettingsStoreTests {
             for (on in listOf(true, false)) {
                 val backing = InMemoryPreferencesDataStore()
                 DataStoreSettingsStore(backing).save(StoredSettings(Settings(fullScreenSnow = on), lowCut = null, limiter = null))
-                assertEquals(on, backing.current()[DataStoreSettingsStore.KEY_FULL_SCREEN_SNOW])
+                assertEquals(on, backing.current()[KEY_FULL_SCREEN_SNOW])
                 assertEquals(on, DataStoreSettingsStore(backing).load().stored.settings.fullScreenSnow)
             }
-            assertEquals("full_screen_snow", DataStoreSettingsStore.KEY_FULL_SCREEN_SNOW.name)
+            assertEquals("full_screen_snow", KEY_FULL_SCREEN_SNOW.name)
         }
 
     // A file saved before the full-screen snow existed has no key: the snow stays in the Stage area.
@@ -208,7 +229,7 @@ class DataStoreSettingsStoreTests {
         runTest {
             val missing =
                 InMemoryPreferencesDataStore(
-                    mutablePreferencesOf(DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
+                    mutablePreferencesOf(KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
                 )
             assertFalse(DataStoreSettingsStore(missing).load().stored.settings.fullScreenSnow)
         }
@@ -219,7 +240,7 @@ class DataStoreSettingsStoreTests {
         runTest {
             val missing =
                 InMemoryPreferencesDataStore(
-                    mutablePreferencesOf(DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
+                    mutablePreferencesOf(KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
                 )
             val defaults = DataStoreSettingsStore(missing).load().stored.settings
             assertEquals(PadShapeMode.GlowByHits, defaults.padShape)
@@ -229,11 +250,11 @@ class DataStoreSettingsStoreTests {
             val odd =
                 InMemoryPreferencesDataStore(
                     mutablePreferencesOf(
-                        DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION,
-                        DataStoreSettingsStore.KEY_PAD_SHAPE to "wobble",
-                        DataStoreSettingsStore.KEY_FORM_IN_MS to 99_999,
-                        DataStoreSettingsStore.KEY_FORM_OUT_MS to -4,
-                        DataStoreSettingsStore.KEY_FORM_HITS to 99,
+                        KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION,
+                        KEY_PAD_SHAPE to "wobble",
+                        KEY_FORM_IN_MS to 99_999,
+                        KEY_FORM_OUT_MS to -4,
+                        KEY_FORM_HITS to 99,
                     ),
                 )
             val read = DataStoreSettingsStore(odd).load().stored.settings
@@ -260,15 +281,15 @@ class DataStoreSettingsStoreTests {
                 val backing = InMemoryPreferencesDataStore()
                 val settings = Settings(padShape = mode, formInMs = 0, formHits = 7)
                 DataStoreSettingsStore(backing).save(StoredSettings(settings, lowCut = null, limiter = null))
-                assertEquals(value, backing.current()[DataStoreSettingsStore.KEY_PAD_SHAPE])
-                assertEquals(0, backing.current()[DataStoreSettingsStore.KEY_FORM_IN_MS])
-                assertEquals(7, backing.current()[DataStoreSettingsStore.KEY_FORM_HITS])
+                assertEquals(value, backing.current()[KEY_PAD_SHAPE])
+                assertEquals(0, backing.current()[KEY_FORM_IN_MS])
+                assertEquals(7, backing.current()[KEY_FORM_HITS])
                 assertEquals(settings, DataStoreSettingsStore(backing).load().stored.settings)
             }
-            assertEquals("pad_shape", DataStoreSettingsStore.KEY_PAD_SHAPE.name)
-            assertEquals("pad_shape_form_in_ms", DataStoreSettingsStore.KEY_FORM_IN_MS.name)
-            assertEquals("pad_shape_form_out_ms", DataStoreSettingsStore.KEY_FORM_OUT_MS.name)
-            assertEquals("pad_shape_form_hits", DataStoreSettingsStore.KEY_FORM_HITS.name)
+            assertEquals("pad_shape", KEY_PAD_SHAPE.name)
+            assertEquals("pad_shape_form_in_ms", KEY_FORM_IN_MS.name)
+            assertEquals("pad_shape_form_out_ms", KEY_FORM_OUT_MS.name)
+            assertEquals("pad_shape_form_hits", KEY_FORM_HITS.name)
         }
 
     // A file saved before the festive switches existed: sparkles and the CPU readout off; the keys are the persisted names.
@@ -277,7 +298,7 @@ class DataStoreSettingsStoreTests {
         runTest {
             val missing =
                 InMemoryPreferencesDataStore(
-                    mutablePreferencesOf(DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
+                    mutablePreferencesOf(KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
                 )
             val defaults = DataStoreSettingsStore(missing).load().stored.settings
             assertFalse(defaults.sparkles)
@@ -286,11 +307,11 @@ class DataStoreSettingsStoreTests {
                 val backing = InMemoryPreferencesDataStore()
                 val settings = Settings(sparkles = on, cpuReadout = !on)
                 DataStoreSettingsStore(backing).save(StoredSettings(settings, lowCut = null, limiter = null))
-                assertEquals(on, backing.current()[DataStoreSettingsStore.KEY_SPARKLES])
+                assertEquals(on, backing.current()[KEY_SPARKLES])
                 assertEquals(settings, DataStoreSettingsStore(backing).load().stored.settings)
             }
-            assertEquals("festive_sparkles", DataStoreSettingsStore.KEY_SPARKLES.name)
-            assertEquals("cpu_readout", DataStoreSettingsStore.KEY_CPU_READOUT.name)
+            assertEquals("festive_sparkles", KEY_SPARKLES.name)
+            assertEquals("cpu_readout", KEY_CPU_READOUT.name)
         }
 
     // A file saved before the setting existed, or holding a rate no step has, reads 45 Hz; each step round-trips as its Hz under the
@@ -298,18 +319,18 @@ class DataStoreSettingsStoreTests {
     @Test
     fun AnimationRate_MissingOrUnknownReadsFortyFive_EveryStepRoundTrips() =
         runTest {
-            val version = DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION
+            val version = KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION
             val missing = InMemoryPreferencesDataStore(mutablePreferencesOf(version))
             assertEquals(AnimationRate.Hz45, DataStoreSettingsStore(missing).load().stored.settings.animationRate)
-            val unknown = InMemoryPreferencesDataStore(mutablePreferencesOf(version, DataStoreSettingsStore.KEY_ANIMATION_HZ to 120))
+            val unknown = InMemoryPreferencesDataStore(mutablePreferencesOf(version, KEY_ANIMATION_HZ to 120))
             assertEquals(AnimationRate.Hz45, DataStoreSettingsStore(unknown).load().stored.settings.animationRate)
             for ((rate, hz) in listOf(AnimationRate.Hz15 to 15, AnimationRate.Hz30 to 30, AnimationRate.Hz90 to 90)) {
                 val backing = InMemoryPreferencesDataStore()
                 DataStoreSettingsStore(backing).save(StoredSettings(Settings(animationRate = rate), lowCut = null, limiter = null))
-                assertEquals(hz, backing.current()[DataStoreSettingsStore.KEY_ANIMATION_HZ])
+                assertEquals(hz, backing.current()[KEY_ANIMATION_HZ])
                 assertEquals(rate, DataStoreSettingsStore(backing).load().stored.settings.animationRate)
             }
-            assertEquals("animation_hz", DataStoreSettingsStore.KEY_ANIMATION_HZ.name)
+            assertEquals("animation_hz", KEY_ANIMATION_HZ.name)
         }
 
     // A file saved before the setting existed, or holding an unknown key, reads the magic trail; each effect round-trips as its wire
@@ -317,19 +338,19 @@ class DataStoreSettingsStoreTests {
     @Test
     fun SlideEffect_MissingOrUnknownReadsMagicTrail_EveryEffectRoundTrips() =
         runTest {
-            val version = DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION
+            val version = KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION
             val missing = InMemoryPreferencesDataStore(mutablePreferencesOf(version))
             assertEquals(SlideEffect.MagicTrail, DataStoreSettingsStore(missing).load().stored.settings.slideEffect)
-            val unknown = InMemoryPreferencesDataStore(mutablePreferencesOf(version, DataStoreSettingsStore.KEY_SLIDE_EFFECT to "sparks"))
+            val unknown = InMemoryPreferencesDataStore(mutablePreferencesOf(version, KEY_SLIDE_EFFECT to "sparks"))
             assertEquals(SlideEffect.MagicTrail, DataStoreSettingsStore(unknown).load().stored.settings.slideEffect)
             val keys = listOf(SlideEffect.Off to "off", SlideEffect.Crosshair to "crosshair", SlideEffect.MagicTrail to "magic_trail")
             for ((effect, key) in keys) {
                 val backing = InMemoryPreferencesDataStore()
                 DataStoreSettingsStore(backing).save(StoredSettings(Settings(slideEffect = effect), lowCut = null, limiter = null))
-                assertEquals(key, backing.current()[DataStoreSettingsStore.KEY_SLIDE_EFFECT])
+                assertEquals(key, backing.current()[KEY_SLIDE_EFFECT])
                 assertEquals(effect, DataStoreSettingsStore(backing).load().stored.settings.slideEffect)
             }
-            assertEquals("slide_effect", DataStoreSettingsStore.KEY_SLIDE_EFFECT.name)
+            assertEquals("slide_effect", KEY_SLIDE_EFFECT.name)
         }
 
     // The store reads through the settings codec: typed preferences decode as the codec decodes the same values as JSON numbers.
@@ -337,14 +358,14 @@ class DataStoreSettingsStoreTests {
     fun TypedPreferences_DecodeAsTheCodecDecodesTheSameValues() {
         val prefs =
             mutablePreferencesOf(
-                DataStoreSettingsStore.KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION,
-                DataStoreSettingsStore.KEY_THEME to "light",
-                DataStoreSettingsStore.KEY_MIN_VELOCITY to 20,
-                DataStoreSettingsStore.KEY_MAX_VELOCITY to 100,
-                DataStoreSettingsStore.KEY_PAD_SHAPE to "pop",
-                DataStoreSettingsStore.KEY_FORM_HITS to 5,
-                DataStoreSettingsStore.KEY_SHOW_PRO to false,
-                DataStoreSettingsStore.KEY_ANIMATION_HZ to 30,
+                KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION,
+                KEY_THEME to "light",
+                KEY_MIN_VELOCITY to 20,
+                KEY_MAX_VELOCITY to 100,
+                KEY_PAD_SHAPE to "pop",
+                KEY_FORM_HITS to 5,
+                KEY_SHOW_PRO to false,
+                KEY_ANIMATION_HZ to 30,
                 DataStoreSettingsStore.KEY_LOW_CUT to 1f,
             )
         val expected =
@@ -378,10 +399,10 @@ class DataStoreSettingsStoreTests {
             val backing =
                 InMemoryPreferencesDataStore(
                     mutablePreferencesOf(
-                        DataStoreSettingsStore.KEY_SCHEMA_VERSION to futureVersion,
-                        DataStoreSettingsStore.KEY_THEME to "light",
-                        DataStoreSettingsStore.KEY_MIN_VELOCITY to 40,
-                        DataStoreSettingsStore.KEY_MAX_VELOCITY to 80,
+                        KEY_SCHEMA_VERSION to futureVersion,
+                        KEY_THEME to "light",
+                        KEY_MIN_VELOCITY to 40,
+                        KEY_MAX_VELOCITY to 80,
                     ),
                 )
             val result = DataStoreSettingsStore(backing).load()

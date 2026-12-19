@@ -3,5 +3,5 @@
     <string name="state_export_done">State exported</string>
     <string name="state_export_failed">State not exported</string>
     <string name="state_import_done">State imported</string>
-    <string name="state_import_refused">State not imported: the file is not a state file this version reads</string>
+    <string name="state_import_refused">State not imported: the file could not be read, or is not a state file this version reads</string>
 </resources>
