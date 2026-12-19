@@ -1,0 +1,135 @@
+package com.dpcraft.zenezing.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import com.dpcraft.zenezing.domain.settings.Settings
+import com.dpcraft.zenezing.domain.settings.ThemeMode
+import com.dpcraft.zenezing.ui.theme.AppTheme
+import com.dpcraft.zenezing.ui.theme.atHeadroom
+
+private val PREVIEW_APP_INFO = AppInfo(appName = "ZENEZING Preview Name", versionName = "0.1.0", versionCode = 1)
+private val PREVIEW_SETTINGS = Settings(ThemeMode.Dark, minVelocity = 20, maxVelocity = 110)
+
+@Preview
+@Composable
+private fun SettingsDarkPreview() {
+    AppTheme(themeMode = ThemeMode.Dark) {
+        SettingsContent(
+            settings = PREVIEW_SETTINGS,
+            onTheme = {},
+            onShowFxTabs = {},
+            onShowPro = {},
+            onShowNoteLabels = {},
+            padLayoutChoices = {},
+            onVelocityRange = { _, _ -> },
+            onPreviewVelocity = {},
+            onGestureSpan = {},
+            onSlideEffect = {},
+            onPadShape = {},
+            onFormInMs = {},
+            onFormOutMs = {},
+            onFormHits = {},
+            onSparkles = {},
+            onFullScreenSnow = {},
+            onAnimationRate = {},
+            resetCurrentShown = true,
+            onResetCurrent = {},
+            resetAllShown = true,
+            onResetAll = {},
+            onCpuReadout = {},
+            stateFile = StateFileActions(onExport = {}, onImport = {}),
+            onAbout = {},
+            onDone = {},
+            uiLog = null,
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun SettingsLightPreview() {
+    AppTheme(themeMode = ThemeMode.Light) {
+        SettingsContent(
+            settings = Settings(ThemeMode.Light, minVelocity = 80, maxVelocity = 80),
+            onTheme = {},
+            onShowFxTabs = {},
+            onShowPro = {},
+            onShowNoteLabels = {},
+            padLayoutChoices = {},
+            onVelocityRange = { _, _ -> },
+            onPreviewVelocity = {},
+            onGestureSpan = {},
+            onSlideEffect = {},
+            onPadShape = {},
+            onFormInMs = {},
+            onFormOutMs = {},
+            onFormHits = {},
+            onSparkles = {},
+            onFullScreenSnow = {},
+            onAnimationRate = {},
+            resetCurrentShown = false,
+            onResetCurrent = {},
+            resetAllShown = true,
+            onResetAll = {},
+            onCpuReadout = {},
+            stateFile = StateFileActions(onExport = {}, onImport = {}),
+            onAbout = {},
+            onDone = {},
+            uiLog = null,
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun AboutLightPreview() {
+    AppTheme(themeMode = ThemeMode.Light) {
+        AboutScreen(appInfo = PREVIEW_APP_INFO, onBack = {}, uiLog = null)
+    }
+}
+
+/** Settings with every string at headroom length: no text may be cut. */
+@Preview(widthDp = 360, heightDp = 640)
+@Composable
+private fun SettingsHeadroomPreview() {
+    AppTheme(themeMode = ThemeMode.Dark) {
+        SettingsContent(
+            settings = PREVIEW_SETTINGS,
+            onTheme = {},
+            onShowFxTabs = {},
+            onShowPro = {},
+            onShowNoteLabels = {},
+            padLayoutChoices = {},
+            onVelocityRange = { _, _ -> },
+            onPreviewVelocity = {},
+            onGestureSpan = {},
+            onSlideEffect = {},
+            onPadShape = {},
+            onFormInMs = {},
+            onFormOutMs = {},
+            onFormHits = {},
+            onSparkles = {},
+            onFullScreenSnow = {},
+            onAnimationRate = {},
+            resetCurrentShown = false,
+            onResetCurrent = {},
+            resetAllShown = true,
+            onResetAll = {},
+            onCpuReadout = {},
+            stateFile = StateFileActions(onExport = {}, onImport = {}),
+            onAbout = {},
+            onDone = {},
+            uiLog = null,
+            shown = ::atHeadroom,
+        )
+    }
+}
+
+/** About with every string at headroom length: no text may be cut. */
+@Preview(widthDp = 360, heightDp = 640)
+@Composable
+private fun AboutHeadroomPreview() {
+    AppTheme(themeMode = ThemeMode.Light) {
+        AboutScreen(appInfo = PREVIEW_APP_INFO, onBack = {}, uiLog = null, shown = ::atHeadroom)
+    }
+}

@@ -1,0 +1,267 @@
+package com.dpcraft.zenezing.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.DrawResult
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import com.dpcraft.zenezing.ui.theme.AppTheme
+
+/**
+ * Compact pill-ended filled-bar drag-only parameter slider: label left, fixed-width high-contrast formatted value + unit right.
+ * Plain tap never jumps; vertical drag yields to parent scroll; horizontal drag past touch slop moves relative to drag start;
+ * double tap within 0.35 s and 36 dp calls [onReset] when provided. [livePositionProvider], read at draw time, draws a thin marker at
+ * the sounding value while a slide moves the row (NaN: no marker; the bar keeps showing the saved [position]). [steps] > 1: the drag
+ * stops at that many evenly spaced positions, both ends included. An optional [hint] sits under the bar. The bar takes the theme's drag
+ * fill while dragged. The value line, where the fill ends, glows where the theme gives a slider glow. Zero per-frame work.
+ */
+@Suppress("LongParameterList") // Flat UI parameters avoid per-drag state-holder allocations.
+@Composable
+fun SliderRow(
+    label: String,
+    valueText: String,
+    position: Float,
+    onPositionChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    trackModifier: Modifier = Modifier,
+    livePositionProvider: () -> Float = { Float.NaN },
+    onReset: (() -> Unit)? = null,
+    steps: Int = 0,
+    hint: String? = null,
+) {
+    val theme = AppTheme.values
+    val shape = RoundedCornerShape(theme.radii.pill)
+    var dragging by remember { mutableStateOf(false) }
+    val currentPosition by rememberUpdatedState(position)
+    val currentOnChange by rememberUpdatedState(onPositionChange)
+    val currentSteps by rememberUpdatedState(steps)
+    val currentOnReset by rememberUpdatedState(onReset)
+    val touchSlopPx = LocalViewConfiguration.current.touchSlop
+    val maxDoubleTapDistPx = with(LocalDensity.current) { theme.sizes.doubleTapMaxDistance.toPx() }
+    val maxDoubleTapMs = theme.motion.doubleTapMs.toLong()
+    var trackWidthPx by remember { mutableFloatStateOf(0f) }
+    var lastTap by remember { mutableStateOf<TapRecord?>(null) }
+
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = theme.spacing.medium, vertical = theme.spacing.rowPadding),
+        verticalArrangement = Arrangement.spacedBy(theme.spacing.labelGap),
+    ) {
+        Surface(
+            shape = shape,
+            color = if (dragging) theme.controls.sliderDragFill else theme.colors.control,
+            border = theme.controls.border,
+            modifier =
+                trackModifier
+                    .fillMaxWidth()
+                    .height(theme.sizes.sliderBarHeight)
+                    .onSizeChanged { trackWidthPx = it.width.toFloat() }
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = valueText
+                    }
+                    .dragOnlySliderInput(
+                        touchSlopPx = touchSlopPx,
+                        maxDoubleTapDistPx = maxDoubleTapDistPx,
+                        maxDoubleTapMs = maxDoubleTapMs,
+                        positionProvider = { currentPosition },
+                        trackWidthProvider = { trackWidthPx },
+                        onChange = { currentOnChange(steppedSliderPosition(it, currentSteps)) },
+                        onDragging = { dragging = it },
+                        onCompletedTap = { tap ->
+                            val resetCallback = currentOnReset
+                            if (resetCallback != null) {
+                                val check = evaluateSliderTap(lastTap, tap, maxDoubleTapMs, maxDoubleTapDistPx)
+                                lastTap = check.nextRecord
+                                if (check.triggered) resetCallback()
+                            }
+                        },
+                    ),
+        ) {
+            SliderBarContent(
+                label = label,
+                valueText = valueText,
+                positionProvider = { currentPosition },
+                livePositionProvider = livePositionProvider,
+            )
+        }
+        if (hint != null) Text(hint, style = theme.text.hint)
+    }
+}
+
+@Suppress("LongParameterList") // Private bar body: the two providers keep the drag and slide reads in draw.
+@Composable
+private fun SliderBarContent(
+    label: String,
+    valueText: String,
+    positionProvider: () -> Float,
+    livePositionProvider: () -> Float,
+) {
+    val theme = AppTheme.values
+    val glow = theme.controls.sliderGlow
+    val skin = theme.controls.sliderSkin
+    val fillColor = theme.colors.sliderFill
+    val liveColor = theme.colors.live
+    val valueClearance = theme.sizes.sliderValueWidth + theme.spacing.medium
+    val markerWidth = theme.sizes.sliderLiveMarkerWidth
+    // A frost bar's flakes are this label's own pattern, so neighbouring sliders differ.
+    val flakeSeed = label.hashCode()
+    val currentLive by rememberUpdatedState(livePositionProvider)
+    // Remembered: each drag step recomposes this bar (its value text changes), and a new block would rebuild the skin's layers. The
+    // providers are read at draw time, so the block built first stays current.
+    val drawBar: CacheDrawScope.() -> DrawResult =
+        remember(skin, glow, fillColor, liveColor, valueClearance, markerWidth, flakeSeed) {
+            {
+                // Once per look and size, not per frame; the bar's Surface clips the glow to its pill, and the text draws over it.
+                val glowPaint = glow?.let { lineGlowPaint(it) }
+                val paint = with(skin) { prepare(valueClearance, flakeSeed) }
+                onDrawBehind {
+                    val lineX = valueLineX(size.width, positionProvider())
+                    with(skin) { drawFill(paint, lineX, fillColor) }
+                    if (glowPaint != null) drawLineGlow(lineX, glowPaint)
+                    val livePosition = currentLive()
+                    if (!livePosition.isNaN()) {
+                        val markerWidthPx = markerWidth.toPx()
+                        val x = (size.width - markerWidthPx) * livePosition.coerceIn(0f, 1f)
+                        drawRect(color = liveColor, topLeft = Offset(x, 0f), size = Size(markerWidthPx, size.height))
+                    }
+                }
+            }
+        }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .drawWithCache(drawBar)
+                .padding(horizontal = theme.spacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(theme.spacing.small),
+    ) {
+        Text(
+            text = label,
+            style = theme.text.barLabel,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = valueText,
+            style = theme.text.value,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.widthIn(min = theme.sizes.sliderValueWidth),
+        )
+    }
+}
+
+@Suppress("LongParameterList") // Internal pointerInput wrapper avoiding per-drag allocations.
+private fun Modifier.dragOnlySliderInput(
+    touchSlopPx: Float,
+    maxDoubleTapDistPx: Float,
+    maxDoubleTapMs: Long,
+    positionProvider: () -> Float,
+    trackWidthProvider: () -> Float,
+    onChange: (Float) -> Unit,
+    onDragging: (Boolean) -> Unit,
+    onCompletedTap: (TapRecord) -> Unit,
+): Modifier =
+    pointerInput(touchSlopPx, maxDoubleTapDistPx, maxDoubleTapMs) {
+        awaitPointerEventScope {
+            while (true) {
+                val down = awaitPointerEvent(PointerEventPass.Main)
+                val first = down.changes.firstOrNull { it.pressed && !it.previousPressed } ?: continue
+                val completedTap =
+                    trackSingleSliderGesture(
+                        first = first,
+                        touchSlopPx = touchSlopPx,
+                        positionProvider = positionProvider,
+                        trackWidthProvider = trackWidthProvider,
+                        onChange = onChange,
+                        onDragging = onDragging,
+                    )
+                if (completedTap != null) onCompletedTap(completedTap)
+            }
+        }
+    }
+
+@Suppress("LongParameterList") // The gesture's start, slop, the two providers and the two callbacks.
+private suspend fun AwaitPointerEventScope.trackSingleSliderGesture(
+    first: PointerInputChange,
+    touchSlopPx: Float,
+    positionProvider: () -> Float,
+    trackWidthProvider: () -> Float,
+    onChange: (Float) -> Unit,
+    onDragging: (Boolean) -> Unit,
+): TapRecord? {
+    val pointerId = first.id
+    val downPos = first.position
+    var axis = SliderDragAxis.Undecided
+    var startPos = positionProvider()
+    var dragOriginX = downPos.x
+    var completedTap: TapRecord? = null
+    var active = true
+
+    try {
+        while (active) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            val change = event.changes.firstOrNull { it.id == pointerId }
+            when {
+                change == null || change.isConsumed -> active = false
+                !change.pressed -> {
+                    if (axis == SliderDragAxis.Undecided) {
+                        completedTap = TapRecord(change.uptimeMillis, change.position.x, change.position.y)
+                    }
+                    active = false
+                }
+                axis == SliderDragAxis.Undecided -> {
+                    axis = decideSliderDragAxis(change.position.x - downPos.x, change.position.y - downPos.y, touchSlopPx)
+                    if (axis == SliderDragAxis.Horizontal) {
+                        startPos = positionProvider()
+                        dragOriginX = change.position.x
+                        change.consume()
+                        onDragging(true)
+                    } else if (axis == SliderDragAxis.Vertical) {
+                        active = false
+                    }
+                }
+                axis == SliderDragAxis.Horizontal && change.positionChanged() -> {
+                    change.consume()
+                    onChange(draggedSliderPosition(startPos, change.position.x - dragOriginX, trackWidthProvider()))
+                }
+            }
+        }
+    } finally {
+        // Also on cancel: the bar never stays pressed.
+        if (axis == SliderDragAxis.Horizontal) onDragging(false)
+    }
+    return completedTap
+}

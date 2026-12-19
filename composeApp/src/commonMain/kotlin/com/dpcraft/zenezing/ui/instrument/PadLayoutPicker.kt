@@ -1,0 +1,77 @@
+package com.dpcraft.zenezing.ui.instrument
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.IntOffset
+import com.dpcraft.zenezing.domain.touch.PadTiling
+import com.dpcraft.zenezing.ui.components.AnchoredPopover
+import com.dpcraft.zenezing.ui.components.GlyphIcon
+import com.dpcraft.zenezing.ui.components.Grid3x3Icon
+import com.dpcraft.zenezing.ui.components.HexColsIcon
+import com.dpcraft.zenezing.ui.components.HexRowsIcon
+import com.dpcraft.zenezing.ui.components.ToggleRow
+import com.dpcraft.zenezing.ui.markers.UiLog
+import com.dpcraft.zenezing.ui.markers.rememberUiLineWriter
+import com.dpcraft.zenezing.ui.markers.uiTarget
+import com.dpcraft.zenezing.ui.resources.Res
+import com.dpcraft.zenezing.ui.resources.common_off
+import com.dpcraft.zenezing.ui.resources.common_on
+import com.dpcraft.zenezing.ui.resources.pad_layout_note_names
+import org.jetbrains.compose.resources.stringResource
+
+/** The line glyph of [tiling] (its smallest layout) for the header's layout button, in the button's content colour. */
+@Composable
+fun PadLayoutGlyph(tiling: PadTiling, modifier: Modifier = Modifier) {
+    GlyphIcon(art = padLayoutIcon(tiling), modifier = modifier)
+}
+
+private fun padLayoutIcon(tiling: PadTiling): ImageVector =
+    when (tiling) {
+        PadTiling.Rect -> Grid3x3Icon
+        PadTiling.HexPointy -> HexRowsIcon
+        PadTiling.HexFlat -> HexColsIcon
+    }
+
+/**
+ * The open pad layout picker below [anchorOffset] ([AnchoredPopover]): the [layouts] slot (the app shell's layout choice) and the
+ * note-name switch. The switch calls [onShowNoteLabels] and keeps the menu open; an outside tap calls [onDismiss].
+ */
+@Suppress("LongParameterList") // Overlay slot parameters passed from the app shell.
+@Composable
+fun PadLayoutPickerOverlay(
+    showNoteLabels: Boolean,
+    anchorOffset: IntOffset,
+    layouts: @Composable () -> Unit,
+    onShowNoteLabels: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    uiLog: UiLog?,
+    modifier: Modifier = Modifier,
+    shown: (String) -> String = { it },
+) {
+    AnchoredPopover(anchorOffset, onDismiss, modifier) {
+        PadLayoutMenu(layouts, showNoteLabels, onShowNoteLabels, uiLog, shown)
+    }
+}
+
+@Composable
+private fun PadLayoutMenu(
+    layouts: @Composable () -> Unit,
+    showNoteLabels: Boolean,
+    onShowNoteLabels: (Boolean) -> Unit,
+    uiLog: UiLog?,
+    shown: (String) -> String,
+) {
+    val line = rememberUiLineWriter(uiLog)
+    Column {
+        layouts()
+        ToggleRow(
+            label = shown(stringResource(Res.string.pad_layout_note_names)),
+            stateText = shown(stringResource(if (showNoteLabels) Res.string.common_on else Res.string.common_off)),
+            checked = showNoteLabels,
+            onCheckedChange = onShowNoteLabels,
+            modifier = Modifier.uiTarget(line, "padLayoutNoteNames"),
+        )
+    }
+}
