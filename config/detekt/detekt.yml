@@ -1,0 +1,90 @@
+# Applied on top of detekt's default config (buildUponDefaultConfig); only the differences are listed.
+complexity:
+  # Extracting small private helpers improves clarity without inflating a type's public surface.
+  TooManyFunctions:
+    ignorePrivate: true
+
+coroutines:
+  # No GlobalScope: async work lives in the holder's scope, cancelled at teardown.
+  GlobalCoroutineUsage:
+    active: true
+  # Suspend calls in finally need NonCancellable to run during cancellation.
+  SuspendFunInFinallySection:
+    active: true
+  # A caught CancellationException is rethrown.
+  SuspendFunSwallowedCancellation:
+    active: true
+  # Prefer explicit scope or structured concurrency over CoroutineScope receivers.
+  SuspendFunWithCoroutineScopeReceiver:
+    active: true
+
+exceptions:
+  # No TODO() stubs in committed code.
+  NotImplementedDeclaration:
+    active: true
+
+naming:
+  # Composables are named like types (compose-rules setup).
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+
+potential-bugs:
+  # No unchecked non-null casts; use safe casts or explicit checks.
+  CastNullableToNonNullableType:
+    active: true
+  # Use safe cast (as?) instead of casting to a nullable type.
+  CastToNullableType:
+    active: true
+  # Make when over sealed types, enums, and booleans exhaustive without else.
+  ElseCaseInsteadOfExhaustiveWhen:
+    active: true
+  # Do not terminate the process outside main.
+  ExitOutsideMain:
+    active: true
+  # Avoid null-checking a mutable var property without a local snapshot.
+  NullCheckOnMutableProperty:
+    active: true
+  # Handle null explicitly instead of interpolating or calling toString() on nullables.
+  NullableToStringCall:
+    active: true
+  # No unconditional break/continue/return on the first iteration of a loop.
+  UnconditionalJumpStatementInLoop:
+    active: true
+  # Avoid redundant requireNotNull/checkNotNull on non-null expressions.
+  UnnecessaryNotNullCheck:
+    active: true
+
+style:
+  # Immutable values: data class properties must be val, never var.
+  DataClassShouldBeImmutable:
+    active: true
+  # Compose previews are required to be private (PreviewPublic) and are invoked by tooling.
+  UnusedPrivateFunction:
+    ignoreAnnotated: ['Preview']
+  MaxLineLength:
+    maxLineLength: 140
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - reason: 'Logs go through the app logger.'
+        value: 'kotlin.io.print'
+      - reason: 'Logs go through the app logger.'
+        value: 'kotlin.io.println'
+      - reason: 'Expected outcomes are sealed results; failures are caught by narrow type.'
+        value: 'kotlin.runCatching'
+      - reason: 'No forced GC: it stalls the UI and audio feed while playing.'
+        value: 'java.lang.System.gc'
+      - reason: 'Coroutines use delay; tests use the test scheduler.'
+        value: 'java.lang.Thread.sleep'
+      - reason: 'Pure logic takes Clock as a parameter; wall-clock reads belong only at the platform boundary.'
+        value: 'java.lang.System.currentTimeMillis'
+      - reason: 'Pure logic takes Clock as a parameter; monotonic clock reads belong only at the platform boundary.'
+        value: 'java.lang.System.nanoTime'
+      - reason: 'Pure logic takes Clock as a parameter; uptime clock reads belong only at the platform boundary.'
+        value: 'android.os.SystemClock.uptimeMillis'
+      - reason: 'Pure logic takes Clock as a parameter; elapsed-clock reads belong only at the platform boundary.'
+        value: 'android.os.SystemClock.elapsedRealtime'
+      - reason: 'Pure logic takes Clock as a parameter; elapsed-clock reads belong only at the platform boundary.'
+        value: 'android.os.SystemClock.elapsedRealtimeNanos'
+      - reason: 'No reflection in runtime code.'
+        value: 'java.lang.Class.forName'

@@ -1,0 +1,38 @@
+# Gradle and Kotlin
+.gradle/
+build/
+.kotlin/
+
+# Local configuration (SDK path, samples path, signing)
+local.properties
+
+# Native builds
+.cxx/
+.externalNativeBuild/
+
+# Android outputs
+*.apk
+*.aab
+output-metadata.json
+captures/
+
+# IDE
+.idea/
+*.iml
+
+# Signing material never lives in this repo
+*.jks
+*.keystore
+
+# OS and logs
+.DS_Store
+*.log
+*.hprof
+
+# Audio files stay out by default; samples with a redistribution licence get an explicit exception
+*.wav
+*.flac
+*.ogg
+*.mp3
+*.aif
+*.aiff
