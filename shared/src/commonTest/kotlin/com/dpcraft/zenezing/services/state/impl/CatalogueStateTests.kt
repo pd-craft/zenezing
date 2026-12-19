@@ -1,0 +1,61 @@
+package com.dpcraft.zenezing.services.state.impl
+
+import com.dpcraft.zenezing.services.state.api.ActionSource
+import com.dpcraft.zenezing.services.state.api.SetEffect
+import com.dpcraft.zenezing.services.state.api.State
+import com.dpcraft.zenezing.services.state.api.anyAwayFromOff
+import com.dpcraft.zenezing.services.state.api.isEffectOn
+import com.dpcraft.zenezing.domain.catalogue.Effect
+import com.dpcraft.zenezing.domain.catalogue.ParameterCatalogue
+import com.dpcraft.zenezing.domain.catalogue.ParameterId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@Suppress("FunctionName")
+class CatalogueStateTests {
+    private val rows = ParameterCatalogue.rows
+
+    @Test
+    fun Catalogue_StartStateFromDefaults() {
+        val start = State.initial(rows)
+        for (effect in Effect.entries) assertEquals(effect == Effect.OutputEq, isEffectOn(start, effect), effect.name)
+        assertEquals(6f, start.base(ParameterCatalogue.find(rows, "eq.out.treble")!!))
+        assertEquals(0f, start.base(ParameterCatalogue.find(rows, "output.lowcut")!!))
+        assertEquals(2f, start.base(ParameterCatalogue.find(rows, "output.limiter")!!))
+        assertEquals(false, anyAwayFromOff(start, Effect.Input))
+        for (index in rows.indices) assertEquals(rows[index].default, start.base(ParameterId(index)), rows[index].key)
+    }
+
+    @Test
+    fun Reverb_OnOffUsesMix() {
+        val store = testStore(rows)
+        val mix = ParameterCatalogue.find(rows, "reverb.mix")!!.index
+        val freeze = ParameterCatalogue.find(rows, "reverb.freeze")!!.index
+        assertFalse(isEffectOn(store.state.value, Effect.Reverb))
+        store.dispatch(SetEffect(Effect.Reverb, on = true, source = ActionSource.User))
+        assertEquals(30f, store.base(mix)) // the first-on value
+        assertTrue(isEffectOn(store.state.value, Effect.Reverb))
+        store.dispatch(SetEffect(Effect.Reverb, on = false, source = ActionSource.User))
+        assertEquals(0f, store.base(mix))
+        // Freeze has no off value, so Freeze on alone does not make the effect active.
+        val fresh = testStore(rows)
+        fresh.set(freeze, 1f)
+        assertEquals(1f, fresh.base(freeze))
+        assertFalse(isEffectOn(fresh.state.value, Effect.Reverb))
+    }
+
+    @Test
+    fun Shimmer_OnOffUsesAmount() {
+        val id = ParameterCatalogue.find(rows, "shimmer.amount")!!.index
+        val store = testStore(rows)
+        assertFalse(isEffectOn(store.state.value, Effect.Shimmer))
+        store.dispatch(SetEffect(Effect.Shimmer, on = true, source = ActionSource.User))
+        assertEquals(30f, store.base(id))
+        assertTrue(isEffectOn(store.state.value, Effect.Shimmer))
+        store.dispatch(SetEffect(Effect.Shimmer, on = false, source = ActionSource.User))
+        assertEquals(0f, store.base(id))
+        assertFalse(isEffectOn(store.state.value, Effect.Shimmer))
+    }
+}
