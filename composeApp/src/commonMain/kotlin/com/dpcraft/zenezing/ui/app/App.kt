@@ -1,0 +1,498 @@
+package com.dpcraft.zenezing.ui.app
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import com.dpcraft.zenezing.domain.cpu.CpuLoad
+import com.dpcraft.zenezing.domain.festive.padShapeStyle
+import com.dpcraft.zenezing.domain.settings.ThemeMode
+import com.dpcraft.zenezing.domain.touch.HitStrength
+import com.dpcraft.zenezing.domain.touch.PadLayoutMode
+import com.dpcraft.zenezing.domain.touch.PadTiling
+import com.dpcraft.zenezing.services.audio.api.NoteSender
+import com.dpcraft.zenezing.services.state.api.Action
+import com.dpcraft.zenezing.services.state.api.ActionSource
+import com.dpcraft.zenezing.services.state.api.Back
+import com.dpcraft.zenezing.services.state.api.HitCounter
+import com.dpcraft.zenezing.services.state.api.Layer
+import com.dpcraft.zenezing.services.state.api.PlayView
+import com.dpcraft.zenezing.services.state.api.OpenLayer
+import com.dpcraft.zenezing.services.state.api.SelectBank
+import com.dpcraft.zenezing.services.state.api.SelectPreset
+import com.dpcraft.zenezing.services.state.api.State
+import com.dpcraft.zenezing.services.state.api.activeEffectCount
+import com.dpcraft.zenezing.services.state.api.consumesBack
+import com.dpcraft.zenezing.services.state.api.isShownBy
+import com.dpcraft.zenezing.services.state.api.shownPadNotes
+import com.dpcraft.zenezing.services.state.api.SetPadLayout
+import com.dpcraft.zenezing.services.state.api.SetShowNoteLabels
+import com.dpcraft.zenezing.services.state.api.ShowView
+import com.dpcraft.zenezing.ui.components.Divider
+import com.dpcraft.zenezing.ui.components.DividerAxis
+import com.dpcraft.zenezing.ui.fx.DEFAULT_PITCH_PREVIEW_STRENGTH
+import com.dpcraft.zenezing.ui.fx.FxListScreen
+import com.dpcraft.zenezing.ui.instrument.BankPickerOverlay
+import com.dpcraft.zenezing.ui.instrument.bankName
+import com.dpcraft.zenezing.ui.instrument.StageScene
+import com.dpcraft.zenezing.ui.instrument.CpuReadout
+import com.dpcraft.zenezing.ui.instrument.FestiveSnow
+import com.dpcraft.zenezing.ui.instrument.FlashFrameWriter
+import com.dpcraft.zenezing.ui.instrument.HitTotal
+import com.dpcraft.zenezing.ui.instrument.InstrumentHeader
+import com.dpcraft.zenezing.ui.instrument.InstrumentPadArea
+import com.dpcraft.zenezing.ui.instrument.PadLayoutPickerOverlay
+import com.dpcraft.zenezing.ui.instrument.PadsOverlay
+import com.dpcraft.zenezing.ui.instrument.FavouritesRow
+import com.dpcraft.zenezing.ui.instrument.bankSpinnerInHeader
+import com.dpcraft.zenezing.ui.instrument.isBankLoading
+import com.dpcraft.zenezing.ui.instrument.pickedBank
+import com.dpcraft.zenezing.ui.markers.UiLog
+import com.dpcraft.zenezing.ui.markers.focusMarker
+import com.dpcraft.zenezing.ui.markers.instrumentMarker
+import com.dpcraft.zenezing.ui.settings.AboutScreen
+import com.dpcraft.zenezing.ui.settings.AppInfo
+import com.dpcraft.zenezing.ui.settings.SettingsScreen
+import com.dpcraft.zenezing.ui.settings.StateFileActions
+import com.dpcraft.zenezing.ui.theme.AppTheme
+import com.dpcraft.zenezing.ui.theme.WindowLook
+import com.dpcraft.zenezing.ui.theme.WindowSizeClassBucket
+import kotlinx.coroutines.flow.Flow
+import kotlin.math.roundToInt
+
+/**
+ * The app root: [state] and [dispatch] from the store holder (null: no store, nothing shown), [notes] the pads' way to the engine;
+ * [backHandler] is the platform back hook. [uiLog] writes diagnostic `ZENEZING ui:` lines (debug and measure builds; null in release).
+ * [traceScreen] gets each layer's open and close by its name (the trace's `C1`; a no-op while the trace is off); [traceFlash] the pads'
+ * first drawn flash frames (the trace's `F1`; null while the trace is off). [hits] is the store's hit counter, read by the festive
+ * effects. [windowLook] applies the theme's system bars. [cpuLoad] feeds the CPU readout (debug and measure builds; null in release).
+ * [stateFile] runs Settings' Export state and Import state (debug and measure builds; null in release).
+ */
+@Suppress("CyclomaticComplexMethod", "LongParameterList", "LongMethod", "ModifierMissing")
+// App shell root receives store slices and platform hooks directly and owns its adaptive scaffold.
+@Composable
+fun App(
+    state: State?,
+    dispatch: (Action) -> Unit,
+    notes: NoteSender,
+    appInfo: AppInfo,
+    uiLog: UiLog?,
+    traceScreen: (screen: String, open: Boolean) -> Unit,
+    traceFlash: FlashFrameWriter?,
+    backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit,
+    hits: HitCounter? = null,
+    windowLook: WindowLook? = null,
+    cpuLoad: Flow<CpuLoad>? = null,
+    stateFile: StateFileActions? = null,
+) {
+    val currentTraceScreen by rememberUpdatedState(traceScreen)
+    if (uiLog != null) {
+        val windowInfo = LocalWindowInfo.current
+        LaunchedEffect(windowInfo, uiLog) { snapshotFlow { windowInfo.isWindowFocused }.collect { uiLog.write(focusMarker(it)) } }
+    }
+    val adaptiveInfo = currentWindowAdaptiveInfoV2()
+    val sizeClass = windowSizeClassBucket(adaptiveInfo.windowSizeClass)
+    AppTheme(sizeClass = sizeClass, themeMode = state?.settings?.theme ?: ThemeMode.Dark, windowLook = windowLook) {
+        if (state != null) {
+            val theme = AppTheme.values
+            // The one back handler; consumesBack is also the reducer's rule for Back, so the two cannot disagree.
+            backHandler(consumesBack(state)) { dispatch(Back(ActionSource.User)) }
+            for (layer in state.layers) {
+                key(layer) {
+                    DisposableEffect(Unit) {
+                        currentTraceScreen(layer.name, true)
+                        onDispose { currentTraceScreen(layer.name, false) }
+                    }
+                }
+            }
+            var rootPosition by remember { mutableStateOf(Offset.Zero) }
+            // Last played hit strength for Pitch preview (never updated by preview itself); starts at medium layer full level.
+            val lastHitStrength = remember { mutableIntStateOf(DEFAULT_PITCH_PREVIEW_STRENGTH) }
+            // A new list only when the bank or the layout changes, so the pad canvas rebuilds its drawing only then.
+            val padNotes = remember(state.engineBank, state.settings.padLayout) { shownPadNotes(state) }
+            val pickerOpen = Layer.BankPicker in state.layers
+            val padLayoutOpen = Layer.PadLayoutPicker in state.layers
+            val settingsOpen = Layer.Settings in state.layers
+            val aboutOpen = Layer.About in state.layers
+            val settingsLayerOpen = settingsOpen || aboutOpen
+            val settingsFullScreen = sizeClass == WindowSizeClassBucket.Compact
+            // No pop-up or full-screen layer over the instrument: the snow and the Stage scene run only then (animations never tick under
+            // a cover).
+            val uncovered = !pickerOpen && !padLayoutOpen && !(settingsLayerOpen && settingsFullScreen)
+            val stageShown = state.playView == PlayView.Stage && uncovered
+            // The snow's area: the whole window in every view (Settings' full-screen snow) or the Stage scene only. A played hit starts a
+            // run there when none falls (a new run number); the snow ends it once faded and reads the number itself, so a run recomposes
+            // only the snow.
+            val stageLook = theme.stage
+            val snowRun = remember { mutableIntStateOf(0) }
+            val snowing = remember { mutableStateOf(false) }
+            val snowShown = if (state.settings.fullScreenSnow) uncovered else stageShown
+            val onPlay =
+                remember(stageLook, snowShown) {
+                    if (stageLook == null || !snowShown) {
+                        null
+                    } else {
+                        {
+                            if (!snowing.value) {
+                                snowing.value = true
+                                snowRun.intValue++
+                            }
+                        }
+                    }
+                }
+            val currentSnowRun = remember { { snowRun.intValue } }
+            val onSnowEnd = remember { { snowing.value = false } }
+            val hitTotal = remember(hits) { HitTotal { hits?.total ?: 0L } }
+            // The pad shape from the Settings slice, one instance per Settings value: the canvas compares it by instance.
+            val shapeMode = state.settings.padShape.forLayout(state.settings.padLayout)
+            val formInMs = state.settings.formInMs
+            val formOutMs = state.settings.formOutMs
+            val formHits = state.settings.formHits
+            val padShape =
+                remember(shapeMode, formInMs, formOutMs, formHits) { padShapeStyle(shapeMode, formInMs, formOutMs, formHits) }
+            var lastPreviewedPitch by remember { mutableStateOf(state.pitch) }
+            var lastPreviewedSwitchRev by remember { mutableStateOf(state.presets.switchRevision) }
+            LaunchedEffect(state.pitch, state.presets.switchRevision) {
+                if (state.presets.switchRevision != lastPreviewedSwitchRev) {
+                    lastPreviewedSwitchRev = state.presets.switchRevision
+                    lastPreviewedPitch = state.pitch
+                } else if (state.pitch != lastPreviewedPitch) {
+                    lastPreviewedPitch = state.pitch
+                    withFrameNanos { }
+                    previewCentrePad(notes, state.settings.padLayout, lastHitStrength.intValue)
+                }
+            }
+            // The one snow layer (FestiveSnow): over the window here, or in the Stage scene's area (its snow slot) by the Settings switch.
+            val snowLayer: (@Composable () -> Unit)? =
+                if (stageLook == null) {
+                    null
+                } else {
+                    {
+                        FestiveSnow(
+                            look = stageLook,
+                            snowRun = currentSnowRun,
+                            onSnowEnd = onSnowEnd,
+                            hitTotal = hitTotal,
+                            animationRate = state.settings.animationRate,
+                        )
+                    }
+                }
+            // Drawn first, so behind the window's content: above the page background, below every control. A sibling of the safe-area
+            // root below, so it covers the whole window.
+            if (snowLayer != null && uncovered && state.settings.fullScreenSnow) snowLayer()
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .keepScreenOn()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .onGloballyPositioned { rootPosition = it.positionInRoot() },
+            ) {
+                val presetLibrary = state.presets.library
+                val pinnedPresets = remember(presetLibrary) { presetLibrary?.pinnedPresets().orEmpty() }
+                val metrics = adaptiveWindowMetrics(adaptiveInfo, safeWidthDp = maxWidth.value, safeHeightDp = maxHeight.value)
+                val headerHeightDp = theme.sizes.controlRowWithCaption.value
+                val arrangement =
+                    arrangementFor(
+                        windowInfo = metrics,
+                        headerHeightDp = headerHeightDp,
+                        sideMarginDp = theme.sizes.sideMargin.value,
+                        minFxPanelHeightDp = theme.sizes.minFxPanelHeight.value,
+                        bottomReserveDp = if (pinnedPresets.isNotEmpty()) theme.sizes.favouritesRow.value else 0f,
+                    )
+                val viewOpen = state.playView != PlayView.Stage
+                val fxActiveCount = remember(state) { activeEffectCount(state) }
+                val instrumentPlayable =
+                    !pickerOpen &&
+                        !padLayoutOpen &&
+                        !(viewOpen && arrangement.usesFullScreenFxOverlay()) &&
+                        !(settingsLayerOpen && settingsFullScreen)
+                if (uiLog != null) {
+                    DisposableEffect(instrumentPlayable, uiLog) {
+                        if (instrumentPlayable) uiLog.write(instrumentMarker(showing = true))
+                        onDispose { if (instrumentPlayable) uiLog.write(instrumentMarker(showing = false)) }
+                    }
+                }
+                var pickerAnchor by remember { mutableStateOf(IntOffset.Zero) }
+                val currentBank = pickedBank(state.bank)
+                val currentBankName = bankName(currentBank)
+                val onOpenInstrument = { dispatch(OpenLayer(Layer.BankPicker, ActionSource.User)) }
+                AppScaffold(
+                    arrangement = arrangement,
+                    safeWidth = maxWidth,
+                    safeHeight = maxHeight,
+                    viewOpen = viewOpen,
+                    instrumentFullWidth = state.settings.padLayout.tiling != PadTiling.Rect,
+                    header = {
+                        InstrumentHeader(
+                            view = state.playView,
+                            showQuick = PlayView.Quick.isShownBy(state.settings),
+                            showPro = PlayView.Pro.isShownBy(state.settings),
+                            fxActiveCount = fxActiveCount,
+                            padTiling = state.settings.padLayout.tiling,
+                            padLayoutOpen = padLayoutOpen,
+                            settingsOpen = settingsLayerOpen,
+                            onShowView = { dispatch(ShowView(it, ActionSource.User)) },
+                            onTogglePadLayout = {
+                                if (padLayoutOpen) {
+                                    dispatch(Back(ActionSource.User))
+                                } else {
+                                    dispatch(OpenLayer(Layer.PadLayoutPicker, ActionSource.User))
+                                }
+                            },
+                            onToggleSettings = {
+                                if (aboutOpen) dispatch(Back(ActionSource.User))
+                                if (settingsOpen) {
+                                    dispatch(Back(ActionSource.User))
+                                } else {
+                                    dispatch(OpenLayer(Layer.Settings, ActionSource.User))
+                                }
+                            },
+                            loadingInHeader = bankSpinnerInHeader(pinnedPresets, presetLibrary?.activeId, state.bank),
+                            uiLog = uiLog,
+                            modifier =
+                                Modifier.onGloballyPositioned { coords ->
+                                    val pos = coords.positionInRoot()
+                                    pickerAnchor =
+                                        IntOffset(
+                                            x = (pos.x - rootPosition.x).roundToInt(),
+                                            y = (pos.y - rootPosition.y + coords.size.height).roundToInt(),
+                                        )
+                                },
+                        )
+                    },
+                    viewArea = { fullScreen ->
+                        Crossfade(
+                            targetState = state.playView,
+                            modifier = Modifier.fillMaxSize(),
+                            animationSpec = theme.motion.spec(theme.motion.viewFadeMs),
+                        ) { view ->
+                            when (view) {
+                                PlayView.Stage ->
+                                    if (stageShown && stageLook != null && theme.garland != null) {
+                                        StageScene(
+                                            look = stageLook,
+                                            ledgeInset = theme.garland.above,
+                                            celebration = state.celebration,
+                                            animationRate = state.settings.animationRate,
+                                            snow = if (state.settings.fullScreenSnow) null else snowLayer,
+                                        )
+                                    }
+                                PlayView.Quick ->
+                                    FxListScreen(
+                                        state = state,
+                                        dispatch = dispatch,
+                                        uiLog = uiLog,
+                                        view = PlayView.Quick,
+                                        currentBankName = currentBankName,
+                                        onOpenInstrument = onOpenInstrument,
+                                        fullScreen = fullScreen,
+                                    )
+                                PlayView.Pro ->
+                                    FxListScreen(
+                                        state = state,
+                                        dispatch = dispatch,
+                                        uiLog = uiLog,
+                                        view = PlayView.Pro,
+                                        currentBankName = currentBankName,
+                                        onOpenInstrument = onOpenInstrument,
+                                        fullScreen = fullScreen,
+                                    )
+                            }
+                        }
+                    },
+                    favourites =
+                        if (pinnedPresets.isNotEmpty()) {
+                            { columns ->
+                                FavouritesRow(
+                                    pinnedPresets = pinnedPresets,
+                                    activeId = presetLibrary?.activeId,
+                                    loading = isBankLoading(state.bank),
+                                    onSelect = { dispatch(SelectPreset(it, ActionSource.User)) },
+                                    uiLog = uiLog,
+                                    columns = columns,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    instrument = {
+                        Box {
+                            InstrumentPadArea(
+                                bank = state.bank,
+                                padLayout = state.settings.padLayout,
+                                padNotes = padNotes,
+                                showNoteLabels = state.settings.showNoteLabels,
+                                minVelocity = state.settings.minVelocity,
+                                maxVelocity = state.settings.maxVelocity,
+                                notes = notes,
+                                dispatch = dispatch,
+                                traceFlash = traceFlash,
+                                uiLog = uiLog,
+                                gesture = state.gesture,
+                                gestureSpan = state.settings.gestureSpan,
+                                onHitStrength = { lastHitStrength.intValue = it },
+                                hits = hits,
+                                onPlay = onPlay,
+                                padShape = padShape,
+                                sparkles = state.settings.sparkles,
+                                animationRate = state.settings.animationRate,
+                                slideEffect = state.settings.slideEffect,
+                            )
+                            if (theme.icicles != null || theme.garland != null) {
+                                PadsOverlay(
+                                    mode = state.settings.padLayout,
+                                    icicles = theme.icicles,
+                                    garland = theme.garland,
+                                    snowRun = currentSnowRun,
+                                    celebration = state.celebration,
+                                    animationRate = state.settings.animationRate,
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                            }
+                            if (cpuLoad != null && state.settings.cpuReadout) {
+                                CpuReadout(cpuLoad, Modifier.align(Alignment.TopStart).padding(theme.spacing.small))
+                            }
+                        }
+                    },
+                    overlay = {
+                        if (settingsLayerOpen) {
+                            SettingsOverlay(
+                                state = state,
+                                aboutOpen = aboutOpen,
+                                fullScreen = settingsFullScreen,
+                                alignStart = arrangement == ScreenArrangement.ExpandedLandscape,
+                                appInfo = appInfo,
+                                onPreviewNote = { previewCentrePad(notes, state.settings.padLayout, it) },
+                                dispatch = dispatch,
+                                uiLog = uiLog,
+                                cpuReadoutAvailable = cpuLoad != null,
+                                stateFile = stateFile,
+                                padLayoutChoices = {
+                                    PadLayoutChoices(
+                                        current = state.settings.padLayout,
+                                        rowTag = "settingsPadLayoutRow",
+                                        uiLog = uiLog,
+                                        onPick = { layout -> dispatch(SetPadLayout(layout, ActionSource.User)) },
+                                    )
+                                },
+                            )
+                        }
+                        if (pickerOpen) {
+                            BankPickerOverlay(
+                                currentBank = currentBank,
+                                anchorOffset = pickerAnchor,
+                                onPick = { bank ->
+                                    dispatch(SelectBank(bank, ActionSource.User))
+                                    dispatch(Back(ActionSource.User))
+                                },
+                                onDismiss = { dispatch(Back(ActionSource.User)) },
+                                uiLog = uiLog,
+                            )
+                        }
+                        if (padLayoutOpen) {
+                            PadLayoutPickerOverlay(
+                                showNoteLabels = state.settings.showNoteLabels,
+                                anchorOffset = pickerAnchor,
+                                layouts = {
+                                    PadLayoutChoices(
+                                        current = state.settings.padLayout,
+                                        rowTag = "padLayoutRow",
+                                        uiLog = uiLog,
+                                        onPick = { layout ->
+                                            dispatch(SetPadLayout(layout, ActionSource.User))
+                                            dispatch(Back(ActionSource.User))
+                                        },
+                                    )
+                                },
+                                onShowNoteLabels = { dispatch(SetShowNoteLabels(it, ActionSource.User)) },
+                                onDismiss = { dispatch(Back(ActionSource.User)) },
+                                uiLog = uiLog,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Adaptive Settings/About host: full-screen layer on compact width, side pane opposite the pads on medium/expanded. */
+@Suppress("LongParameterList") // Internal shell helper forwarding state and platform callbacks.
+@Composable
+private fun SettingsOverlay(
+    state: State,
+    aboutOpen: Boolean,
+    fullScreen: Boolean,
+    alignStart: Boolean,
+    appInfo: AppInfo,
+    onPreviewNote: (strength: Int) -> Unit,
+    dispatch: (Action) -> Unit,
+    uiLog: UiLog?,
+    cpuReadoutAvailable: Boolean,
+    stateFile: StateFileActions?,
+    padLayoutChoices: @Composable () -> Unit,
+) {
+    val content: @Composable () -> Unit = {
+        if (aboutOpen) {
+            AboutScreen(
+                appInfo = appInfo,
+                onBack = { dispatch(Back(ActionSource.User)) },
+                uiLog = uiLog,
+            )
+        } else {
+            SettingsScreen(
+                state = state,
+                dispatch = dispatch,
+                onPreviewNote = onPreviewNote,
+                uiLog = uiLog,
+                cpuReadoutAvailable = cpuReadoutAvailable,
+                stateFile = stateFile,
+                padLayoutChoices = padLayoutChoices,
+            )
+        }
+    }
+    if (fullScreen) {
+        Box(Modifier.fillMaxSize()) { content() }
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = if (alignStart) Alignment.CenterStart else Alignment.CenterEnd) {
+            Row(Modifier.fillMaxHeight().widthIn(max = AppTheme.values.sizes.settingsPaneMaxWidth)) {
+                if (!alignStart) Divider(axis = DividerAxis.Vertical)
+                Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+                if (alignStart) Divider(axis = DividerAxis.Vertical)
+            }
+        }
+    }
+}
+
+/** Plays the centre pad of [layout] at hit [strength]: the one way a setting previews its sound (pitch, velocity range). */
+private fun previewCentrePad(notes: NoteSender, layout: PadLayoutMode, strength: Int) {
+    val _ = notes.noteOn(layout.centrePad, HitStrength.layer(strength), HitStrength.gain(strength), eventTimeNanos = 0L)
+}
