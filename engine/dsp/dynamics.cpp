@@ -1,0 +1,67 @@
+#include "dsp/dynamics.h"
+
+#include <cstddef>
+
+namespace zenezing {
+
+namespace {
+
+constexpr float kLevelFloor = 1e-8f;  // -160 dB: keeps the dB conversion finite on silence
+
+void follow(EffectState& state, const DynamicsSetup& setup, float level) noexcept [[clang::nonblocking]] {
+    float coefficient = level > state.envelope ? setup.attack_coefficient : setup.release_coefficient;
+    state.envelope = coefficient * state.envelope + (1.0f - coefficient) * level;
+}
+
+float frame_level(const float* bus, int32_t frame, float detection) noexcept [[clang::nonblocking]] {
+    const ptrdiff_t offset = static_cast<ptrdiff_t>(frame) * 2;
+    return max_f(std::fabs(bus[offset]), std::fabs(bus[offset + 1])) * detection;
+}
+
+}  // namespace
+
+DynamicsSetup dynamics_setup(float threshold_db, float ratio, float attack_ms, float release_ms, float detection,
+                             float knee_db, float makeup_db, int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    float rate = static_cast<float>(sample_rate);
+    DynamicsSetup setup{};
+    setup.threshold = threshold_db;
+    setup.ratio = ratio;
+    setup.attack_coefficient = std::exp(-1.0f / (rate * .001f * attack_ms));
+    setup.release_coefficient = std::exp(-1.0f / (rate * .001f * release_ms));
+    setup.detection = detection;
+    setup.knee = knee_db;
+    setup.makeup = makeup_db;
+    return setup;
+}
+
+bool dynamics_rest_block(EffectState& state, const DynamicsSetup& setup, const float* bus, int32_t frames) noexcept
+    [[clang::nonblocking]] {
+    if (setup.makeup != 0.0f) return false;
+    bool rest = setup.ratio == 1.0f;
+    if (!rest) {
+        float peak = state.envelope;
+        for (int32_t frame = 0; frame < frames; frame++) peak = max_f(peak, frame_level(bus, frame, setup.detection));
+        rest = 20.0f * std::log10(max_f(kLevelFloor, peak)) - setup.threshold <= -setup.knee * .5f;
+    }
+    if (!rest) return false;
+    for (int32_t frame = 0; frame < frames; frame++) follow(state, setup, frame_level(bus, frame, setup.detection));
+    return true;
+}
+
+void dynamics_frame(EffectState& state, const DynamicsSetup& setup, float left, float right, float& out_left,
+                    float& out_right) noexcept [[clang::nonblocking]] {
+    follow(state, setup, max_f(std::fabs(left), std::fabs(right)) * setup.detection);
+    out_left = left;
+    out_right = right;
+    // Silent input stays silent whatever the gain: only the envelope needs the sample.
+    if (left == 0.0f && right == 0.0f) return;
+    float over = 20.0f * std::log10(max_f(kLevelFloor, state.envelope)) - setup.threshold;
+    float half_knee = setup.knee * .5f;
+    float excess = setup.knee > 0.0f && std::fabs(over) < half_knee ? (over + half_knee) * (over + half_knee) / (2.0f * setup.knee)
+                                                                     : max_f(0.0f, over);
+    float gain = db_to_gain(setup.makeup - excess * (1.0f - 1.0f / setup.ratio));
+    out_left *= gain;
+    out_right *= gain;
+}
+
+}  // namespace zenezing

@@ -1,0 +1,118 @@
+// C API of the ZENEZING audio engine. Called through JNI on Android; kept plain C so other
+// bindings (Kotlin/Native cinterop) can use the same header later.
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// Playable pad slots of a bank layout (engine/core/engine.h kMaxPadCount; checked in engine/core/zenezing_engine.cpp); the pad
+// DSP buses are fewer.
+// Entries of a bank layout: pads × layers, index pad * layers + layer (engine/core/engine.h BankLayout; checked in
+// engine/core/zenezing_engine.cpp).
+// Longest extras text of zenezing_output_create, the terminating zero included.
+// Longest text the trace takes (commit, device, OS, extras, bank id, screen key), the terminating zero included.
+#ifdef __cplusplus
+constexpr int32_t ZENEZING_MAX_PADS = 36;
+constexpr int32_t ZENEZING_BANK_ENTRIES = 108;
+constexpr int32_t ZENEZING_OUTPUT_EXTRAS_CAPACITY = 128;
+constexpr int32_t ZENEZING_TRACE_TEXT_CAPACITY = 128;
+#else
+enum {
+    ZENEZING_MAX_PADS = 36,
+    ZENEZING_BANK_ENTRIES = 108,
+    ZENEZING_OUTPUT_EXTRAS_CAPACITY = 128,
+    ZENEZING_TRACE_TEXT_CAPACITY = 128,
+};
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// The engine: chain, voices, clip table and the queues to the audio thread.
+typedef struct zenezing_engine zenezing_engine;
+// A decoded clip not yet handed to an engine.
+typedef struct zenezing_clip zenezing_clip;
+// The audio output stream over one engine (Android only).
+typedef struct zenezing_output zenezing_output;
+// The latency trace over one engine (debug and measure builds).
+typedef struct zenezing_trace zenezing_trace;
+
+// Version of this API; raised on every incompatible change.
+int32_t zenezing_engine_api_version(void);
+
+// Not real-time. NULL when `table_fingerprint` is not the engine's parameter table (a debug build stops there).
+zenezing_engine* zenezing_engine_create(uint64_t table_fingerprint, int32_t sub_block_frames, bool effects_bypassed);
+// Not real-time; only after the output over it is destroyed. Frees every clip it holds.
+void zenezing_engine_destroy(zenezing_engine* engine);
+
+// Main thread only (the one producer). false = nothing queued (bad input, or a full queue, which the engine counts).
+bool zenezing_engine_note_on(zenezing_engine* engine, int32_t pad, int32_t layer, float gain, int64_t event_time_ns);
+bool zenezing_engine_set_param(zenezing_engine* engine, int32_t id, int32_t lane, float value);
+bool zenezing_engine_all_notes_off(zenezing_engine* engine);
+// The clip (a handle or -1 = silent), gain and shift in semitones of each layout entry; `count` must be
+// ZENEZING_BANK_ENTRIES. Applied as one.
+bool zenezing_engine_set_bank(zenezing_engine* engine, const int32_t* clips, const float* gains, const int32_t* shifts,
+                              int32_t count);
+// Takes `clip` in every case; its handle, or -1 when the clip table is full (the clip is freed).
+int32_t zenezing_engine_register_clip(zenezing_engine* engine, zenezing_clip* clip);
+bool zenezing_engine_retire_clip(zenezing_engine* engine, int32_t handle);
+// Frees the clips the audio thread has let go of; returns how many.
+int32_t zenezing_engine_collect_retired(zenezing_engine* engine);
+// Main thread only: reads one sample per memory page of every registered clip (a new bank's warm-up before its first note).
+void zenezing_engine_touch_clips(zenezing_engine* engine);
+// Main thread only: clip memory held, registered or waiting to be freed, in bytes.
+int64_t zenezing_engine_clip_memory_bytes(zenezing_engine* engine);
+
+// What a decode found; status 0 = decoded, else the engine's WavStatus (engine/voice/wav_reader.h). `frames`: the file's,
+// before the trims.
+typedef struct zenezing_clip_facts {
+    int32_t status, frames, channels, sample_rate, bits;
+} zenezing_clip_facts;
+// Any thread but the audio thread (allocates). The clip without the file's first `start_trim_frames` and last
+// `end_trim_frames` frames; NULL unless the WAV decoded and the trims leave a frame; `facts` is filled in every case.
+zenezing_clip* zenezing_clip_decode_wav(const uint8_t* bytes, size_t size, int32_t start_trim_frames, int32_t end_trim_frames,
+                              zenezing_clip_facts* facts);
+// A clip never registered (a stale load result).
+void zenezing_clip_free(zenezing_clip* clip);
+
+// Android only, not real-time. `buffer_bursts` = buffer size in bursts; `performance_hint` = Oboe's CPU performance
+// hint on every stream it opens; `extras` = the start extras in force, shown in the stream log line (shorter than
+// ZENEZING_OUTPUT_EXTRAS_CAPACITY). NULL on bad input.
+zenezing_output* zenezing_output_create(zenezing_engine* engine, int32_t buffer_bursts, bool performance_hint, const char* extras);
+// Main thread only. Opens and starts the stream (a no-op when it runs); false when it did not open or start (logged).
+bool zenezing_output_start(zenezing_output* output);
+// Main thread only. Stops and closes the stream; voices and clips stay in the engine.
+void zenezing_output_stop(zenezing_output* output);
+// Main thread only; stops first.
+void zenezing_output_destroy(zenezing_output* output);
+
+// The trace's writer thread hands each line (no newline) to `sink` with its logcat tag: "ZENEZINGPERF" for the records
+// (format: engine/trace/trace_format.h), "ZENEZING" for the trace's own notes.
+typedef void (*zenezing_trace_sink)(void* context, const char* tag, const char* line);
+// Not real-time; only while no output over `engine` runs (before its first start). Starts the writer thread and
+// attaches the trace to the engine's hooks.
+zenezing_trace* zenezing_trace_create(zenezing_engine* engine, zenezing_trace_sink sink, void* context);
+// Not real-time; only after the output over the engine is destroyed: detaches, then stops the writer after its last
+// lines.
+void zenezing_trace_destroy(zenezing_trace* trace);
+// Main thread only. A hit, after the noteOn it led to; height = the touch's height within its pad, 0 (top) to 1
+// (bottom) (strength -1 and height below 0: a sound without a hit).
+void zenezing_trace_hit(zenezing_trace* trace, int32_t pad, int32_t strength, int32_t layer, float gain, float height);
+// Main thread only. A screen or sheet opened or closed; `key` is cut at the trace's screen key length
+// (engine/trace/tracer.h kScreenKeyCapacity).
+void zenezing_trace_screen(zenezing_trace* trace, const char* key, bool open);
+// Main thread only. The pad canvas drew a played hit's flash for the first time: the hit's pad and touch time, the
+// drawn frame's start and expected presentation time (ns of CLOCK_MONOTONIC; 0 = not known).
+void zenezing_trace_flash(zenezing_trace* trace, int32_t pad, int64_t touch_ns, int64_t frame_ns, int64_t present_ns);
+// Any thread but the audio thread: the JVM's cumulative allocated bytes and GC count.
+void zenezing_trace_jvm(zenezing_trace* trace, int64_t alloc_bytes, int64_t gc_count);
+// Any thread but the audio thread: set-up fields of the I1 record.
+void zenezing_trace_app(zenezing_trace* trace, const char* commit, const char* device, const char* os, const char* extras);
+void zenezing_trace_display(zenezing_trace* trace, float refresh_hz, int32_t width, int32_t height);
+void zenezing_trace_bank(zenezing_trace* trace, const char* bank_id);
+
+#ifdef __cplusplus
+}
+#endif

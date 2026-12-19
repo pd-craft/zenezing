@@ -1,0 +1,57 @@
+# Engine static analysis; every finding is an error.
+# Off for good:
+# - magic numbers: DSP coefficients and sizes are named where they are tunables (named constants), the rest is maths.
+# - pointer arithmetic, constant array index, array-to-pointer decay, unchecked container access: the sample buffers
+#   are walked by index and pointer on the callback, within fixed capacities, and the engine has no exceptions.
+# - reinterpret cast, int-to-pointer: JNI handles and WAV bytes.
+# - varargs: C APIs (log, JNI). Multiple inheritance: Oboe's callback interfaces.
+# - public data members: commands and settings are plain structs.
+# - style only: trailing return type, identifier length (i, n, x are the DSP names), literal suffix case, maths
+#   parentheses, braces, one declaration per line, trailing comma, auto, const locals, nested ternary, concise
+#   preprocessor directives, nodiscard, unnamed parameters, include-what-you-use, #pragma once, enum size.
+# - easily swappable parameters: fires on every (float, float) DSP signature.
+# - union access: tagged-union PODs in SPSC queues (Command, AudioRecord, MainRecord) must stay trivially copyable and
+#   exception-free on the audio thread; std::variant is not used.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -performance-no-int-to-ptr,
+  -cppcoreguidelines-pro-type-vararg,
+  -misc-multiple-inheritance,
+  -misc-non-private-member-variables-in-classes,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -readability-uppercase-literal-suffix,
+  -readability-math-missing-parentheses,
+  -readability-braces-around-statements,
+  -readability-isolate-declaration,
+  -readability-trailing-comma,
+  -modernize-use-auto,
+  -misc-const-correctness,
+  -readability-avoid-nested-conditional-operator,
+  -readability-use-concise-preprocessor-directives,
+  -modernize-use-nodiscard,
+  -readability-named-parameter,
+  -misc-include-cleaner,
+  -portability-avoid-pragma-once,
+  -performance-enum-size,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-pro-type-union-access
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'engine/'
+ExcludeHeaderFilterRegex: 'engine/build/'

@@ -1,0 +1,5 @@
+# clangd reads the host-asan build's compile commands (every engine unit and test is in it).
+# Its preamble skips header function bodies, so the nonblocking-effect analysis reports false calls; the build and RTSan check it.
+CompileFlags:
+  CompilationDatabase: build/host-asan
+  Add: [-Wno-function-effects]
