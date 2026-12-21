@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 
 plugins {
@@ -61,6 +62,22 @@ abstract class CopyStageImagesTask : DefaultTask() {
     }
 }
 
+// The Play upload bundle is handed on as `zenezing-<versionName>-<gitCommit>.aab`, beside AGP's `androidApp-release.aab`, so the
+// file names the version and commit it was built from.
+abstract class NameBundleTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val bundle: RegularFileProperty
+
+    @get:OutputFile
+    abstract val namedBundle: RegularFileProperty
+
+    @TaskAction
+    fun copy() {
+        bundle.get().asFile.copyTo(namedBundle.get().asFile, overwrite = true)
+    }
+}
+
 // Read at configuration time: the configuration cache tracks the dir's contents, so adding or removing an image reconfigures.
 val stageImageFiles: List<File> =
     rootProject.file("stage-images-local").listFiles { file -> file.isFile && file.extension == "jpg" }?.sortedBy { it.name }.orEmpty()
@@ -85,6 +102,17 @@ androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(copySamples, CopySamplesTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(copyStageImages, CopyStageImagesTask::outputDir)
+        if (variant.buildType == "release") {
+            val nameBundle = tasks.register<NameBundleTask>("nameReleaseBundle") {
+                bundle.set(variant.artifacts.get(SingleArtifact.BUNDLE))
+                namedBundle.set(
+                    layout.buildDirectory.file(
+                        variant.outputs.single().versionName.map { "outputs/bundle/release/zenezing-$it-$gitCommit.aab" },
+                    ),
+                )
+            }
+            tasks.named { it == "bundleRelease" }.configureEach { finalizedBy(nameBundle) }
+        }
     }
 }
 
