@@ -1,0 +1,5 @@
+# GitHub Pages (Jekyll) settings of the public site, served from /docs at https://pd-craft.github.io/zenezing/.
+title: Zenezing
+baseurl: /zenezing
+exclude:
+  - README.md
