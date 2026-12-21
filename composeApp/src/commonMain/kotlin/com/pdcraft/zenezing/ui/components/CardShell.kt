@@ -5,7 +5,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.pdcraft.zenezing.ui.theme.AppTheme
@@ -85,7 +83,6 @@ private fun Modifier.cardBox(theme: AppThemeValues): Modifier {
     return fillMaxWidth()
         .padding(horizontal = theme.spacing.small, vertical = theme.spacing.labelGap)
         .clip(look.shape)
-        .background(look.cardFill)
         .border(look.border, look.shape)
 }
 
@@ -105,7 +102,6 @@ private fun CardHead(
     modifier: Modifier = Modifier,
 ) {
     val theme = AppTheme.values
-    val tint = theme.colors.text
     val mutedTint = theme.colors.muted
     Row(
         modifier =
@@ -123,19 +119,7 @@ private fun CardHead(
             modifier = Modifier.weight(1f).semantics { if (sounding) stateDescription = soundingDescription },
         )
         if (sounding) Box(Modifier.liveMark(theme.controls.liveMark, shown = true))
-        if (onToggleVisible != null) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(theme.sizes.touchTarget)
-                        .clickable(role = Role.Switch, onClick = onToggleVisible)
-                        .semantics { contentDescription = visibleDescription },
-                contentAlignment = Alignment.Center,
-            ) {
-                val eyeTint = if (visible) tint else mutedTint
-                GlyphIcon(art = if (visible) EyeIcon else EyeOffIcon, tint = eyeTint)
-            }
-        }
+        if (onToggleVisible != null) VisibleEye(visible, visibleDescription, onToggleVisible)
         if (onToggleOn != null) {
             Box(
                 modifier =

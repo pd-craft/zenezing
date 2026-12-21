@@ -27,7 +27,7 @@ class CatalogueTests {
             "eq.in.bass", "eq.in.mid", "eq.in.treble", "eq.out.bass", "eq.out.mid", "eq.out.treble",
             "compressor.amount", "compressor.attack", "compressor.release",
             "output.lowcut", "output.limiter",
-            "input.damping", "input.choke", "input.pad_buses",
+            "input.volume_min", "input.volume_max", "input.damping", "input.damping_curve", "input.choke", "input.pad_buses",
         )
         assertEquals(keys, rows.map { it.key })
     }
@@ -47,11 +47,26 @@ class CatalogueTests {
         assertEquals(listOf("off", "minus_3_db", "minus_6_db"), limiter.choices)
         assertEquals(2f, limiter.default) // −6 dB
         val damping = row("input.damping")
-        assertEquals(listOf(0.3f, 4f, 4f), listOf(damping.min, damping.max, damping.default))
+        assertEquals(listOf(0.3f, 8f, 8f), listOf(damping.min, damping.max, damping.default))
         val choke = row("input.choke")
-        assertEquals(listOf(20f, 500f, 500f), listOf(choke.min, choke.max, choke.default))
+        assertEquals(listOf(20f, 1200f, 1200f), listOf(choke.min, choke.max, choke.default))
         for (input in listOf(damping, choke)) {
             assertEquals(listOf(true, true), listOf(input.offAtMax, input.isOffAtMax(input.default)), input.key)
+        }
+        val curve = row("input.damping_curve")
+        assertEquals(listOf("fade", "hold_third", "hold_two_thirds"), curve.choices)
+        assertEquals(1f, curve.default) // hold a third
+        assertEquals(listOf(true, false, false), listOf(curve.persist, curve.modulatable, curve.main))
+        // Input Volume: −48 to +3 dB, the softest hit −32 dB and the hardest +3 dB by default (owner 2026-12-21); saved, not
+        // modulatable, no engine parameter.
+        val volumeMin = row("input.volume_min")
+        val volumeMax = row("input.volume_max")
+        assertEquals(listOf(-48f, 3f, -32f), listOf(volumeMin.min, volumeMin.max, volumeMin.default))
+        assertEquals(listOf(-48f, 3f, 3f), listOf(volumeMax.min, volumeMax.max, volumeMax.default))
+        for (volumeEnd in listOf(volumeMin, volumeMax)) {
+            assertEquals(ParameterUnit.Db, volumeEnd.unit, volumeEnd.key)
+            val flags = listOf(volumeEnd.persist, volumeEnd.modulatable, volumeEnd.main, volumeEnd.drivesEngine)
+            assertEquals(listOf(true, false, false, false), flags, volumeEnd.key)
         }
         // Phone settings and the latch are never saved.
         assertEquals(listOf(false, false, false), listOf(lowCut.persist, limiter.persist, row("reverb.freeze").persist))

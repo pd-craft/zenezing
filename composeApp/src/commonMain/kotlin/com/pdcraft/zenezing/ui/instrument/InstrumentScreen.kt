@@ -70,7 +70,6 @@ import com.pdcraft.zenezing.ui.resources.instrument_pads_button
 import com.pdcraft.zenezing.ui.resources.instrument_settings_button
 import com.pdcraft.zenezing.ui.resources.no_samples
 import com.pdcraft.zenezing.ui.resources.view_pro
-import com.pdcraft.zenezing.ui.resources.view_pro_count
 import com.pdcraft.zenezing.ui.resources.view_quick
 import com.pdcraft.zenezing.ui.resources.view_stage
 import com.pdcraft.zenezing.ui.resources.view_switch_desc
@@ -90,7 +89,6 @@ fun InstrumentHeader(
     view: PlayView,
     showQuick: Boolean,
     showPro: Boolean,
-    fxActiveCount: Int,
     padTiling: PadTiling,
     padLayoutOpen: Boolean,
     settingsOpen: Boolean,
@@ -139,14 +137,8 @@ fun InstrumentHeader(
                         )
                     }
                     if (showPro) {
-                        val proText =
-                            if (fxActiveCount > 0) {
-                                stringResource(Res.string.view_pro_count, fxActiveCount.toString())
-                            } else {
-                                stringResource(Res.string.view_pro)
-                            }
                         ViewSegment(
-                            text = shown(proText),
+                            text = shown(stringResource(Res.string.view_pro)),
                             selected = view == PlayView.Pro,
                             onClick = { onShowView(PlayView.Pro) },
                             uiWriter = uiWriter,
@@ -203,7 +195,7 @@ private fun RowScope.ViewSegment(
  * Pad canvas slot with bank status notice overlay. A pad hit goes to [notes] (note path), then a played hit to [dispatch] as [PadHit];
  * the hit's slide goes to [dispatch] as gesture actions, and while [gesture] glides back each frame dispatches a [GestureTick]. A
  * festive theme reads [hits] for the pads' halos and shapes, shapes the pads by [padShape], draws [sparkles] if on,
- * and tells [onPlay] of every played hit (the snowfall's start). Hit effects and the [slideEffect] step at [animationRate].
+ * and tells [onPlay] of every played hit (the snowfall's start, the garland's flash). Hit effects and the [slideEffect] step at [animationRate].
  */
 @Suppress("LongParameterList") // Flat slot parameters passed from the app shell.
 @Composable
@@ -214,6 +206,11 @@ fun InstrumentPadArea(
     showNoteLabels: Boolean,
     minVelocity: Int,
     maxVelocity: Int,
+    /** Where the medium and the loud sample layer start ([HitStrength.layer]). */
+    mediumFrom: Int,
+    loudFrom: Int,
+    /** The Input Volume's dB ends packed ([HitStrength.packDbRange]): the hit gain at the softest and the hardest hit. */
+    hitVolumeDb: Int,
     notes: NoteSender,
     dispatch: (Action) -> Unit,
     traceFlash: FlashFrameWriter?,
@@ -230,13 +227,16 @@ fun InstrumentPadArea(
     animationRate: AnimationRate = AnimationRate.DEFAULT,
     slideEffect: SlideEffect = SlideEffect.DEFAULT,
 ) {
-    // Made once: the canvas calls it on the note path without restarting pointerInput when the velocity range changes.
+    // Made once: the canvas calls it on the note path without restarting pointerInput when the velocity range or layer starts change.
     val onPadDown = remember(notes, dispatch, onHitStrength, onPlay) { padDownListener(notes, dispatch, onHitStrength, onPlay) }
     val hitCounts = remember(hits) { padHitCounts(hits) }
-    val packed = HitStrength.packVelocityRange(minVelocity, maxVelocity)
+    val packed = HitStrength.packVelocityRange(minVelocity, maxVelocity) or HitStrength.packLayerStarts(mediumFrom, loudFrom)
     val currentRange = remember { mutableIntStateOf(packed) }
     SideEffect { currentRange.intValue = packed }
     val velocityRange = remember { VelocityRangeProvider { currentRange.intValue } }
+    val currentVolume = remember { mutableIntStateOf(hitVolumeDb) }
+    SideEffect { currentVolume.intValue = hitVolumeDb }
+    val volumeRange = remember { VolumeRangeProvider { currentVolume.intValue } }
     // The canvas reads the live gesture on its touch path and on grid steps only, so the canvas itself skips a move's recomposition;
     // this function and the app root above it still recompose on each new State (cost not yet measured).
     val view = gestureView(gesture)
@@ -261,6 +261,7 @@ fun InstrumentPadArea(
         PadCanvas(
             onPadDown, traceFlash, uiLog, padLayout, padNotes, showNoteLabels, sparkles, Modifier.fillMaxSize().edgeGestureExclusion(),
             velocityRange = velocityRange,
+            volumeRange = volumeRange,
             gestures = gestures, gesture = gestureNow, gestureSpan = gestureSpan, hitCounts = hitCounts, shapeStyle = padShape,
             animationRate = animationRate,
             slideEffect = slideEffect,

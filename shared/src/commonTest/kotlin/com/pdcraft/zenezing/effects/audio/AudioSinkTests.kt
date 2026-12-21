@@ -79,6 +79,18 @@ class AudioSinkTests {
             assertEquals<List<Call>>(listOf(Call.SetParam(EngineParameter.DELAY_MIX, 0, 0.4f)), rig.engine.calls)
         }
 
+    // The Input Volume rows drive no engine parameter: the note path reads them for the hit gain.
+    @Test
+    fun VolumeRows_SendNoCommand() =
+        runTest {
+            val rig = rig()
+            rig.store.dispatch(SetParameter(id("input.volume_min"), -40f, ActionSource.User))
+            rig.store.dispatch(SetParameter(id("input.volume_max"), -2f, ActionSource.User))
+            rig.store.flush()
+            assertEquals(emptyList(), rig.engine.calls)
+            assertEquals(-40f, rig.store.state.value.base(id("input.volume_min")))
+        }
+
     @Test
     fun CompressorAmount_OneCommandPerTarget() =
         runTest {

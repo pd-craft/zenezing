@@ -18,15 +18,6 @@ object PadConfig {
 
     /** The top fraction of a pad's height that plays [HitStrength.MAX]; below it the strength falls linearly to [HitStrength.MIN]. */
     const val TOUCH_TOP = 0.05f
-
-    // Hit gain in dB over the calibrated sample level at strength MAX and MIN. engine/core/engine.cpp kMaxHitGain holds TOP_DB as a
-    // linear gain (its clamp of the hit gain).
-    const val TOP_DB = 3.0
-    const val BOTTOM_DB = -32.0
-
-    // Sample layers by thirds of the strength range: 1–42 soft, 43–85 medium, 86–127 loud.
-    const val MEDIUM_FROM = 43
-    const val LOUD_FROM = 86
 }
 
 /** Sample layers per pad, numbered as HitStrength's layers; engine/core/engine.h kLayerCount holds the same number. */

@@ -20,6 +20,8 @@ class FxTextsTests {
         assertEquals("fx_lo_fi_title", titleKey(Effect.LoFi))
         assertEquals("fx_input_eq_title", titleKey(Effect.InputEq))
         assertEquals("fx_output_eq_title", titleKey(Effect.OutputEq))
+        assertEquals("fx_instrument_label", cardTitleKey(FxCardId.Instrument))
+        assertEquals("fx_shape_title", cardTitleKey(FxCardId.Shape))
         assertEquals("common_off", optionKey("off"))
         assertEquals("option_ping_pong", optionKey("ping_pong"))
     }
@@ -34,7 +36,8 @@ class FxTextsTests {
         }
         for (card in FxCardId.entries) {
             keys.add(cardTitleKey(card))
-            keys.add(cardHintKey(card))
+            // A head item's body has no hint line.
+            if (card !in FxCardId.HEAD_ITEMS) keys.add(cardHintKey(card))
         }
         for (chip in ParameterCatalogue.chips) {
             keys.add(chipKey(chip.key))

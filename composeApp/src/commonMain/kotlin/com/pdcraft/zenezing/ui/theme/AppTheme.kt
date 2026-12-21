@@ -22,13 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,9 +43,12 @@ import com.pdcraft.zenezing.domain.settings.ThemeMode
 
 /** Colour roles; every theme preset gives each role a value. */
 @Suppress("LongParameterList") // Flat immutable colour-role holder; grouping roles adds indirection on every draw read.
-class AppColors(
-    val page: Color,
-    val surface: Color,
+data class AppColors(
+    /**
+     * Every screen's background, the one value per theme (owner 2026-12-21): the window, the play page behind the pads, the effect
+     * panel and its cards, Settings and About, the pickers and the dialogs, and the Material surface slots.
+     */
+    val background: Color,
     val control: Color,
     val pressed: Color,
     val disabled: Color,
@@ -82,8 +84,6 @@ class AppColors(
     val live: Color,
     /** The fill of the chosen option in every chooser (segments, tiles, tabs, radio rows); [accent] outlines it. */
     val chosen: Color,
-    /** Distinct surface for the open effect card container. */
-    val cardSurface: Color,
     /** Crisp border separating effect cards and secondary buttons from surrounding surfaces. */
     val cardBorder: Color,
     /** Subtle right-edge scrollbar track. */
@@ -113,7 +113,10 @@ class AppSpacing(
     val large: Dp,
     /** A control row's inner vertical padding, the same in every row. */
     val rowPadding: Dp,
-)
+) {
+    /** The gap from the header row down to the icicle line, the view area's roof: the smallest gap (owner 2026-12-21). */
+    val roofGap: Dp get() = labelGap
+}
 
 /** Corner radii for controls and pill-shaped elements. */
 class AppRadii(
@@ -150,6 +153,10 @@ class AppSizes(
     val doubleTapMaxDistance: Dp,
     /** The chosen effect tab's underline. */
     val tabIndicatorHeight: Dp,
+    /** An effect tab's height: lower than [touchTarget] (owner 2026-12-21, sixth round). */
+    val tabHeight: Dp,
+    /** How far a tab's badge sits right and down of where BadgedBox puts it. */
+    val tabBadgeNudge: DpOffset,
     /** Hairline border width shared between adjacent tabs and around effect cards. */
     val hairlineBorder: Dp,
     /** Compact visual height of a pill-ended SliderRow bar. */
@@ -266,11 +273,11 @@ class ThemePreset(
     val hitEffect: HitEffectLook? = null,
     val sliderGlow: SliderGlow? = null,
     /** The festive looks; null in a Studio theme. */
-    val background: BackgroundLook? = null,
     val knit: KnitLook? = null,
-    val chosenKnit: KnitLook? = null,
-    /** The unchosen favourites' knit faces by position; null: the plain favourite look. */
+    /** The favourites' knit faces by position; null: the plain favourite look. */
     val favouriteKnits: List<KnitLook>? = null,
+    /** The chosen-button frame; null: no frame (a knit theme then shows the choice by weight alone). */
+    val chosenFrame: ChosenFrameStyle? = null,
     val frost: FrostLook? = null,
     val icicles: IcicleLook? = null,
     val garland: GarlandLook? = null,
@@ -308,15 +315,13 @@ class AppThemeValues(
     val stage: StageLook?,
     val padSkin: PadSkinLook?,
     val hitEffect: HitEffectLook?,
-    val background: BackgroundLook?,
     val icicles: IcicleLook?,
     val garland: GarlandLook?,
 )
 
 // Start palettes: dark look and light look; the visual design wave extends or replaces them with further ThemePresets.
 private val DarkColors = AppColors(
-    page = Color(0xFF16181D),
-    surface = Color(0xFF1F2228),
+    background = Color(0xFF1F2228),
     control = Color(0xFF2A2E37),
     pressed = Color(0xFF3A404D),
     disabled = Color(0xFF5A606B),
@@ -339,7 +344,6 @@ private val DarkColors = AppColors(
     sliderValue = Color(0xFF8BE5FF),
     live = Color(0xFF8BE5FF),
     chosen = Color(0xFF17586E),
-    cardSurface = Color(0xFF232730),
     cardBorder = Color(0xFF4A5162),
     scrollbarTrack = Color(0x339AA0A6),
     scrollbarThumb = Color(0xCC9AA0A6),
@@ -351,8 +355,7 @@ private val DarkColors = AppColors(
 )
 
 private val LightColors = AppColors(
-    page = Color(0xFFF3F4F6),
-    surface = Color(0xFFFFFFFF),
+    background = Color(0xFFFFFFFF),
     control = Color(0xFFE5E7EB),
     pressed = Color(0xFFD1D5DB),
     disabled = Color(0xFF9CA3AF),
@@ -375,7 +378,6 @@ private val LightColors = AppColors(
     sliderValue = Color(0xFF0C5C75),
     live = Color(0xFF0C5C75),
     chosen = Color(0xFFBAE6FD),
-    cardSurface = Color(0xFFFAFBFD),
     cardBorder = Color(0xFF94A3B8),
     scrollbarTrack = Color(0x265A606B),
     scrollbarThumb = Color(0xB35A606B),
@@ -414,10 +416,12 @@ private val BaseSizes = AppSizes(
     settingsPaneMaxWidth = 420.dp,
     aboutLogo = 72.dp,
     sliderValueWidth = 88.dp,
-    activeDotSize = 6.dp,
+    activeDotSize = 4.5.dp,
     liveMarkStroke = 2.dp,
     doubleTapMaxDistance = 36.dp,
     tabIndicatorHeight = 3.dp,
+    tabHeight = 40.dp,
+    tabBadgeNudge = DpOffset(1.dp, 3.dp),
     hairlineBorder = 1.dp,
     sliderBarHeight = 36.dp,
     sliderLiveMarkerWidth = 3.dp,
@@ -442,6 +446,8 @@ private val DarkControlValues = ControlValues(
     chosenWeight = FontWeight.Normal,
     tileOverline = DarkColors.text,
     tileBorder = BorderStroke(BaseSizes.hairlineBorder, DarkColors.line),
+    tabUnchosenLabel = DarkColors.muted,
+    tabChosenFill = DarkColors.background,
     readoutColor = DarkColors.text,
     readoutWeight = FontWeight.Normal,
 )
@@ -453,6 +459,8 @@ private val LightControlValues = ControlValues(
     chosenWeight = FontWeight.Normal,
     tileOverline = LightColors.text,
     tileBorder = BorderStroke(BaseSizes.hairlineBorder, LightColors.line),
+    tabUnchosenLabel = LightColors.muted,
+    tabChosenFill = LightColors.background,
     readoutColor = LightColors.text,
     readoutWeight = FontWeight.Normal,
 )
@@ -464,12 +472,36 @@ private val LightPreset = ThemePreset(isDark = false, colors = LightColors, cont
 private val ChristmasSparkleColor = Color(0xFFFFF4C2)
 private val ChristmasSparkleSize = 3.dp
 
-// The festive colours several slots share: gold (the pad rim, the banner, the garland's anchor), its dark ink, the icy white (the firs'
-// snow, the icicles) and the snow white (the stage's flakes).
-private val ChristmasGold = Color(0xFFF2C14E)
+/**
+ * The Christmas palette (owner phone check 2026-12-21, third round: few colours, each one constant used everywhere): every button, the
+ * Settings page and the effect pages take their colours from these entries, from a neutral (snow over navy) or from the one festive
+ * shade ([festiveShade]); the pads and the Stage scene keep their own charts and share an entry only where they use its value.
+ */
+internal object ChristmasPalette {
+    /** Every screen's background, the dark blue behind the pads (owner 2026-12-21); the window's start colour is the same value
+     * (androidApp res/values/colors.xml start_background): keep the two equal. */
+    val navy = Color(0xFF0D2533)
+    val pine = Color(0xFF24573F)
+    /** The one red: the rightmost favourite's raspberry (owner 2026-12-21). */
+    val red = Color(0xFF9E1F4E)
+    val teal = Color(0xFF17616F)
+    /**
+     * The header's and the Saxello favourite's seam band, a darker wheat (owner phone checks 2026-12-21: darker in the second round and
+     * again in the third): 3.45:1 on the teal face's top, above the 3:1 a graphic needs (WCAG 1.4.11), below the 4:1 of the other yarns.
+     */
+    val beige = Color(0xFFC9B385)
+    /** Also the pads' root rim, the Stage banner and the garland's anchor. */
+    val gold = Color(0xFFF2C14E)
+    /** Also the Stage's flakes. */
+    val snow = Color(0xFFF2F7FF)
+    /** The frost glow's ice blue (owner 2026-12-18) and the accent of the choosers, values and live marks: kept so these stay blue. */
+    val iceBlue = Color(0xFF8BE5FF)
+}
+
+// The festive colours of the pads and the Stage only: gold's dark ink (gold pads' names, the banner's text) and the icy white (the
+// firs' snow, the icicles).
 private val ChristmasGoldInk = Color(0xFF2A1A00)
 private val ChristmasIce = Color(0xFFEAF6FF)
-private val ChristmasSnow = Color(0xFFF2F7FF)
 
 private val ChristmasPadSkin = PadSkinLook(
     // The round 2 colour chart (owner 2026-12-17): C to B, the sharps a deeper shade of the natural below.
@@ -488,7 +520,7 @@ private val ChristmasPadSkin = PadSkinLook(
         PadSkin(face = Color(0xFF36681F), glow = Color(0xFF4A8530), label = Color(0xFFFFFFFF)),
     ),
     rim = Color(0x1FFFFFFF),
-    rootRim = ChristmasGold,
+    rootRim = ChristmasPalette.gold,
     // The colour chart's gradients: the face glows from near the top, the glassy band fades by under half the height, and the corner
     // shade centres a little above the middle.
     faceCentreY = 0.3f,
@@ -515,12 +547,37 @@ private val ChristmasHitEffect = HitEffectLook(
     sparkleEndSize = 0.4f,
 )
 
+// The full moon (owner 2026-12-21; the Moon is full on 24 December 2026). Its top (centre − radius) stays below the longest icicles
+// hanging into the sky (ChristmasIcicles.maxLength); the halo reaches past the sky's top and right edge and is cut there.
+private val ChristmasMoon = MoonLook(
+    face = Color(0xFFFFFAE6),
+    rim = Color(0xFFF0E2B6),
+    radius = 15.dp,
+    glow = Color(0xFFFFF2C8),
+    glowAlpha = 0.65f,
+    glowReach = 48.dp,
+    centreFromRight = 56.dp,
+    centreFromTop = 50.dp,
+)
+
+// Snow mixed into each sky colour at this share: the night sky a shade lighter, so the black sleigh shows more (owner 2026-12-21).
+private const val CHRISTMAS_SKY_SNOW_SHARE = 0.12f
+
+// A colour with snow mixed into its RGB at [share], its alpha kept: a sky stays translucent over the snow layer behind it.
+private fun snowOver(base: Color, share: Float): Color =
+    Color(
+        red = base.red + (ChristmasPalette.snow.red - base.red) * share,
+        green = base.green + (ChristmasPalette.snow.green - base.green) * share,
+        blue = base.blue + (ChristmasPalette.snow.blue - base.blue) * share,
+        alpha = base.alpha,
+    )
+
 private val ChristmasStage = StageLook(
-    snowColor = ChristmasSnow,
+    snowColor = ChristmasPalette.snow,
     snowAlpha = 0.35f,
     flakeSize = 14.dp,
-    sleighColor = Color(0xFFE5483D),
-    sleighWidth = 150.dp,
+    sleighColor = ArtInk,
+    sleighWidth = 120.dp,
     sleighBob = 0.04f,
     sleighBobCycles = 3f,
     trailDots = 10,
@@ -529,20 +586,21 @@ private val ChristmasStage = StageLook(
     trailWobblePhase = 0.9f,
     trailColor = ChristmasSparkleColor,
     trailSize = ChristmasSparkleSize,
-    // The sleigh 46.5 dp (its art at 150 dp wide), its mound 31.5 dp and its largest flake 21 dp take 99 dp; the 31 dp margin
+    // The sleigh 37.2 dp (its art at 120 dp wide), its mound 31.5 dp and its largest flake 21 dp take 89.7 dp; the 40.3 dp margin
     // is unproven on a phone.
     minHeight = 130.dp,
     // The still backdrop. The firs' green is this look's own (a fir is no pad's face). The sky is 40 % opaque so the
     // window's snow layer behind it shows through.
-    skyTop = Color(0x660B1A33),
-    skyBottom = Color(0x661E3358),
+    skyTop = snowOver(Color(0x660B1A33), CHRISTMAS_SKY_SNOW_SHARE),
+    skyBottom = snowOver(Color(0x661E3358), CHRISTMAS_SKY_SNOW_SHARE),
     starColor = ChristmasSparkleColor,
     starRadius = 1.2.dp,
     twinkleSize = 7.dp,
     firColor = Color(0xFF123D27),
     firSnow = ChristmasIce,
     firHeight = 56.dp,
-    bannerColor = ChristmasGold,
+    moon = ChristmasMoon,
+    bannerColor = ChristmasPalette.gold,
     bannerShade = Color(0xFF000000),
     bannerTextColor = ChristmasGoldInk,
     bannerTextStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
@@ -560,80 +618,115 @@ private val ChristmasPadStyle =
 
 // Ice light on the value line: a near-white core in an icy blue glow (owner 2026-12-18, the frost slider picture of round 1).
 private val FrostSliderGlow = SliderGlow(
-    glow = Color(0xFF7FDBFF),
+    glow = ChristmasPalette.iceBlue,
     glowAlpha = 0.85f,
     reach = 22.dp,
-    core = Color(0xFFF2FCFF),
+    core = ChristmasPalette.snow,
     coreReach = 4.dp,
 )
 
+// A Christmas grey: snow over the navy background at [share], so no neutral is a colour of its own.
+private fun christmasNeutral(share: Float): Color = snowOver(ChristmasPalette.navy, share)
+
+// Christmas's roles from its palette, the navy the one background of every screen (owner 2026-12-21). The pad roles and the trail dots
+// stay the Studio Dark ones (the pads keep their look), and so does the scrim: a black dimming, darker than the navy, so a picker or
+// a dialog stands apart from the page under it.
+private val ChristmasColors = DarkColors.copy(
+    background = ChristmasPalette.navy,
+    control = christmasNeutral(share = 0.1f),
+    pressed = christmasNeutral(share = 0.18f),
+    disabled = christmasNeutral(share = 0.35f),
+    line = christmasNeutral(share = 0.15f),
+    text = ChristmasPalette.snow,
+    muted = christmasNeutral(share = 0.6f),
+    accent = ChristmasPalette.iceBlue,
+    onAccent = ChristmasPalette.navy,
+    sliderFill = ChristmasPalette.teal,
+    sliderValue = ChristmasPalette.iceBlue,
+    live = ChristmasPalette.iceBlue,
+    chosen = ChristmasPalette.teal,
+    cardBorder = christmasNeutral(share = 0.25f),
+    // Translucent like the Studio ones: they lie over the list they scroll.
+    scrollbarTrack = ChristmasPalette.snow.copy(alpha = 0.12f),
+    scrollbarThumb = ChristmasPalette.snow.copy(alpha = 0.5f),
+)
+
+// The unchosen Quick tab's name, lighter than [ChristmasColors.muted] so it reads (owner 2026-12-21, fourth round): 8.2:1 on the navy.
+private const val CHRISTMAS_TAB_UNCHOSEN_LABEL_SHARE = 0.72f
+
+// The chosen Quick tab's fill, a navy lighter than the page (owner 2026-12-21, fifth round): the snow name on it 11.0:1.
+private const val CHRISTMAS_TAB_CHOSEN_FILL_SHARE = 0.10f
+
 // Christmas's control looks: the festive values.
 private val ChristmasControlValues = ControlValues(
-    sliderDragFill = DarkColors.pressed,
-    stepperBorder = BorderStroke(BaseSizes.hairlineBorder, DarkColors.cardBorder),
-    switchTrack = DarkColors.control,
+    sliderDragFill = ChristmasColors.pressed,
+    stepperBorder = BorderStroke(BaseSizes.hairlineBorder, ChristmasColors.cardBorder),
+    switchTrack = ChristmasColors.control,
     chosenWeight = FontWeight.SemiBold,
-    tileOverline = DarkColors.muted,
-    tileBorder = BorderStroke(BaseSizes.hairlineBorder, DarkColors.cardBorder),
-    readoutColor = DarkColors.sliderValue,
+    tileOverline = ChristmasColors.muted,
+    tileBorder = BorderStroke(BaseSizes.hairlineBorder, ChristmasColors.cardBorder),
+    tabUnchosenLabel = christmasNeutral(share = CHRISTMAS_TAB_UNCHOSEN_LABEL_SHARE),
+    tabChosenFill = christmasNeutral(share = CHRISTMAS_TAB_CHOSEN_FILL_SHARE),
+    readoutColor = ChristmasColors.sliderValue,
     readoutWeight = FontWeight.SemiBold,
 )
 
-// Christmas's knit, background, frost bar, icicle line and garland; the colours await the owner's colour pass (owner 2026-12-17).
-private val ChristmasBackground = BackgroundLook(
-    // The window's start colour is the same page top: androidApp res/values/colors.xml start_background; keep the two equal.
-    top = Color(0xFF0A1626),
-    middle = Color(0xFF0C2232),
-    middleAt = 0.55f,
-    bottom = Color(0xFF0E2E35),
-)
-
+// The one button knit: the teal favourite's, worn by every button (owner phone check 2026-12-21: the navy knit's red seam read too dark
+// on the header; second round: the page buttons match the header). The seam follows the owner's reference screenshot (2026-12-21,
+// 91 x 72 px, a 48 dp button about 64 px tall): its depths and the 11 px tooth pitch scaled to dp.
 private val ChristmasKnit = KnitLook(
-    top = Color(0xFF2A4668),
-    bottom = Color(0xFF1D334F),
-    content = Color(0xFFF2F6FB),
-    stitch = Color(0xFFEFE2C4),
-    stitchAlpha = 0.3f,
+    top = ChristmasPalette.teal,
+    content = ChristmasPalette.snow,
+    band = ChristmasPalette.beige,
+    bandDepth = 4.dp,
+    toothDepth = 3.dp,
+    stitchGap = 2.dp,
+    stitch = ChristmasPalette.gold,
     stitchWidth = 8.dp,
-    stitchHeight = 6.dp,
-    stitchInset = 4.dp,
+    stitchHeight = 5.dp,
     stitchLineWidth = 1.4.dp,
-    edge = Color(0x4DDCEBFF),
+    edge = ChristmasPalette.snow.copy(alpha = 0.3f),
     edgeWidth = 1.5.dp,
 )
 
-private val ChristmasChosenKnit = KnitLook(
-    top = Color(0xFFF7D36B),
-    bottom = Color(0xFFDCA63A),
-    content = ChristmasGoldInk,
-    stitch = Color(0xFFA8322A),
-    stitchAlpha = 0.45f,
-    stitchWidth = 8.dp,
-    stitchHeight = 6.dp,
-    stitchInset = 4.dp,
-    stitchLineWidth = 1.5.dp,
-    edge = Color(0xFFFFEAA6),
-    edgeWidth = 2.dp,
+// The favourites by position, each its own palette colour (owner 2026-12-18; third round 2026-12-21: one red, the second one gold):
+// pine, gold, teal and red. Each has its own jumper seam (owner 2026-12-21), each yarn at least 4:1 against both face colours but the
+// end bands, which swap the end faces' colours (owner, second round): pine red and gold, gold pine and red (owner, fifth round: pine
+// 5.0:1 on its top, 2.5:1 on its shaded lower end; red 4.5:1 and 2.25:1 there), teal beige and gold, red pine and gold.
+private val ChristmasFavouriteKnits = listOf(
+    ChristmasKnit.copy(top = ChristmasPalette.pine, band = ChristmasPalette.red, stitch = ChristmasPalette.gold),
+    ChristmasKnit.copy(
+        top = ChristmasPalette.gold,
+        content = ChristmasPalette.navy,
+        band = ChristmasPalette.pine,
+        stitch = ChristmasPalette.red,
+    ),
+    ChristmasKnit,
+    ChristmasKnit.copy(top = ChristmasPalette.red, band = ChristmasPalette.pine, stitch = ChristmasPalette.gold),
 )
 
-// The unchosen favourites by position, each its own colour (owner 2026-12-18): the mockup's pine and crimson, and the teal and raspberry
-// faces of the pad chart. The chosen favourite is gold whatever its position.
-private val ChristmasFavouriteKnits = listOf(
-    ChristmasKnit.copy(top = Color(0xFF24573F), bottom = Color(0xFF1A4330)),
-    ChristmasKnit.copy(top = Color(0xFF7A2330), bottom = Color(0xFF5E1A25)),
-    ChristmasKnit.copy(top = Color(0xFF17616F), bottom = Color(0xFF0E3F49)),
-    ChristmasKnit.copy(top = Color(0xFF9E1F4E), bottom = Color(0xFF651333)),
+// The chosen button's frame flashes, then stays as a ring while chosen (owner 2026-12-21). Its flash glows over three times as far as
+// the pads' flash ring and brighter, fading smoothly (owner phone check 2026-12-21, second round: two flat glow strokes read as steps),
+// and the lasting ring stays near full opacity with a faint glow (owner phone check 2026-12-21: a half-opacity ring lacked contrast).
+// The chosen frame is snow round a header button and round a favourite (owner phone check 2026-12-21, fourth round): it shows on the
+// teal header faces and on the red favourite. Its flash lasts longer than the pads' ring (owner, sixth round).
+private val ChristmasChosenFrame = ChosenFrameStyle(
+    width = 2.5.dp,
+    glowReach = 20.dp,
+    glowAlpha = 0.8f,
+    settledAlpha = 0.9f,
+    settledGlowAlpha = 0.4f,
+    flashMs = 400,
+    headerColor = ChristmasPalette.snow,
+    favouriteColor = ChristmasPalette.snow,
 )
 
 private val ChristmasFrost = FrostLook(
-    fillTop = Color(0xFF226477),
-    fillMiddle = Color(0xFF1C5869),
-    fillMiddleAt = 0.4f,
-    fillBottom = Color(0xFF164A59),
-    flake = Color(0xFFFFFFFF),
+    fillTop = ChristmasPalette.teal,
+    flake = ChristmasPalette.snow,
     flakeAlphaMin = 0.12f,
     flakeAlphaMax = 0.32f,
-    speck = Color(0xFFFFFFFF),
+    speck = ChristmasPalette.snow,
     speckAlphaMin = 0.2f,
     speckAlphaMax = 0.5f,
     speckRadiusMin = 0.6.dp,
@@ -642,8 +735,10 @@ private val ChristmasFrost = FrostLook(
     flakeMax = 22.dp,
     starBelow = 7.dp,
     plateBelow = 13.dp,
-    flakeKeep = 0.33f,
-    emptyShare = 0.4f,
+    // Somewhat fewer flakes, evenly spread to the bar's end (owner phone check 2026-12-21): about 23 on a 900 dp bar.
+    flakeKeep = 0.16f,
+    // Flakes from about a tenth of the track on (owner 2026-12-21): a typical slider's first one lands a little past the free share.
+    emptyShare = 0.08f,
     specks = 26,
     tries = 420,
     flakeSpacing = 2.dp,
@@ -672,7 +767,7 @@ private val ChristmasGarland = GarlandLook(
     bulbRadiusX = 2.8.dp,
     bulbRadiusY = 4.dp,
     glowRadius = 11.dp,
-    anchor = ChristmasGold,
+    anchor = ChristmasPalette.gold,
     anchorRadius = 2.6.dp,
     above = 16.dp,
     dimBulbAlpha = 0.45f,
@@ -683,17 +778,16 @@ private val ChristmasGarland = GarlandLook(
 private val ChristmasPreset =
     ThemePreset(
         isDark = true,
-        colors = DarkColors,
+        colors = ChristmasColors,
         controls = ChristmasControlValues,
         padStyle = ChristmasPadStyle,
         stage = ChristmasStage,
         padSkin = ChristmasPadSkin,
         hitEffect = ChristmasHitEffect,
         sliderGlow = FrostSliderGlow,
-        background = ChristmasBackground,
         knit = ChristmasKnit,
-        chosenKnit = ChristmasChosenKnit,
         favouriteKnits = ChristmasFavouriteKnits,
+        chosenFrame = ChristmasChosenFrame,
         frost = ChristmasFrost,
         icicles = ChristmasIcicles,
         garland = ChristmasGarland,
@@ -783,8 +877,8 @@ fun resolveTheme(preset: ThemePreset, sizeClass: WindowSizeClassBucket): AppThem
                 preset.frost,
                 preset.controls,
                 preset.knit,
-                preset.chosenKnit,
                 preset.favouriteKnits,
+                preset.chosenFrame,
             ),
         pad = AppPadGeometry(
             gap = s.padGap,
@@ -811,7 +905,6 @@ fun resolveTheme(preset: ThemePreset, sizeClass: WindowSizeClassBucket): AppThem
         stage = preset.stage,
         padSkin = preset.padSkin,
         hitEffect = preset.hitEffect,
-        background = preset.background,
         icicles = preset.icicles,
         garland = preset.garland,
     )
@@ -852,8 +945,8 @@ fun AppTheme(
     val theme = themeValuesFor(sizeClass, themeMode)
     val currentWindowLook by rememberUpdatedState(windowLook)
     // Applied in the composition's apply phase, so the first frame already has the theme's bars; again only on a change.
-    DisposableEffect(theme.isDark, theme.colors.page) {
-        currentWindowLook?.apply(theme.isDark, theme.colors.page)
+    DisposableEffect(theme.isDark, theme.colors.background) {
+        currentWindowLook?.apply(theme.isDark, theme.colors.background)
         onDispose {}
     }
     val t = theme.type
@@ -876,11 +969,10 @@ fun AppTheme(
         ) {
             // Inside MaterialTheme, which provides its own ripple: every clickable, selectable and toggleable shows the pressed role.
             CompositionLocalProvider(LocalIndication provides pressed) {
-                // The page surface under every screen, filling the window; a theme with a background lets it show through.
+                // The page surface under every screen, filling the window in the theme's background.
                 Surface(
-                    modifier = Modifier.fillMaxSize().themeBackground(theme.background),
-                    color = if (theme.background == null) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    // Transparent would take the window's content colour; the text keeps the surface's onSurface in every theme.
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) { content() }
             }
@@ -888,29 +980,11 @@ fun AppTheme(
     }
 }
 
-/** The page background's gradient, drawn behind the content; a theme without one adds no modifier. */
-private fun Modifier.themeBackground(look: BackgroundLook?): Modifier =
-    if (look == null) {
-        this
-    } else {
-        drawWithCache {
-            val brush =
-                Brush.verticalGradient(
-                    0f to look.top,
-                    look.middleAt to look.middle,
-                    1f to look.bottom,
-                    startY = 0f,
-                    endY = size.height,
-                )
-            onDrawBehind { drawRect(brush) }
-        }
-    }
-
 /**
  * Material's colour scheme with every slot the app's Material components read taken from an [AppColors] role, so no stock colour shows
  * in any theme; the error slots keep Material's (the app shows no error state).
  */
-private fun materialColorScheme(c: AppColors, isDark: Boolean): ColorScheme =
+internal fun materialColorScheme(c: AppColors, isDark: Boolean): ColorScheme =
     (if (isDark) darkColorScheme() else lightColorScheme()).copy(
         primary = c.accent,
         onPrimary = c.onAccent,
@@ -925,25 +999,26 @@ private fun materialColorScheme(c: AppColors, isDark: Boolean): ColorScheme =
         onTertiary = c.onAccent,
         tertiaryContainer = c.chosen,
         onTertiaryContainer = c.text,
-        background = c.page,
+        background = c.background,
         onBackground = c.text,
-        surface = c.surface,
+        surface = c.background,
         onSurface = c.text,
         surfaceVariant = c.control,
         onSurfaceVariant = c.muted,
         surfaceTint = c.accent,
         inverseSurface = c.text,
-        inverseOnSurface = c.page,
+        inverseOnSurface = c.background,
         outline = c.line,
         outlineVariant = c.cardBorder,
         scrim = c.scrim,
         surfaceBright = c.control,
-        surfaceContainer = c.surface,
-        surfaceContainerHigh = c.control,
+        surfaceContainer = c.background,
+        // The dialog's container (M3 DialogTokens.ContainerColor): on the background like every other screen.
+        surfaceContainerHigh = c.background,
         surfaceContainerHighest = c.control,
-        surfaceContainerLow = c.surface,
-        surfaceContainerLowest = c.page,
-        surfaceDim = c.page,
+        surfaceContainerLow = c.background,
+        surfaceContainerLowest = c.background,
+        surfaceDim = c.background,
     )
 
 /** Read access to the theme values from composables. */

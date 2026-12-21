@@ -5,12 +5,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/** A panel on the page background when [fullScreen], else on the surface colour (inline beside the pads). */
+/** A panel on the theme's background, opaque over what lies under it (the pads, when it covers them). */
 @Composable
-fun Panel(fullScreen: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(
-        modifier = modifier,
-        color = if (fullScreen) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface,
-        content = content,
-    )
+fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(modifier = modifier, color = MaterialTheme.colorScheme.background, content = content)
 }

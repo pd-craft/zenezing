@@ -105,7 +105,7 @@ private:
     int32_t bus_count_ = 0, effect_count_ = 0, parameter_count_ = 0;
     int32_t shared_lowpass_resonance_ = kNoParameter, swell_ = kNoParameter, wobble_ = kNoParameter,
             low_cut_ = kNoParameter, limiter_ = kNoParameter, damping_ = kNoParameter, choke_ = kNoParameter,
-            pad_buses_ = kNoParameter;
+            pad_buses_ = kNoParameter, damping_curve_ = kNoParameter;
     int32_t pad_bus_count_ = 0;  // buses holding a Lowpass
 
     // Audio state: audio thread only once rendering starts.

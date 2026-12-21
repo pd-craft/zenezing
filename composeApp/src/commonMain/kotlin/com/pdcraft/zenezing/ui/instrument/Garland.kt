@@ -8,6 +8,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -19,8 +21,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
+import com.pdcraft.zenezing.domain.festive.FestiveRules
 import com.pdcraft.zenezing.domain.festive.GarlandChase
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import com.pdcraft.zenezing.domain.settings.AnimationRate
 import com.pdcraft.zenezing.domain.time.nanosToMillis
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
@@ -30,6 +34,12 @@ import com.pdcraft.zenezing.ui.theme.GarlandLook
 import com.pdcraft.zenezing.ui.theme.IcicleLook
 
 private const val HALF = 0.5f
+
+// The hit flash's one clock in its PadHitFrames.
+private const val FLASH_CLOCK = 0
+
+// drawGarland's flashed bulb when no flash runs.
+private const val NO_BULB = -1
 
 /** One bulb: its point on its arc (px, the wire line at y = 0) and its slot, which picks its colour (the same order on every arc). */
 internal data class GarlandBulb(val x: Float, val y: Float, val slot: Int)
@@ -73,9 +83,11 @@ internal fun garlandBulbs(anchors: FloatArray, sagPx: Float, bulbsPerArc: Int): 
  * The festive overlay over the pads: the bottom icicle line hung [GarlandLook.above] over the top pad row and, on a rectangular layout,
  * the garland arcs under it. Draws only, with no pointer input, so the pads under it still play. The lit state and the chase are read
  * in the draw phase: a change of the lit state or a chase step redraws it. The bulbs light when a snow run starts ([snowRun] counts
- * runs) and go out [GarlandChase.LIT_MS] later. A new [celebration] runs the chase on the arcs ([GarlandChase]).
+ * runs) and go out [GarlandChase.LIT_MS] later. A new [celebration] runs the chase on the arcs ([GarlandChase]). Each new [hits]
+ * count flashes the bulb [FestiveRules.garlandBulb] picks from [hitTotal] for the pad flash's length, unless the chase or the snow
+ * run's light shows.
  */
-// One input each (layout, icicles, garland, snow run, celebration, rate): a holder would group unrelated inputs.
+// One input each (layout, icicles, garland, snow run, celebration, hits, hit total, rate): a holder would group unrelated inputs.
 @Suppress("LongParameterList")
 @Composable
 fun PadsOverlay(
@@ -84,10 +96,13 @@ fun PadsOverlay(
     garland: GarlandLook?,
     snowRun: () -> Int,
     celebration: Int,
+    hits: () -> Int,
+    hitTotal: HitTotal,
     animationRate: AnimationRate,
     modifier: Modifier = Modifier,
 ) {
     val geometry = AppTheme.values.pad
+    val flashMs = AppTheme.values.motion.padFlashMs
     // Internal state: the chase's time since the celebration, read in the draw phase. The arcs exist on a rectangular layout only, so
     // the chase runs only then: no frames for a layout without them.
     val drawnGarland = garland?.takeIf { mode.tiling == PadTiling.Rect }
@@ -113,6 +128,8 @@ fun PadsOverlay(
         ridden[0] = celebration
         if (drawnGarland != null) runChase(chaseMs, pace)
     }
+    // Internal state: the hit flash's clock; its draw reads the clock and the hit total.
+    val flashClock = rememberHitFlash(hits, listens = drawnGarland != null, flashMs, animationRate)
     // Its own offscreen layer: a pad-effect frame composites its cached texture, and a chase step re-renders only this layer.
     Box(
         modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {
@@ -131,11 +148,35 @@ fun PadsOverlay(
             onDrawBehind {
                 translate(top = groundPx) {
                     iciclePaths?.let { drawIciclePaths(it) }
-                    garlandPaths?.let { drawGarland(it, lit.value, chaseMs.intValue) }
+                    garlandPaths?.let {
+                        val flashing = flashClock.msSinceHit(FLASH_CLOCK) < flashMs
+                        val flashBulb = if (flashing) FestiveRules.garlandBulb(hitTotal.total(), it.bulbs.size) else NO_BULB
+                        drawGarland(it, lit.value, chaseMs.intValue, flashBulb)
+                    }
                 }
             }
         },
     )
+}
+
+// A hit flash's clock for [hits], each lasting [flashMs], stepped at [animationRate] by the pad canvas's frame loop with no pad shapes:
+// frames only while a flash runs. Only while it [listens] (a drawn garland) do hits start one, so no frames for a layout without arcs.
+// The count is read in a snapshot flow, not in composition: a hit starts a flash without recomposing the overlay.
+@Composable
+private fun rememberHitFlash(hits: () -> Int, listens: Boolean, flashMs: Int, animationRate: AnimationRate): PadHitFrames {
+    val pace = rememberGridPace(animationRate)
+    val clock = remember { PadHitFrames(1) }
+    val scope = rememberCoroutineScope()
+    val loop = remember { PadFrameLoop(scope, clock, mutableStateOf(PadShapeFrames(0)), pace) }
+    if (listens) {
+        LaunchedEffect(hits, flashMs) {
+            snapshotFlow(hits).drop(1).collect {
+                clock.hit(FLASH_CLOCK, flashMs)
+                loop.wake()
+            }
+        }
+    }
+    return clock
 }
 
 // The chase's frames: grid steps from its first until its total has passed, each writing the time since the celebration.
@@ -164,8 +205,8 @@ private fun Density.buildGarland(layout: PadLayout, columns: Int, look: GarlandL
 }
 
 // The wire, a glow under each bulb when on, the bulbs (dim while off) and a dot at each anchor. While the chase runs ([chaseMs] below
-// its total) the bulbs follow it and [lit] is not read.
-internal fun DrawScope.drawGarland(paths: GarlandPaths, lit: Boolean, chaseMs: Int) {
+// its total) the bulbs follow it and neither [lit] nor [flashBulb] (a hit's flash, or NO_BULB) is read; while [lit] every bulb is on.
+internal fun DrawScope.drawGarland(paths: GarlandPaths, lit: Boolean, chaseMs: Int, flashBulb: Int) {
     val look = paths.look
     val radiusXPx = look.bulbRadiusX.toPx()
     val radiusYPx = look.bulbRadiusY.toPx()
@@ -175,7 +216,7 @@ internal fun DrawScope.drawGarland(paths: GarlandPaths, lit: Boolean, chaseMs: I
     for (i in paths.bulbs.indices) {
         val bulb = paths.bulbs[i]
         val colour = look.lights[bulb.slot % look.lights.size]
-        val on = if (chasing) GarlandChase.lit(i, paths.bulbs.size, chaseMs) else lit
+        val on = if (chasing) GarlandChase.lit(i, paths.bulbs.size, chaseMs) else lit || i == flashBulb
         if (on) drawCircle(colour, look.glowRadius.toPx(), Offset(bulb.x, bulb.y + radiusYPx), alpha = look.litGlowAlpha)
         drawOval(
             colour,

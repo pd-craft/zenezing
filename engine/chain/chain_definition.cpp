@@ -117,7 +117,7 @@ constexpr std::array<BusDefinition, 10> kBuses = {{
 
 // Start values: a parameter a catalogue row drives starts at the row default in engine units; the rest are
 // the chain's own constants.
-constexpr std::array<float, 149> kInitialValues = {
+constexpr std::array<float, 150> kInitialValues = {
     0.0f,  // 0: pad bus 0 volume (dB), constant
     1.0f,  // 1: pad bus 0 pitch (ratio), constant
     1.0f,  // 2: pad bus 0 PitchShifter slot 0, constant
@@ -267,10 +267,11 @@ constexpr std::array<float, 149> kInitialValues = {
     0.0f,  // 146: Damping
     0.0f,  // 147: Choke
     1.0f,  // 148: PadBuses
+    1.0f,  // 149: DampingCurve
 };
 
 // Kernel parameter of each engine parameter's lanes; parameter i owns entries kLaneStart[i] to kLaneStart[i + 1].
-constexpr std::array<int32_t, 79> kLaneParameters = {
+constexpr std::array<int32_t, 80> kLaneParameters = {
     92,  // DelayTime
     93,  // DelayFeedback
     96,  // DelayMix
@@ -318,18 +319,20 @@ constexpr std::array<int32_t, 79> kLaneParameters = {
     107,  // MasterPitchShift
     84,  // MasterFineTune
     148,  // PadBuses
+    149,  // DampingCurve
 };
-constexpr std::array<int32_t, 48> kLaneStart = {
+constexpr std::array<int32_t, 49> kLaneStart = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 21, 30, 31,
     40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55,
     56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 76, 77, 78, 79,
+    80,
 };
 
 constexpr MixerDefinition kDefinition{
     kBuses.data(),
     10,
     kInitialValues.data(),
-    149,
+    150,
     7,  // shared_lowpass_resonance
     143,  // swell
     88,  // wobble
@@ -338,6 +341,7 @@ constexpr MixerDefinition kDefinition{
     146,  // damping
     147,  // choke
     148,  // pad_buses
+    149,  // damping_curve
 };
 
 }  // namespace

@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.domain.settings
 import com.pdcraft.zenezing.domain.festive.HitEnvelope
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
 import com.pdcraft.zenezing.domain.festive.PadShapeStyle
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.touch.HitStrength
@@ -24,9 +25,12 @@ sealed interface SettingsDecode {
  * - `theme`: String (`"dark"` | `"light"` | `"christmas"`; missing reads as the [Settings] default, unknown as [ThemeMode.Dark]).
  * - `min_velocity`: Int (clamped to `1..max_velocity`, default 1).
  * - `max_velocity`: Int (clamped to `30..127`, default 127).
+ * - `layer_medium_from`: Int (clamped to `2..126`, default [Settings.DEFAULT_MEDIUM_FROM]).
+ * - `layer_loud_from`: Int (clamped to `layer_medium_from + 1..127`, default [Settings.DEFAULT_LOUD_FROM]).
  * - `show_fx_tabs`: Boolean (default true; hides the FX tab strip when false).
  * - `show_pro`: Boolean (default true; hides the Pro view's segment when false).
  * - `full_screen_snow`: Boolean (default false: the snow falls in the Stage scene only).
+ * - `stage_background`: String ([StageBackground.wireKey]; missing or unknown reads as [StageBackground.DEFAULT]).
  * - `pad_layout`: String ([PadLayoutMode.wireKey]; missing or unknown reads as [PadLayoutMode.Grid3x3]).
  * - `show_note_labels`: Boolean (default false: missing reads as off).
  * - `gesture_span`: String ([GestureSpan.wireKey]; missing or unknown reads as [GestureSpan.DEFAULT]).
@@ -47,9 +51,12 @@ object SettingsCodec {
     const val KEY_THEME = "theme"
     const val KEY_MIN_VELOCITY = "min_velocity"
     const val KEY_MAX_VELOCITY = "max_velocity"
+    const val KEY_LAYER_MEDIUM_FROM = "layer_medium_from"
+    const val KEY_LAYER_LOUD_FROM = "layer_loud_from"
     const val KEY_SHOW_FX_TABS = "show_fx_tabs"
     const val KEY_SHOW_PRO = "show_pro"
     const val KEY_FULL_SCREEN_SNOW = "full_screen_snow"
+    const val KEY_STAGE_BACKGROUND = "stage_background"
     const val KEY_PAD_LAYOUT = "pad_layout"
     const val KEY_SHOW_NOTE_LABELS = "show_note_labels"
     const val KEY_GESTURE_SPAN = "gesture_span"
@@ -69,17 +76,22 @@ object SettingsCodec {
     private const val THEME_CHRISTMAS = "christmas"
 
     /** Reads [values] (Int, Float, Boolean, String or any [Number] by key); a value of the wrong type reads as missing. */
+    @Suppress("CyclomaticComplexMethod") // One flat read per key; each default is an elvis branch.
     fun decode(values: Map<String, Any>): SettingsDecode {
         val version = values.int(KEY_SCHEMA_VERSION)
         if (version != null && version > SCHEMA_VERSION) return SettingsDecode.NewerVersion(version)
         val defaults = Settings()
         val maxVel = (values.int(KEY_MAX_VELOCITY) ?: defaults.maxVelocity).coerceIn(Settings.MIN_MAX_VELOCITY, HitStrength.MAX)
         val minVel = (values.int(KEY_MIN_VELOCITY) ?: defaults.minVelocity).coerceIn(HitStrength.MIN, maxVel)
+        val mediumFrom = Settings.clampMediumFrom(values.int(KEY_LAYER_MEDIUM_FROM) ?: defaults.mediumFrom)
+        val loudFrom = Settings.clampLoudFrom(values.int(KEY_LAYER_LOUD_FROM) ?: defaults.loudFrom, mediumFrom)
         val settings =
             Settings(
                 theme = decodeTheme(values[KEY_THEME] as? String, defaults.theme),
                 minVelocity = minVel,
                 maxVelocity = maxVel,
+                mediumFrom = mediumFrom,
+                loudFrom = loudFrom,
                 showFxTabs = values.bool(KEY_SHOW_FX_TABS) ?: defaults.showFxTabs,
                 padLayout = PadLayoutMode.fromWireKey(values[KEY_PAD_LAYOUT] as? String),
                 showNoteLabels = values.bool(KEY_SHOW_NOTE_LABELS) ?: defaults.showNoteLabels,
@@ -94,6 +106,7 @@ object SettingsCodec {
                 animationRate = AnimationRate.fromHz(values.int(KEY_ANIMATION_HZ)),
                 showPro = values.bool(KEY_SHOW_PRO) ?: defaults.showPro,
                 fullScreenSnow = values.bool(KEY_FULL_SCREEN_SNOW) ?: defaults.fullScreenSnow,
+                stageBackground = StageBackground.fromWireKey(values[KEY_STAGE_BACKGROUND] as? String),
             )
         return SettingsDecode.Decoded(StoredSettings(settings, values.float(KEY_LOW_CUT), values.float(KEY_LIMITER)))
     }
@@ -125,6 +138,9 @@ object SettingsCodec {
         out[KEY_CPU_READOUT] = s.cpuReadout
         out[KEY_ANIMATION_HZ] = s.animationRate.hz
         out[KEY_SLIDE_EFFECT] = s.slideEffect.wireKey
+        out[KEY_LAYER_MEDIUM_FROM] = s.mediumFrom
+        out[KEY_LAYER_LOUD_FROM] = s.loudFrom
+        out[KEY_STAGE_BACKGROUND] = s.stageBackground.wireKey
         stored.lowCut?.takeIf { it.isFinite() }?.let { out[KEY_LOW_CUT] = it }
         stored.limiter?.takeIf { it.isFinite() }?.let { out[KEY_LIMITER] = it }
         return out

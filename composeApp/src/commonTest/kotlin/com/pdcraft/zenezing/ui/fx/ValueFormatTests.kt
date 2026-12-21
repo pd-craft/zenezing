@@ -53,6 +53,14 @@ class ValueFormatTests {
         assertEquals(ShownValue.Number("22.0", ShownUnit.KHz), shown("filter.cutoff", 22000f))
     }
 
+    // The Input Volume's ends: whole dB, signed like every dB value.
+    @Test
+    fun Format_WholeDb() {
+        assertEquals(ShownValue.Number("−32", ShownUnit.Db), wholeDb(-32, TEST_GLYPHS))
+        assertEquals(ShownValue.Number("+3", ShownUnit.Db), wholeDb(3, TEST_GLYPHS))
+        assertEquals(ShownValue.Number("0", ShownUnit.Db), wholeDb(0, TEST_GLYPHS))
+    }
+
     @Test
     fun Format_DbSignedAndLocaleFree() {
         assertEquals(ShownValue.Number("+6.0", ShownUnit.Db), shown("eq.out.treble", 6f))

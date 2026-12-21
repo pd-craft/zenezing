@@ -146,6 +146,7 @@ object FestiveRules {
     private const val SALT_TRAIL = 10
     private const val SALT_TRAIL_COLOR = 11
     private const val SALT_FORM = 12
+    private const val SALT_GARLAND = 13
 
     /** A pad's halo level after [count] hits: 0 at the first, 1 from [HALO_FULL_HITS] on. */
     fun haloLevel(count: Int): Float = min(count, HALO_FULL_HITS).toFloat() / HALO_FULL_HITS
@@ -266,6 +267,10 @@ object FestiveRules {
 
     /** Magic trail dot [serial]'s colour among [count] palette colours: a random pick, the same for the same dot. */
     fun trailDotPick(seed: Int, serial: Int, count: Int): Int = min((unit(seed, serial, SALT_TRAIL_COLOR) * count).toInt(), count - 1)
+
+    /** The garland bulb (0 until [bulbs]) the hit that made the hit total [total] flashes: a random pick, the same for the same total. */
+    // No seed: the total alone picks, so one session's hits light the same bulbs as another's.
+    fun garlandBulb(total: Long, bulbs: Int): Int = min((unit(0, total.toInt(), SALT_GARLAND) * bulbs).toInt(), bulbs - 1)
 
     /** The sleigh's progress (0..1) at [t] 0..1 of its ride: slowest at the middle, its speed 1 + [SLEIGH_RIDE_SLOW] cos(2 pi t). */
     fun sleighProgress(t: Float): Float {

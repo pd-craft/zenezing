@@ -140,6 +140,7 @@ TEST(ChainDefinition, KernelSlotsMatchTheParameters) {
     EXPECT_EQ(id(EngineParameter::Damping), definition.damping);
     EXPECT_EQ(id(EngineParameter::Choke), definition.choke);
     EXPECT_EQ(id(EngineParameter::PadBuses), definition.pad_buses);
+    EXPECT_EQ(id(EngineParameter::DampingCurve), definition.damping_curve);
 }
 
 // The Compressor card's stage is the output bus's DuckVolume (slots: 0 threshold, 1 ratio, 2 attack, 3 release,
@@ -162,7 +163,7 @@ TEST(ChainDefinition, CompressorAmountDrivesTheMasterDuckVolume) {
 
 // A created kernel holds every lane of every engine parameter at the catalogue default in engine units: Percent rows
 // as fractions, Resonance 0 % as Q 1, the Compressor at Amount 0 (threshold 0 dB, ratio 1), its times in seconds,
-// Damping and Choke Off (0), the Resonator untuned (0 Hz) until a bank tunes it.
+// Damping and Choke Off (0), the Damping curve holding a third, the Resonator untuned (0 Hz) until a bank tunes it.
 TEST(ChainDefinition, FirstStartEqualsTheCatalogueDefaults) {
     struct Start {
         EngineParameter parameter;
@@ -192,7 +193,7 @@ TEST(ChainDefinition, FirstStartEqualsTheCatalogueDefaults) {
         {EngineParameter::Limiter, 2.0f},             {EngineParameter::Damping, 0.0f},
         {EngineParameter::Choke, 0.0f},               {EngineParameter::ResonatorTune, 0.0f},
         {EngineParameter::MasterPitchShift, 1.0f},    {EngineParameter::MasterFineTune, 1.0f},
-        {EngineParameter::PadBuses, 1.0f},
+        {EngineParameter::PadBuses, 1.0f},            {EngineParameter::DampingCurve, 1.0f},
     };
     ASSERT_EQ(chain::kEngineParameterCount, static_cast<int32_t>(std::size(starts))) << "one expected start per parameter";
     std::unique_ptr<MixerKernel> kernel = created();
@@ -279,6 +280,7 @@ TEST(ChainDefinition, FingerprintMatchesTheTable) {
         {"MASTER_PITCH_SHIFT", EngineParameter::MasterPitchShift},
         {"MASTER_FINE_TUNE", EngineParameter::MasterFineTune},
         {"PAD_BUSES", EngineParameter::PadBuses},
+        {"DAMPING_CURVE", EngineParameter::DampingCurve},
     };
     std::vector<const char*> names(static_cast<size_t>(chain::kEngineParameterCount), nullptr);
     for (const Named& entry : named) names[static_cast<size_t>(entry.id)] = entry.name;

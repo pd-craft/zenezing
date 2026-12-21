@@ -54,9 +54,14 @@ class AudioSink(
     private val scope: CoroutineScope,
     private val log: BankLog,
 ) : ChangeSubscriber {
+    // A row that drives no engine parameter (ParameterRow.drivesEngine) has none: its change pushes nothing.
     private val targets: Array<List<EngineTarget>> =
         Array(rows.size) {
-            requireNotNull(EngineTable.targets[rows[it].key]) { "ZENEZING store: row ${rows[it].key} drives no engine parameter" }
+            if (!rows[it].drivesEngine) {
+                emptyList()
+            } else {
+                requireNotNull(EngineTable.targets[rows[it].key]) { "ZENEZING store: row ${rows[it].key} drives no engine parameter" }
+            }
         }
 
     // main thread only, like every member below: the clips of the bank in the engine, retired when the next one is set.
@@ -71,8 +76,9 @@ class AudioSink(
     private var collector: Job? = null
 
     override fun onParameterChanged(id: ParameterId, state: State) {
-        val row = state.rows[id.index]
         val rowTargets = targets[id.index]
+        if (rowTargets.isEmpty()) return
+        val row = state.rows[id.index]
         // One output for all pads: a pad parameter gets it on each of its lanes (one per pad bus), any other on lane 0.
         val value = output(state, id)
         for (t in 0 until rowTargets.size) {

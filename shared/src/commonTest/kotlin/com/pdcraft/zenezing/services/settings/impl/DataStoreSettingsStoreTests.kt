@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.pdcraft.zenezing.domain.festive.HitEnvelope
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.settings.AnimationRate
@@ -36,6 +37,7 @@ private val KEY_FULL_SCREEN_SNOW = booleanPreferencesKey(SettingsCodec.KEY_FULL_
 private val KEY_PAD_LAYOUT = stringPreferencesKey(SettingsCodec.KEY_PAD_LAYOUT)
 private val KEY_GESTURE_SPAN = stringPreferencesKey(SettingsCodec.KEY_GESTURE_SPAN)
 private val KEY_SLIDE_EFFECT = stringPreferencesKey(SettingsCodec.KEY_SLIDE_EFFECT)
+private val KEY_STAGE_BACKGROUND = stringPreferencesKey(SettingsCodec.KEY_STAGE_BACKGROUND)
 private val KEY_PAD_SHAPE = stringPreferencesKey(SettingsCodec.KEY_PAD_SHAPE)
 private val KEY_FORM_IN_MS = intPreferencesKey(SettingsCodec.KEY_FORM_IN_MS)
 private val KEY_FORM_OUT_MS = intPreferencesKey(SettingsCodec.KEY_FORM_OUT_MS)
@@ -351,6 +353,32 @@ class DataStoreSettingsStoreTests {
                 assertEquals(effect, DataStoreSettingsStore(backing).load().stored.settings.slideEffect)
             }
             assertEquals("slide_effect", KEY_SLIDE_EFFECT.name)
+        }
+
+    // A file saved before the setting existed, or naming an image this build does not know, reads the default; each background
+    // round-trips as its wire key under the persisted key name.
+    @Test
+    fun StageBackground_MissingOrUnknownReadsMoonlitCabin_EveryBackgroundRoundTrips() =
+        runTest {
+            val version = KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION
+            val missing = InMemoryPreferencesDataStore(mutablePreferencesOf(version))
+            assertEquals(StageBackground.MoonlitCabin, DataStoreSettingsStore(missing).load().stored.settings.stageBackground)
+            val unknown = InMemoryPreferencesDataStore(mutablePreferencesOf(version, KEY_STAGE_BACKGROUND to "harbour"))
+            assertEquals(StageBackground.MoonlitCabin, DataStoreSettingsStore(unknown).load().stored.settings.stageBackground)
+            val keys =
+                listOf(
+                    StageBackground.Drawn to "drawn",
+                    StageBackground.PaintedVillage to "painted_village",
+                    StageBackground.MoonlitCabin to "moonlit_cabin",
+                )
+            assertEquals(StageBackground.entries.toList(), keys.map { it.first })
+            for ((background, key) in keys) {
+                val backing = InMemoryPreferencesDataStore()
+                DataStoreSettingsStore(backing).save(StoredSettings(Settings(stageBackground = background), lowCut = null, limiter = null))
+                assertEquals(key, backing.current()[KEY_STAGE_BACKGROUND])
+                assertEquals(background, DataStoreSettingsStore(backing).load().stored.settings.stageBackground)
+            }
+            assertEquals("stage_background", KEY_STAGE_BACKGROUND.name)
         }
 
     // The store reads through the settings codec: typed preferences decode as the codec decodes the same values as JSON numbers.

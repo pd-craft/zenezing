@@ -38,17 +38,19 @@ import kotlin.math.roundToInt
 
 /**
  * The whole range a two-thumb slider at [start]..[end] sets: the upper end within [minUpperBound]..[maxBound], the lower within
- * [minBound]..the upper end.
+ * [minBound]..the upper end less [minGap] ([minUpperBound] at least [minBound] + [minGap]).
  */
-fun coercedRange(start: Float, end: Float, minBound: Int, maxBound: Int, minUpperBound: Int): IntRange {
+@Suppress("LongParameterList") // The thumbs' two values and the four bounds that hold them, all primitives.
+fun coercedRange(start: Float, end: Float, minBound: Int, maxBound: Int, minUpperBound: Int, minGap: Int = 0): IntRange {
     val upper = end.roundToInt().coerceIn(minUpperBound, maxBound)
-    return start.roundToInt().coerceIn(minBound, upper)..upper
+    return start.roundToInt().coerceIn(minBound, upper - minGap)..upper
 }
 
 /**
  * Two whole values on one bar: label and formatted value in the slider row's look, a hint, a Material 3 [RangeSlider] over
- * [minBound]..[maxBound] with the upper thumb floored at [minUpperBound], and end labels. Releasing either thumb invokes
- * [onReleasePreview] with the bound that was last moved. A screen reader hears the thumbs as [startDescription] and [endDescription].
+ * [minBound]..[maxBound] with the upper thumb floored at [minUpperBound] and the lower kept [minGap] below it, and end labels.
+ * Releasing either thumb invokes [onReleasePreview] with the bound that was last moved. A screen reader hears the thumbs as
+ * [startDescription] and [endDescription].
  * Each thumb (Material's value line) glows like [SliderRow]'s value line.
  */
 @Suppress("LongParameterList", "LongMethod") // Flat texts and bounds avoid a holder allocation per recomposition.
@@ -69,6 +71,7 @@ fun RangeSliderRow(
     onRangeChange: (min: Int, max: Int) -> Unit,
     onReleasePreview: (strength: Int) -> Unit,
     modifier: Modifier = Modifier,
+    minGap: Int = 0,
 ) {
     val theme = AppTheme.values
     val spacing = theme.spacing
@@ -108,7 +111,7 @@ fun RangeSliderRow(
             RangeSlider(
                 state = rangeState,
                 onValueChange = { range ->
-                    val next = coercedRange(range.start, range.endInclusive, minBound, maxBound, minUpperBound)
+                    val next = coercedRange(range.start, range.endInclusive, minBound, maxBound, minUpperBound, minGap)
                     syncRangeState(rangeState, next.first.toFloat(), next.last.toFloat())
                     val deltaMin = abs(next.first - minValue)
                     val deltaMax = abs(next.last - maxValue)
@@ -133,7 +136,7 @@ fun RangeSliderRow(
                         stateDescription = valueText
                         progressBarRangeInfo = ProgressBarRangeInfo(minValue.toFloat(), bounds, steps)
                         setProgress { target ->
-                            val next = coercedRange(target, maxValue.toFloat(), minBound, maxBound, minUpperBound)
+                            val next = coercedRange(target, maxValue.toFloat(), minBound, maxBound, minUpperBound, minGap)
                             onRangeChange(next.first, next.last)
                             onReleasePreview(next.first)
                             true
@@ -146,7 +149,7 @@ fun RangeSliderRow(
                         stateDescription = valueText
                         progressBarRangeInfo = ProgressBarRangeInfo(maxValue.toFloat(), bounds, steps)
                         setProgress { target ->
-                            val next = coercedRange(minValue.toFloat(), target, minBound, maxBound, minUpperBound)
+                            val next = coercedRange(minValue.toFloat(), target, minBound, maxBound, minUpperBound, minGap)
                             onRangeChange(next.first, next.last)
                             onReleasePreview(next.last)
                             true

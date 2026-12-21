@@ -14,6 +14,27 @@ import com.pdcraft.zenezing.ui.components.SliderSkin
 /** A button style's look: its fill, its text colour and its outline (none on a filled button); a [knit] face replaces the fill. */
 class ButtonLook(val container: Color, val content: Color, val border: BorderStroke?, val knit: KnitLook? = null)
 
+/**
+ * A chosen button's frame, theme-owned: a [width] line over the face's edge with a glow around it, [glowAlpha] at the edge fading
+ * smoothly to nothing at [glowReach] outside it. On a choice the line flashes and then stays at [settledAlpha] while the button is
+ * chosen; the glow flashes at full strength and settles to [settledGlowAlpha] of it, over [flashMs]. Line and glow take [headerColor]
+ * round a header button and [favouriteColor] round a favourite.
+ */
+@Suppress("LongParameterList") // Flat immutable look record, read once per chosen button.
+class ChosenFrameStyle(
+    val width: Dp,
+    val glowReach: Dp,
+    val glowAlpha: Float,
+    val settledAlpha: Float,
+    val settledGlowAlpha: Float,
+    val flashMs: Int,
+    val headerColor: Color,
+    val favouriteColor: Color,
+)
+
+/** A chosen button's frame: [style] drawn in [color]. */
+class ChosenFrameLook(val color: Color, val style: ChosenFrameStyle)
+
 /** The mark of a card or tab whose effect a slide sounds away from its saved values. */
 class LiveMarkLook(val shape: Shape, val color: Color, val size: Dp, val stroke: Dp)
 
@@ -42,6 +63,10 @@ class ControlValues(
     val tileOverline: Color,
     /** An unchosen tile's outline. */
     val tileBorder: BorderStroke,
+    /** An unchosen effect tab's name. */
+    val tabUnchosenLabel: Color,
+    /** The chosen effect tab's fill. */
+    val tabChosenFill: Color,
     /** A stepper's and a range slider's shown value. */
     val readoutColor: Color,
     val readoutWeight: FontWeight,
@@ -60,6 +85,10 @@ class AppControlLooks(
     val chosenWeight: FontWeight,
     /** An effect tab's chosen name, semibold in every theme. */
     val tabChosenWeight: FontWeight,
+    /** An unchosen effect tab's name. */
+    val tabUnchosenLabel: Color,
+    /** The chosen effect tab's fill. */
+    val tabChosenFill: Color,
     /** A slider bar while it is dragged. */
     val sliderDragFill: Color,
     /** A stepper's outline. */
@@ -71,17 +100,20 @@ class AppControlLooks(
     /** An unchosen tile's outline. */
     val tileBorder: BorderStroke,
     val primaryButton: ButtonLook,
+    /** A way back and an unchosen header button: every knit theme's buttons share one knit (owner 2026-12-21: one button style). */
     val secondaryButton: ButtonLook,
-    /** An effect card's box. */
-    val cardFill: Color,
     val liveMark: LiveMarkLook,
     /** Null: the value line does not glow. */
     val sliderGlow: SliderGlow?,
     /** A slider bar's drawing: the Studio fill, or the Christmas frost bar. */
     val sliderSkin: SliderSkin,
-    /** The chosen header button and chosen favourite: the chosen fill in its border, or the knit in Christmas. */
-    val chosenButton: ButtonLook,
-    /** An unchosen favourite's face by position ([favouriteFaceAt] wraps it): its own knit in Christmas, else no fill with its outline. */
+    /** The chosen header button's and chosen favourite's face: the chosen fill in its border; null: it keeps its own face. */
+    val chosenButton: ButtonLook?,
+    /** The frame around the chosen header button; null: no frame. */
+    val chosenFrame: ChosenFrameLook?,
+    /** The frame around the chosen favourite; null: no frame. */
+    val favouriteFrame: ChosenFrameLook?,
+    /** A favourite's own face by position ([favouriteFaceAt] wraps it): its own knit in Christmas, else no fill with its outline. */
     val favouriteFaces: List<ButtonLook>,
 )
 
@@ -94,12 +126,12 @@ internal fun controlLooksFor(
     frost: FrostLook?,
     values: ControlValues,
     knit: KnitLook?,
-    chosenKnit: KnitLook?,
     favouriteKnits: List<KnitLook>?,
+    chosenFrame: ChosenFrameStyle?,
 ): AppControlLooks {
     val border = BorderStroke(sizes.hairlineBorder, colors.cardBorder)
     val chosenBorder = BorderStroke(sizes.hairlineBorder, colors.accent)
-    // A knit face replaces the fill and the outline: it draws its own edge.
+    // A knit face replaces the fill and the outline: it draws its own edge, and chosen it keeps its face (owner 2026-12-21: no recolour).
     return AppControlLooks(
         border = border,
         shape = RoundedCornerShape(radii.control),
@@ -107,6 +139,8 @@ internal fun controlLooksFor(
         chosenBorder = chosenBorder,
         chosenWeight = values.chosenWeight,
         tabChosenWeight = TabChosenWeight,
+        tabUnchosenLabel = values.tabUnchosenLabel,
+        tabChosenFill = values.tabChosenFill,
         sliderDragFill = values.sliderDragFill,
         stepperBorder = values.stepperBorder,
         switchTrack = values.switchTrack,
@@ -119,16 +153,12 @@ internal fun controlLooksFor(
             border = if (knit == null) border else null,
             knit = knit,
         ),
-        cardFill = colors.cardSurface,
         liveMark = LiveMarkLook(shape = CircleShape, color = colors.live, size = sizes.liveMarkSize, stroke = sizes.liveMarkStroke),
         sliderGlow = sliderGlow,
         sliderSkin = frost?.let { FrostSliderSkin(it) } ?: PlainSliderSkin,
-        chosenButton = ButtonLook(
-            container = colors.chosen,
-            content = chosenKnit?.content ?: colors.text,
-            border = if (chosenKnit == null) chosenBorder else null,
-            knit = chosenKnit,
-        ),
+        chosenButton = if (knit == null) ButtonLook(container = colors.chosen, content = colors.text, border = chosenBorder) else null,
+        chosenFrame = chosenFrame?.let { ChosenFrameLook(color = it.headerColor, style = it) },
+        favouriteFrame = chosenFrame?.let { ChosenFrameLook(color = it.favouriteColor, style = it) },
         favouriteFaces = favouriteKnits?.map { favourite ->
             ButtonLook(container = Color.Transparent, content = favourite.content, border = null, knit = favourite)
         } ?: listOf(
@@ -142,5 +172,5 @@ internal fun controlLooksFor(
     )
 }
 
-/** The face of the unchosen favourite at [slot]: the faces wrap, so a theme with one face gives it to every slot. */
+/** The own face of the favourite at [slot]: the faces wrap, so a theme with one face gives it to every slot. */
 internal fun favouriteFaceAt(faces: List<ButtonLook>, slot: Int): ButtonLook = faces[slot % faces.size]

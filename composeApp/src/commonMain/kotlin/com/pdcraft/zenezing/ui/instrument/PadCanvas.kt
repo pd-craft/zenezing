@@ -38,6 +38,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.festive.FestiveRules
 import com.pdcraft.zenezing.domain.festive.NoPadShape
 import com.pdcraft.zenezing.domain.festive.PadShapeStyle
@@ -49,6 +50,7 @@ import com.pdcraft.zenezing.domain.pitch.PadNoteRole
 import com.pdcraft.zenezing.domain.pitch.noteName
 import com.pdcraft.zenezing.domain.pitch.padNoteRole
 import com.pdcraft.zenezing.domain.settings.AnimationRate
+import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.touch.GridHitTest
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadConfig
@@ -77,12 +79,26 @@ private const val MAGIC_TRAIL_SEED = 1225
 // The C glow's bands, each across the rim both ways: enough that the falloff shows no step.
 private const val ROOT_GLOW_BANDS = 6
 
-/** Primitive-returning provider for the packed velocity range on the note hot path (avoids `() -> Int` boxing). */
+/**
+ * Primitive-returning provider for the packed velocity range and layer starts ([HitStrength.packVelocityRange] `or`
+ * [HitStrength.packLayerStarts]) on the note hot path: one read per hit, no `() -> Int` boxing.
+ */
 fun interface VelocityRangeProvider {
     fun packedRange(): Int
 }
 
-private val FULL_VELOCITY_RANGE = VelocityRangeProvider { HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) }
+private val FULL_VELOCITY_RANGE =
+    VelocityRangeProvider {
+        HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) or
+            HitStrength.packLayerStarts(Settings.DEFAULT_MEDIUM_FROM, Settings.DEFAULT_LOUD_FROM)
+    }
+
+/** Primitive-returning provider for the Input Volume's packed dB ends ([HitStrength.packDbRange]) on the note hot path (no boxing). */
+fun interface VolumeRangeProvider {
+    fun packedDb(): Int
+}
+
+private val DEFAULT_VOLUME_RANGE = VolumeRangeProvider { ParameterCatalogue.defaultHitVolumeDb }
 
 /** A new finger down on a pad; called on the note path, so every parameter is primitive (no boxing) and the implementation is made once. */
 fun interface PadDownListener {
@@ -161,6 +177,7 @@ fun PadCanvas(
     sparkles: Boolean,
     modifier: Modifier = Modifier,
     velocityRange: VelocityRangeProvider = FULL_VELOCITY_RANGE,
+    volumeRange: VolumeRangeProvider = DEFAULT_VOLUME_RANGE,
     gestures: GestureListener = NoGestures,
     gesture: () -> GestureView? = NO_GESTURE,
     gestureSpan: GestureSpan = GestureSpan.DEFAULT,
@@ -324,8 +341,8 @@ fun PadCanvas(
                                 onPadDown.onPadDown(
                                     pad = pad,
                                     strength = strength,
-                                    layer = HitStrength.layer(strength),
-                                    gain = HitStrength.gain(strength),
+                                    layer = HitStrength.layer(strength, packedRange),
+                                    gain = HitStrength.gain(strength, volumeRange.packedDb()),
                                     heightFraction = heightFraction,
                                     eventTimeNanos = eventTimeNanos,
                                 )

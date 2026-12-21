@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.settings.AnimationRate
@@ -31,12 +32,14 @@ import com.pdcraft.zenezing.services.state.api.SetFormInMs
 import com.pdcraft.zenezing.services.state.api.SetFormOutMs
 import com.pdcraft.zenezing.services.state.api.SetFullScreenSnow
 import com.pdcraft.zenezing.services.state.api.SetGestureSpan
+import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
 import com.pdcraft.zenezing.services.state.api.SetSparkles
+import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
 import com.pdcraft.zenezing.services.state.api.State
@@ -74,6 +77,11 @@ import com.pdcraft.zenezing.ui.resources.settings_gesture_span_long
 import com.pdcraft.zenezing.ui.resources.settings_gesture_span_medium
 import com.pdcraft.zenezing.ui.resources.settings_gesture_span_short
 import com.pdcraft.zenezing.ui.resources.settings_import_state_label
+import com.pdcraft.zenezing.ui.resources.settings_layers_hint
+import com.pdcraft.zenezing.ui.resources.settings_layers_label
+import com.pdcraft.zenezing.ui.resources.settings_layers_loud_desc
+import com.pdcraft.zenezing.ui.resources.settings_layers_medium_desc
+import com.pdcraft.zenezing.ui.resources.settings_layers_value
 import com.pdcraft.zenezing.ui.resources.settings_reset_all_label
 import com.pdcraft.zenezing.ui.resources.settings_reset_all_text
 import com.pdcraft.zenezing.ui.resources.settings_reset_all_title
@@ -87,6 +95,10 @@ import com.pdcraft.zenezing.ui.resources.settings_slide_effect_label
 import com.pdcraft.zenezing.ui.resources.settings_slide_effect_magic_trail
 import com.pdcraft.zenezing.ui.resources.settings_slide_effect_off
 import com.pdcraft.zenezing.ui.resources.settings_sparkles_label
+import com.pdcraft.zenezing.ui.resources.settings_stage_background_drawn
+import com.pdcraft.zenezing.ui.resources.settings_stage_background_label
+import com.pdcraft.zenezing.ui.resources.settings_stage_background_moonlit_cabin
+import com.pdcraft.zenezing.ui.resources.settings_stage_background_painted_village
 import com.pdcraft.zenezing.ui.resources.settings_theme_christmas
 import com.pdcraft.zenezing.ui.resources.settings_theme_dark
 import com.pdcraft.zenezing.ui.resources.settings_theme_label
@@ -104,10 +116,14 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
+// The layer starts' thumbs stay a strength apart: the medium layer keeps at least one (Settings.clampLoudFrom).
+private const val LAYER_GAP = 1
+
 /**
  * Settings screen root: reads the settings slice from [state], passes values down, and turns callbacks into store actions;
  * [onPreviewNote] plays a velocity preview at a hit strength. [cpuReadoutAvailable] (debug and measure builds) shows the CPU readout's
- * switch; [stateFile] (debug and measure builds; null in release) shows the Export state and Import state rows.
+ * switch; [stateFile] (debug and measure builds; null in release) shows the Export state and Import state rows. [stageImages] are the
+ * owner's Stage images this build carries (empty: no Stage background row).
  */
 @Suppress("LongParameterList") // The screen root's store, platform hooks and build-type flag.
 @Composable
@@ -120,6 +136,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     cpuReadoutAvailable: Boolean = false,
     stateFile: StateFileActions? = null,
+    stageImages: List<StageBackground> = emptyList(),
 ) {
     SettingsContent(
         settings = state.settings,
@@ -128,6 +145,7 @@ fun SettingsScreen(
         onShowPro = { dispatch(SetShowPro(it, ActionSource.User)) },
         onShowNoteLabels = { dispatch(SetShowNoteLabels(it, ActionSource.User)) },
         onVelocityRange = { min, max -> dispatch(SetVelocityRange(min, max, ActionSource.User)) },
+        onLayerStarts = { medium, loud -> dispatch(SetLayerStarts(medium, loud, ActionSource.User)) },
         onPreviewVelocity = onPreviewNote,
         onGestureSpan = { dispatch(SetGestureSpan(it, ActionSource.User)) },
         onSlideEffect = { dispatch(SetSlideEffect(it, ActionSource.User)) },
@@ -137,6 +155,8 @@ fun SettingsScreen(
         onFormHits = { dispatch(SetFormHits(it, ActionSource.User)) },
         onSparkles = { dispatch(SetSparkles(it, ActionSource.User)) },
         onFullScreenSnow = { dispatch(SetFullScreenSnow(it, ActionSource.User)) },
+        stageImages = stageImages,
+        onStageBackground = { dispatch(SetStageBackground(it, ActionSource.User)) },
         onAnimationRate = { dispatch(SetAnimationRate(it, ActionSource.User)) },
         resetCurrentShown = resettablePlayingSound(state) != null,
         onResetCurrent = { resettablePlayingSound(state)?.let { dispatch(ResetPreset(it.id, ActionSource.User)) } },
@@ -162,6 +182,7 @@ internal fun SettingsContent(
     onShowNoteLabels: (Boolean) -> Unit,
     padLayoutChoices: @Composable () -> Unit,
     onVelocityRange: (min: Int, max: Int) -> Unit,
+    onLayerStarts: (mediumFrom: Int, loudFrom: Int) -> Unit,
     onPreviewVelocity: (strength: Int) -> Unit,
     onGestureSpan: (GestureSpan) -> Unit,
     onSlideEffect: (SlideEffect) -> Unit,
@@ -171,6 +192,9 @@ internal fun SettingsContent(
     onFormHits: (Int) -> Unit,
     onSparkles: (Boolean) -> Unit,
     onFullScreenSnow: (Boolean) -> Unit,
+    // Empty hides the Stage background row (a build without the owner's images).
+    stageImages: List<StageBackground>,
+    onStageBackground: (StageBackground) -> Unit,
     onAnimationRate: (AnimationRate) -> Unit,
     // False hides the Reset current row and its confirm (no factory Sound is playing).
     resetCurrentShown: Boolean,
@@ -274,6 +298,10 @@ internal fun SettingsContent(
                     hint = shown(stringResource(Res.string.settings_full_screen_snow_hint)),
                 )
                 Divider()
+                if (stageImages.isNotEmpty()) {
+                    StageBackgroundRow(settings.stageBackground, stageImages, onStageBackground, uiLog, shown)
+                    Divider()
+                }
             }
             OnOffRow(Res.string.settings_show_fx_tabs_label, settings.showFxTabs, onShowFxTabs, uiLog, "settingsShowFxTabs", shown)
             Divider()
@@ -301,6 +329,8 @@ internal fun SettingsContent(
                 onReleasePreview = onPreviewVelocity,
                 modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsVelocity"),
             )
+            Divider()
+            LayerStartsRow(settings, onLayerStarts, onPreviewVelocity, uiLog, shown)
             Divider()
             GestureSpanRow(settings.gestureSpan, onGestureSpan, uiLog, shown)
             Divider()
@@ -410,6 +440,25 @@ private fun SlideEffectRow(effect: SlideEffect, onSlideEffect: (SlideEffect) -> 
     )
 }
 
+// Drawn, then the images this build carries; a saved image the build lacks shows as Drawn, as the Stage draws it.
+@Composable
+private fun StageBackgroundRow(
+    background: StageBackground,
+    images: List<StageBackground>,
+    onStageBackground: (StageBackground) -> Unit,
+    uiLog: UiLog?,
+    shown: (String) -> String,
+) {
+    val choices = listOf(StageBackground.Drawn) + images
+    SegmentedRow(
+        label = shown(stringResource(Res.string.settings_stage_background_label)),
+        items = choices.map { shown(stringResource(stageBackgroundName(it))) },
+        selected = choices.indexOf(background).coerceAtLeast(0),
+        onSelect = { onStageBackground(choices[it]) },
+        modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsStageBackground"),
+    )
+}
+
 private fun themeName(theme: ThemeMode): StringResource =
     when (theme) {
         ThemeMode.Dark -> Res.string.settings_theme_dark
@@ -424,5 +473,43 @@ private fun slideEffectName(effect: SlideEffect): StringResource =
         SlideEffect.MagicTrail -> Res.string.settings_slide_effect_magic_trail
     }
 
+private fun stageBackgroundName(background: StageBackground): StringResource =
+    when (background) {
+        StageBackground.Drawn -> Res.string.settings_stage_background_drawn
+        StageBackground.PaintedVillage -> Res.string.settings_stage_background_painted_village
+        StageBackground.MoonlitCabin -> Res.string.settings_stage_background_moonlit_cabin
+    }
+
 /** Which Reset confirm is open; the screen keeps it, the store does not. */
 private enum class PendingReset { Current, All }
+
+// The medium and loud layer starts on the velocity scale; releasing a thumb plays the centre pad at that start, so its sample sounds.
+@Composable
+private fun LayerStartsRow(
+    settings: Settings,
+    onLayerStarts: (mediumFrom: Int, loudFrom: Int) -> Unit,
+    onPreview: (strength: Int) -> Unit,
+    uiLog: UiLog?,
+    shown: (String) -> String,
+) {
+    val lowestMedium = Settings.clampMediumFrom(HitStrength.MIN)
+    RangeSliderRow(
+        label = shown(stringResource(Res.string.settings_layers_label)),
+        hint = shown(stringResource(Res.string.settings_layers_hint)),
+        valueText =
+            shown(stringResource(Res.string.settings_layers_value, settings.mediumFrom.toString(), settings.loudFrom.toString())),
+        minBoundText = shown(lowestMedium.toString()),
+        maxBoundText = shown(HitStrength.MAX.toString()),
+        startDescription = stringResource(Res.string.settings_layers_medium_desc),
+        endDescription = stringResource(Res.string.settings_layers_loud_desc),
+        minValue = settings.mediumFrom,
+        maxValue = settings.loudFrom,
+        minBound = lowestMedium,
+        maxBound = HitStrength.MAX,
+        minUpperBound = lowestMedium + LAYER_GAP,
+        onRangeChange = onLayerStarts,
+        onReleasePreview = onPreview,
+        modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsLayers"),
+        minGap = LAYER_GAP,
+    )
+}

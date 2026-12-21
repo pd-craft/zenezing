@@ -4,10 +4,13 @@ import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.anyAwayFromOff
+import com.pdcraft.zenezing.services.state.api.hitVolumeDb
 import com.pdcraft.zenezing.services.state.api.isEffectOn
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
+import com.pdcraft.zenezing.domain.bank.dbToLinear
+import com.pdcraft.zenezing.domain.touch.HitStrength
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,6 +29,21 @@ class CatalogueStateTests {
         assertEquals(2f, start.base(ParameterCatalogue.find(rows, "output.limiter")!!))
         assertEquals(false, anyAwayFromOff(start, Effect.Input))
         for (index in rows.indices) assertEquals(rows[index].default, start.base(ParameterId(index)), rows[index].key)
+    }
+
+    // The note path's hit gain ends: the Input Volume rows' values, packed; the start state plays their defaults.
+    @Test
+    fun HitVolume_PacksTheVolumeRows() {
+        val store = testStore(rows)
+        assertEquals(ParameterCatalogue.defaultHitVolumeDb, hitVolumeDb(store.state.value))
+        store.set(ParameterCatalogue.find(rows, "input.volume_min")!!.index, -40f)
+        store.set(ParameterCatalogue.find(rows, "input.volume_max")!!.index, -2f)
+        val packed = hitVolumeDb(store.state.value)
+        assertEquals(HitStrength.packDbRange(minDb = -40f, maxDb = -2f), packed)
+        assertEquals(dbToLinear(-40f), HitStrength.gain(HitStrength.MIN, packed), 1e-6f)
+        assertEquals(dbToLinear(-2f), HitStrength.gain(HitStrength.MAX, packed), 1e-6f)
+        // A catalogue without the rows plays the defaults.
+        assertEquals(ParameterCatalogue.defaultHitVolumeDb, hitVolumeDb(State.initial(rows.filter { it.drivesEngine })))
     }
 
     @Test

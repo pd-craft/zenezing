@@ -20,6 +20,9 @@ captures/
 .idea/
 *.iml
 
+# The owner's Stage images: local only, never committed (this repository is public)
+stage-images-local/
+
 # Signing material never lives in this repo
 *.jks
 *.keystore

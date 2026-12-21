@@ -1,13 +1,14 @@
 package com.pdcraft.zenezing.domain.touch
 
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** Hit strength (1–127, MIDI note-on velocity) → sample layer and hit gain; runs per hit on the note path, so nothing here allocates. */
 object HitStrength {
     const val MIN = 1
     const val MAX = 127
 
-    // Sample layers, numbered as the engine's (thresholds: PadConfig).
+    // Sample layers, numbered as the engine's (starts: Settings.mediumFrom, loudFrom).
     const val LOUD = 0
     const val MEDIUM = 1
     const val SOFT = 2
@@ -16,6 +17,14 @@ object HitStrength {
     private const val ROUND_HALF = 0.5f
     private const val PACK_SHIFT = 8
     private const val PACK_MASK = 0xFF
+
+    // Packed layer starts: the medium start in bits 16–23, the loud start in bits 24–31, above the packed velocity range's 16 bits.
+    private const val MEDIUM_SHIFT = 16
+    private const val LOUD_SHIFT = 24
+
+    // A packed dB range: the min in the high half (signed), the max in the low 16 bits (sign-extended when read).
+    private const val DB_PACK_SHIFT = 16
+    private const val DB_PACK_MASK = 0xFFFF
 
     /** 0 and below play as [MIN], above [MAX] as [MAX]. */
     fun clamp(strength: Int): Int = if (strength < MIN) MIN else if (strength > MAX) MAX else strength
@@ -33,15 +42,38 @@ object HitStrength {
     /** Extracts the maximum velocity (1–127) packed by [packVelocityRange]. */
     fun unpackMaxVelocity(packed: Int): Int = clamp(packed and PACK_MASK)
 
-    fun layer(strength: Int): Int {
+    /**
+     * Packs the medium and the loud layer's starts (valid as `Settings.clampMediumFrom` and `clampLoudFrom` keep them) into one
+     * primitive Int for the note path; its bits never overlap [packVelocityRange]'s, so the two `or` into one Int that both [layer] and
+     * the velocity unpackers read.
+     */
+    fun packLayerStarts(mediumFrom: Int, loudFrom: Int): Int =
+        ((loudFrom and PACK_MASK) shl LOUD_SHIFT) or ((mediumFrom and PACK_MASK) shl MEDIUM_SHIFT)
+
+    /** The sample layer of [strength] with the layer starts of [packedStarts] ([packLayerStarts]). */
+    fun layer(strength: Int, packedStarts: Int): Int {
         val v = clamp(strength)
-        return if (v >= PadConfig.LOUD_FROM) LOUD else if (v >= PadConfig.MEDIUM_FROM) MEDIUM else SOFT
+        val loudFrom = (packedStarts ushr LOUD_SHIFT) and PACK_MASK
+        val mediumFrom = (packedStarts ushr MEDIUM_SHIFT) and PACK_MASK
+        return if (v >= loudFrom) LOUD else if (v >= mediumFrom) MEDIUM else SOFT
     }
 
-    /** Linear gain on top of the calibrated sample gain: dB = TOP_DB − (TOP_DB − BOTTOM_DB) · ((MAX − v) / (MAX − MIN))². */
-    fun gain(strength: Int): Float {
+    /**
+     * Packs the hit gain's dB at the softest hit [minDb] and at the hardest [maxDb], each rounded to whole dB, into one primitive Int
+     * for the note path; a min above the max plays the max at every strength.
+     */
+    fun packDbRange(minDb: Float, maxDb: Float): Int {
+        val max = maxDb.roundToInt()
+        val min = minDb.roundToInt().coerceAtMost(max)
+        return (min shl DB_PACK_SHIFT) or (max and DB_PACK_MASK)
+    }
+
+    /** Linear gain on top of the calibrated sample gain: dB = top − (top − bottom) · ((MAX − v) / (MAX − MIN))², ends from [packedDb]. */
+    fun gain(strength: Int, packedDb: Int): Float {
+        val topDb = (packedDb shl DB_PACK_SHIFT) shr DB_PACK_SHIFT
+        val bottomDb = packedDb shr DB_PACK_SHIFT
         val below = (MAX - clamp(strength)).toDouble() / (MAX - MIN)
-        val db = PadConfig.TOP_DB - (PadConfig.TOP_DB - PadConfig.BOTTOM_DB) * below * below
+        val db = topDb - (topDb - bottomDb) * below * below
         return 10.0.pow(db / DB_PER_DECADE).toFloat()
     }
 

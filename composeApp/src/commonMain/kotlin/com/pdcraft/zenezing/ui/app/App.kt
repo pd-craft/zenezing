@@ -36,23 +36,24 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import com.pdcraft.zenezing.domain.cpu.CpuLoad
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.festive.padShapeStyle
+import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.touch.HitStrength
-import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.domain.touch.PadTiling
 import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
 import com.pdcraft.zenezing.services.state.api.HitCounter
+import com.pdcraft.zenezing.services.state.api.hitVolumeDb
 import com.pdcraft.zenezing.services.state.api.Layer
 import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SelectPreset
 import com.pdcraft.zenezing.services.state.api.State
-import com.pdcraft.zenezing.services.state.api.activeEffectCount
 import com.pdcraft.zenezing.services.state.api.consumesBack
 import com.pdcraft.zenezing.services.state.api.isShownBy
 import com.pdcraft.zenezing.services.state.api.shownPadNotes
@@ -64,8 +65,9 @@ import com.pdcraft.zenezing.ui.components.DividerAxis
 import com.pdcraft.zenezing.ui.fx.DEFAULT_PITCH_PREVIEW_STRENGTH
 import com.pdcraft.zenezing.ui.fx.FxListScreen
 import com.pdcraft.zenezing.ui.instrument.BankPickerOverlay
-import com.pdcraft.zenezing.ui.instrument.StageBackdrop
 import com.pdcraft.zenezing.ui.instrument.bankName
+import com.pdcraft.zenezing.ui.instrument.StageImages
+import com.pdcraft.zenezing.ui.instrument.StagePicture
 import com.pdcraft.zenezing.ui.instrument.StageScene
 import com.pdcraft.zenezing.ui.instrument.CpuReadout
 import com.pdcraft.zenezing.ui.instrument.FestiveSnow
@@ -98,7 +100,8 @@ import kotlin.math.roundToInt
  * [traceScreen] gets each layer's open and close by its name (the trace's `C1`; a no-op while the trace is off); [traceFlash] the pads'
  * first drawn flash frames (the trace's `F1`; null while the trace is off). [hits] is the store's hit counter, read by the festive
  * effects. [windowLook] applies the theme's system bars. [cpuLoad] feeds the CPU readout (debug and measure builds; null in release).
- * [stateFile] runs Settings' Export state and Import state (debug and measure builds; null in release).
+ * [stateFile] runs Settings' Export state and Import state (debug and measure builds; null in release). [stageImages] holds the owner's
+ * Stage images this build carries and decodes them (null: none).
  */
 @Suppress("CyclomaticComplexMethod", "LongParameterList", "LongMethod", "ModifierMissing")
 // App shell root receives store slices and platform hooks directly and owns its adaptive scaffold.
@@ -116,6 +119,7 @@ fun App(
     windowLook: WindowLook? = null,
     cpuLoad: Flow<CpuLoad>? = null,
     stateFile: StateFileActions? = null,
+    stageImages: StageImages? = null,
 ) {
     val currentTraceScreen by rememberUpdatedState(traceScreen)
     if (uiLog != null) {
@@ -162,13 +166,17 @@ fun App(
             val snowRun = remember { mutableIntStateOf(0) }
             val snowing = remember { mutableStateOf(false) }
             val snowShown = if (state.settings.fullScreenSnow) uncovered else stageShown
+            // Played hits, counted for the garland overlay: it flashes a bulb on each new count.
+            val garlandHit = remember { mutableIntStateOf(0) }
             val onPlay =
-                remember(stageLook, snowShown) {
-                    if (stageLook == null || !snowShown) {
+                remember(stageLook, snowShown, theme.garland) {
+                    val snows = stageLook != null && snowShown
+                    if (!snows && theme.garland == null) {
                         null
                     } else {
                         {
-                            if (!snowing.value) {
+                            garlandHit.intValue++
+                            if (snows && !snowing.value) {
                                 snowing.value = true
                                 snowRun.intValue++
                             }
@@ -176,6 +184,7 @@ fun App(
                     }
                 }
             val currentSnowRun = remember { { snowRun.intValue } }
+            val currentGarlandHit = remember { { garlandHit.intValue } }
             val onSnowEnd = remember { { snowing.value = false } }
             val hitTotal = remember(hits) { HitTotal { hits?.total ?: 0L } }
             // The pad shape from the Settings slice, one instance per Settings value: the canvas compares it by instance.
@@ -194,7 +203,7 @@ fun App(
                 } else if (state.pitch != lastPreviewedPitch) {
                     lastPreviewedPitch = state.pitch
                     withFrameNanos { }
-                    previewCentrePad(notes, state.settings.padLayout, lastHitStrength.intValue)
+                    previewCentrePad(notes, state.settings, lastHitStrength.intValue, hitVolumeDb(state))
                 }
             }
             // The one snow layer (FestiveSnow): over the window here, or in the Stage scene's area (its snow slot) by the Settings switch.
@@ -215,7 +224,7 @@ fun App(
             // Drawn first, so behind the window's content: above the page background, below every control. A sibling of the safe-area
             // root below, so it covers the whole window. The Stage backdrop comes first: the snow falls in front of it (owner 2026-12-20).
             if (stageLook != null && stageShown && state.settings.fullScreenSnow) {
-                StageBackdrop(stageLook, Modifier.placedAt { stageBackdropBounds })
+                StagePicture(stageLook, state.settings.stageBackground, stageImages, Modifier.placedAt { stageBackdropBounds })
             }
             if (snowLayer != null && uncovered && state.settings.fullScreenSnow) snowLayer()
             BoxWithConstraints(
@@ -238,7 +247,6 @@ fun App(
                         bottomReserveDp = if (pinnedPresets.isNotEmpty()) theme.sizes.favouritesRow.value else 0f,
                     )
                 val viewOpen = state.playView != PlayView.Stage
-                val fxActiveCount = remember(state) { activeEffectCount(state) }
                 val instrumentPlayable =
                     !pickerOpen &&
                         !padLayoutOpen &&
@@ -259,13 +267,13 @@ fun App(
                     safeWidth = maxWidth,
                     safeHeight = maxHeight,
                     viewOpen = viewOpen,
+                    instrumentScale = instrumentScale(state.playView),
                     instrumentFullWidth = state.settings.padLayout.tiling != PadTiling.Rect,
                     header = {
                         InstrumentHeader(
                             view = state.playView,
                             showQuick = PlayView.Quick.isShownBy(state.settings),
                             showPro = PlayView.Pro.isShownBy(state.settings),
-                            fxActiveCount = fxActiveCount,
                             padTiling = state.settings.padLayout.tiling,
                             padLayoutOpen = padLayoutOpen,
                             settingsOpen = settingsLayerOpen,
@@ -298,7 +306,7 @@ fun App(
                                 },
                         )
                     },
-                    viewArea = { fullScreen ->
+                    viewArea = {
                         Crossfade(
                             targetState = state.playView,
                             modifier = Modifier.fillMaxSize(),
@@ -309,6 +317,8 @@ fun App(
                                     if (stageShown && stageLook != null && theme.garland != null) {
                                         StageScene(
                                             look = stageLook,
+                                            background = state.settings.stageBackground,
+                                            images = stageImages,
                                             ledgeInset = theme.garland.above,
                                             celebration = state.celebration,
                                             animationRate = state.settings.animationRate,
@@ -324,7 +334,6 @@ fun App(
                                         view = PlayView.Quick,
                                         currentBankName = currentBankName,
                                         onOpenInstrument = onOpenInstrument,
-                                        fullScreen = fullScreen,
                                     )
                                 PlayView.Pro ->
                                     FxListScreen(
@@ -334,7 +343,6 @@ fun App(
                                         view = PlayView.Pro,
                                         currentBankName = currentBankName,
                                         onOpenInstrument = onOpenInstrument,
-                                        fullScreen = fullScreen,
                                     )
                             }
                         }
@@ -363,6 +371,9 @@ fun App(
                                 showNoteLabels = state.settings.showNoteLabels,
                                 minVelocity = state.settings.minVelocity,
                                 maxVelocity = state.settings.maxVelocity,
+                                mediumFrom = state.settings.mediumFrom,
+                                loudFrom = state.settings.loudFrom,
+                                hitVolumeDb = hitVolumeDb(state),
                                 notes = notes,
                                 dispatch = dispatch,
                                 traceFlash = traceFlash,
@@ -384,6 +395,8 @@ fun App(
                                     garland = theme.garland,
                                     snowRun = currentSnowRun,
                                     celebration = state.celebration,
+                                    hits = currentGarlandHit,
+                                    hitTotal = hitTotal,
                                     animationRate = state.settings.animationRate,
                                     modifier = Modifier.matchParentSize(),
                                 )
@@ -401,11 +414,12 @@ fun App(
                                 fullScreen = settingsFullScreen,
                                 alignStart = arrangement == ScreenArrangement.ExpandedLandscape,
                                 appInfo = appInfo,
-                                onPreviewNote = { previewCentrePad(notes, state.settings.padLayout, it) },
+                                onPreviewNote = { previewCentrePad(notes, state.settings, it, hitVolumeDb(state)) },
                                 dispatch = dispatch,
                                 uiLog = uiLog,
                                 cpuReadoutAvailable = cpuLoad != null,
                                 stateFile = stateFile,
+                                stageImages = stageImages?.available.orEmpty(),
                                 padLayoutChoices = {
                                     PadLayoutChoices(
                                         current = state.settings.padLayout,
@@ -469,6 +483,7 @@ private fun SettingsOverlay(
     uiLog: UiLog?,
     cpuReadoutAvailable: Boolean,
     stateFile: StateFileActions?,
+    stageImages: List<StageBackground>,
     padLayoutChoices: @Composable () -> Unit,
 ) {
     val content: @Composable () -> Unit = {
@@ -486,6 +501,7 @@ private fun SettingsOverlay(
                 uiLog = uiLog,
                 cpuReadoutAvailable = cpuReadoutAvailable,
                 stateFile = stateFile,
+                stageImages = stageImages,
                 padLayoutChoices = padLayoutChoices,
             )
         }
@@ -503,9 +519,14 @@ private fun SettingsOverlay(
     }
 }
 
-/** Plays the centre pad of [layout] at hit [strength]: the one way a setting previews its sound (pitch, velocity range). */
-private fun previewCentrePad(notes: NoteSender, layout: PadLayoutMode, strength: Int) {
-    val _ = notes.noteOn(layout.centrePad, HitStrength.layer(strength), HitStrength.gain(strength), eventTimeNanos = 0L)
+/**
+ * Plays the centre pad of the [settings]' pad layout at hit [strength] with their layer starts and the Input Volume's packed dB ends
+ * [hitVolumeDb], as a pad hit plays: the one way a setting previews its sound (pitch, velocity range).
+ */
+private fun previewCentrePad(notes: NoteSender, settings: Settings, strength: Int, hitVolumeDb: Int) {
+    val gain = HitStrength.gain(strength, hitVolumeDb)
+    val layer = HitStrength.layer(strength, HitStrength.packLayerStarts(settings.mediumFrom, settings.loudFrom))
+    val _ = notes.noteOn(settings.padLayout.centrePad, layer, gain, eventTimeNanos = 0L)
 }
 
 // Lays the node out at [bounds] in the root (null: nothing), read at layout so a move re-lays it out without recomposing the app.

@@ -83,8 +83,8 @@ class AppThemeTests {
 
         assertTrue(dark.isDark)
         assertFalse(light.isDark)
-        assertEquals(themePresetFor(ThemeMode.Dark).colors.page, dark.colors.page)
-        assertEquals(themePresetFor(ThemeMode.Light).colors.page, light.colors.page)
+        assertEquals(themePresetFor(ThemeMode.Dark).colors.background, dark.colors.background)
+        assertEquals(themePresetFor(ThemeMode.Light).colors.background, light.colors.background)
     }
 
     @Test
@@ -92,7 +92,12 @@ class AppThemeTests {
         val christmas = themeValuesFor(WindowSizeClassBucket.Compact, ThemeMode.Christmas)
 
         assertTrue(christmas.isDark)
-        assertEquals(themePresetFor(ThemeMode.Dark).colors.page, christmas.colors.page)
+        // Its own palette on the navy, with the Studio Dark pad roles and scrim (the pads keep their look).
+        val studioDark = themePresetFor(ThemeMode.Dark).colors
+        assertEquals(ChristmasPalette.navy, christmas.colors.background)
+        assertEquals(studioDark.padFace, christmas.colors.padFace)
+        assertEquals(studioDark.padFlash, christmas.colors.padFlash)
+        assertEquals(studioDark.scrim, christmas.colors.scrim)
         assertNotNull(christmas.stage)
         assertNotNull(christmas.padSkin)
         assertNotNull(christmas.hitEffect)
@@ -100,9 +105,7 @@ class AppThemeTests {
         // Christmas's ring is its own pad style: thinner than the Studio one.
         assertTrue(christmas.pad.flashWidth < themeValuesFor(WindowSizeClassBucket.Compact, ThemeMode.Dark).pad.flashWidth)
         val christmasPreset = themePresetFor(ThemeMode.Christmas)
-        assertNotNull(christmasPreset.background)
         assertNotNull(christmasPreset.knit)
-        assertNotNull(christmasPreset.chosenKnit)
         assertNotNull(christmasPreset.icicles)
         assertNotNull(christmasPreset.garland)
         for (studio in listOf(ThemeMode.Dark, ThemeMode.Light)) {
@@ -112,9 +115,7 @@ class AppThemeTests {
             assertNull(theme.hitEffect, "$studio")
             assertNull(theme.pad.flashGlow, "$studio")
             val preset = themePresetFor(studio)
-            assertNull(preset.background, "$studio")
             assertNull(preset.knit, "$studio")
-            assertNull(preset.chosenKnit, "$studio")
             assertNull(preset.icicles, "$studio")
             assertNull(preset.garland, "$studio")
         }
@@ -170,4 +171,5 @@ class AppThemeTests {
         assertEquals(0.2f, compact.pad.labelBelowCentre)
         assertEquals(48.dp, expanded.sizes.touchTarget)
     }
+
 }

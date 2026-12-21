@@ -8,8 +8,12 @@ import kotlin.random.Random
 
 // A flake's size comes in this many steps, so the skin draws one image per step and stamps it.
 private const val FLAKE_SIZE_STEPS = 8
-// A flake's keep chance rises as share^exponent of the field, so the flakes gather toward the end.
-private const val FLAKE_GRADE_EXPONENT = 1.8f
+// A flake's keep chance rises from KEEP_START of the look's flakeKeep at the free share's end to all of it at the field's end, as
+// share^KEEP_EXPONENT: the larger flakes toward the end are turned away more often as touching, so the rising chance holds the
+// flakes per length about level along the field (owner 2026-12-21: evenly spread; FrostFlakesTests holds every tenth past the free
+// share within 15 % of the mean).
+private const val KEEP_START = 0.4f
+private const val KEEP_EXPONENT = 3f
 
 /** A frost bar's lengths in px at the bar's density; the layout takes px so it holds no unit conversion. */
 internal class FrostPx(
@@ -38,7 +42,7 @@ internal class FrostField(val startPx: Float, val endPx: Float, val heightPx: Fl
 
 /**
  * The still flakes and specks of [field], the same for the same [seed]. The first [FrostLook.emptyShare] of the field stays free,
- * flakes grow and gather toward its end, and no flake leaves the field or touches another.
+ * flakes grow toward its end at about one density, and no flake leaves the field or touches another.
  */
 internal fun frostFlakeLayout(field: FrostField, look: FrostLook, px: FrostPx, seed: Int): FrostFlakeLayout {
     val startPx = field.startPx
@@ -53,7 +57,7 @@ internal fun frostFlakeLayout(field: FrostField, look: FrostLook, px: FrostPx, s
         val x = startPx + random.nextFloat() * span
         val y = random.nextFloat() * heightPx
         val share = if (shareSpanPx > 0f) ((x - freeEndPx) / shareSpanPx).coerceIn(0f, 1f) else 0f
-        val keep = random.nextFloat() < look.flakeKeep * share.pow(FLAKE_GRADE_EXPONENT)
+        val keep = random.nextFloat() < look.flakeKeep * (KEEP_START + (1f - KEEP_START) * share.pow(KEEP_EXPONENT)) && x > freeEndPx
         val grade = (share * (FLAKE_SIZE_STEPS - 1)).roundToInt() / (FLAKE_SIZE_STEPS - 1f)
         val sizePx = px.flakeMin + (px.flakeMax - px.flakeMin) * grade
         val radius = sizePx / 2f

@@ -27,6 +27,7 @@ import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.domain.gesture.MacroSweep.CutoffLower
 import com.pdcraft.zenezing.domain.gesture.MacroSweep.Raise
+import com.pdcraft.zenezing.domain.touch.HitStrength
 
 /** The production sound parameters; a row's index is its [ParameterId]. A new parameter is a new row; keys are never renamed. */
 // Defaults are the start state: every effect off except the Output EQ's treble lift, Low Cut off, Limiter −6 dB, Damping and Choke Off.
@@ -203,13 +204,30 @@ object ParameterCatalogue {
             key = "output.limiter", default = 2f, min = 0f, max = 2f, unit = Choice, curve = Linear, scope = Master, effect = Output,
             main = false, persist = false, modulatable = false, choices = listOf("off", "minus_3_db", "minus_6_db"),
         ),
-        // Input: the top end of each row is Off and its default, so notes ring naturally at start; no switch.
+        // Input Volume: the hit gain in dB at the softest and at the hardest hit, the squared curve between them (HitStrength.gain);
+        // only the note path reads them, no engine parameter. The max's max is the engine's hit-gain clamp (engine/core/engine.cpp
+        // kMaxHitGain).
         ParameterRow(
-            key = "input.damping", default = 4f, min = 0.3f, max = 4f, unit = Seconds, curve = Exponential, scope = Master, effect = Input,
-            main = true, persist = true, modulatable = false, offAtMax = true,
+            key = KEY_INPUT_VOLUME_MIN, default = -32f, min = -48f, max = 3f, unit = Db, curve = Linear, scope = Master, effect = Input,
+            main = false, persist = true, modulatable = false, drivesEngine = false,
         ),
         ParameterRow(
-            key = "input.choke", default = 500f, min = 20f, max = 500f, unit = Ms, curve = Exponential, scope = Master, effect = Input,
+            key = KEY_INPUT_VOLUME_MAX, default = 3f, min = -48f, max = 3f, unit = Db, curve = Linear, scope = Master, effect = Input,
+            main = false, persist = true, modulatable = false, drivesEngine = false,
+        ),
+        // Input: the top end of each row is Off and its default, so notes ring naturally at start; no switch.
+        ParameterRow(
+            key = "input.damping", default = 8f, min = 0.3f, max = 8f, unit = Seconds, curve = Exponential, scope = Master, effect = Input,
+            main = true, persist = true, modulatable = false, offAtMax = true,
+        ),
+        // Damping curve: the share of the Damping time a note holds before its fade, in the order of the engine's
+        // kDampingHoldShares (engine/dsp/voice.h); default hold a third.
+        ParameterRow(
+            key = "input.damping_curve", default = 1f, min = 0f, max = 2f, unit = Choice, curve = Linear, scope = Master, effect = Input,
+            main = false, persist = true, modulatable = false, choices = listOf("fade", "hold_third", "hold_two_thirds"),
+        ),
+        ParameterRow(
+            key = "input.choke", default = 1200f, min = 20f, max = 1200f, unit = Ms, curve = Exponential, scope = Master, effect = Input,
             main = false, persist = true, modulatable = false, offAtMax = true,
         ),
         // Pad Buses: how many pad buses (each its own Filter and Distortion) the pads share; a preset's sound choice. Default one bus:
@@ -223,6 +241,13 @@ object ParameterCatalogue {
     /** Phone-owned output row keys persisted alongside Settings (not in presets). */
     const val KEY_OUTPUT_LOW_CUT = "output.lowcut"
     const val KEY_OUTPUT_LIMITER = "output.limiter"
+
+    /** Input Volume row keys: the hit gain's dB at the softest and at the hardest hit. */
+    const val KEY_INPUT_VOLUME_MIN = "input.volume_min"
+    const val KEY_INPUT_VOLUME_MAX = "input.volume_max"
+
+    /** The Input Volume rows' defaults packed for [HitStrength.gain]: the hit gain where no store value reaches (previews, tests). */
+    val defaultHitVolumeDb: Int = HitStrength.packDbRange(defaultOf(KEY_INPUT_VOLUME_MIN), defaultOf(KEY_INPUT_VOLUME_MAX))
 
     private const val REVERB_ROOM_SIZE = 20f
     private const val REVERB_ROOM_DECAY = 0.7f
@@ -282,4 +307,6 @@ object ParameterCatalogue {
         for (i in rows.indices) if (rows[i].key == key) return ParameterId(i)
         return null
     }
+
+    private fun defaultOf(key: String): Float = rows[checkNotNull(find(rows, key)) { "ZENEZING catalogue: no row $key" }.index].default
 }

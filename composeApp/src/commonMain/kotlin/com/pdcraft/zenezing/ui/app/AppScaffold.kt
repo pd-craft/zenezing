@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.zIndex
 import com.pdcraft.zenezing.domain.presets.PresetLibrary
+import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.ui.instrument.IcicleLine
 import com.pdcraft.zenezing.ui.theme.AppTheme
 
@@ -34,11 +37,22 @@ private const val PHONE_LANDSCAPE_MAX_INSTRUMENT_SHARE = 0.55f
 private const val LARGE_PORTRAIT_MAX_INSTRUMENT_SHARE = 0.55f
 private const val EXPANDED_LANDSCAPE_MAX_INSTRUMENT_SHARE = 0.52f
 
+// Pro is for tuning effects, not for playing: its pads give room to the effect list and stay playable.
+internal const val PRO_INSTRUMENT_SCALE = 0.8f
+
+/** Share of the arrangement's instrument side the pads take in [view]. */
+fun instrumentScale(view: PlayView): Float =
+    when (view) {
+        PlayView.Pro -> PRO_INSTRUMENT_SCALE
+        PlayView.Stage, PlayView.Quick -> 1f
+    }
+
 /**
  * Adaptive layout shell placing the [header] row, the [viewArea] (the Play view: Stage empty, Quick or Pro), the pads ([instrument]),
  * the [favourites] row (null: none pinned) and the [overlay] according to [arrangement]. Reads no store: callers pass state slices and
- * callbacks into the slots. The pads keep their size and place whatever the view: the view area takes the room above or beside them.
- * In a full-screen view on a small phone ([viewOpen]) the view covers the area between the header and the favourites row.
+ * callbacks into the slots. The pads keep their place whatever the view and take [instrumentScale] of the arrangement's instrument side:
+ * the view area takes the room above or beside them. In a full-screen view on a small phone ([viewOpen]) the view covers the area
+ * between the header and the favourites row.
  * [instrumentFullWidth]: on a portrait phone the instrument spans the whole width (a hex layout's honeycomb fills it), its height
  * unchanged. The pad grid keeps at least the side system-gesture inset from the window's side edges.
  */
@@ -49,8 +63,9 @@ fun AppScaffold(
     safeWidth: Dp,
     safeHeight: Dp,
     viewOpen: Boolean,
+    instrumentScale: Float,
     header: @Composable () -> Unit,
-    viewArea: @Composable (fullScreen: Boolean) -> Unit,
+    viewArea: @Composable () -> Unit,
     instrument: @Composable () -> Unit,
     favourites: (@Composable (columns: Int) -> Unit)?,
     overlay: @Composable () -> Unit,
@@ -66,12 +81,16 @@ fun AppScaffold(
     val headerHeight = theme.sizes.controlRowWithCaption
     val favouritesHeight = theme.sizes.favouritesRow * (if (favourites != null) 1f else 0f)
     val bottomSlotHeight = theme.sizes.bottomSlotHeight
-    // The view area with the top icicle line hung from its top edge (Christmas only; Studio composes no line).
-    val middle: @Composable (fullScreen: Boolean) -> Unit = { fullScreen ->
+    // The view area under its roof, the top icicle line (Christmas only; Studio composes no line): the view starts at the ledge's lower
+    // edge and is clipped there, so no text scrolls over the ledge, the line's icicles hang into the view, and the Stage scene and its
+    // snow start at the ledge.
+    val middle: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
-            viewArea(fullScreen)
             val icicles = theme.icicles
-            if (icicles != null) IcicleLine(icicles, Modifier.align(Alignment.TopCenter).padding(top = spacing.small))
+            val underRoof =
+                if (icicles == null) Modifier else Modifier.padding(top = spacing.roofGap + icicles.ledgeHeight).clipToBounds()
+            Box(Modifier.fillMaxSize().then(underRoof)) { viewArea() }
+            if (icicles != null) IcicleLine(icicles, Modifier.align(Alignment.TopCenter).padding(top = spacing.roofGap))
         }
     }
 
@@ -84,9 +103,10 @@ fun AppScaffold(
                         .coerceAtMost(
                             (safeHeight - headerHeight - favouritesHeight).coerceAtLeast(theme.sizes.touchTarget),
                         )
-                        .coerceAtLeast(theme.sizes.touchTarget)
+                        .coerceAtLeast(theme.sizes.touchTarget) * instrumentScale
                 PhonePortraitLayout(
                     instrumentSide = instrumentSide,
+                    instrumentScale = instrumentScale,
                     instrumentFullWidth = instrumentFullWidth,
                     gestureInset = gestureInset,
                     header = header,
@@ -100,7 +120,7 @@ fun AppScaffold(
                 val instrumentSide =
                     safeHeight
                         .coerceAtMost(safeWidth * PHONE_LANDSCAPE_MAX_INSTRUMENT_SHARE)
-                        .coerceAtMost(maxGridSide)
+                        .coerceAtMost(maxGridSide) * instrumentScale
                 PhoneLandscapeLayout(
                     instrumentSide = instrumentSide,
                     sideMargin = sideMargin,
@@ -116,7 +136,7 @@ fun AppScaffold(
                 val instrumentSide =
                     (safeWidth - gridMargin * 2)
                         .coerceAtMost(safeHeight * LARGE_PORTRAIT_MAX_INSTRUMENT_SHARE)
-                        .coerceAtMost(maxGridSide)
+                        .coerceAtMost(maxGridSide) * instrumentScale
                 LargePortraitLayout(
                     instrumentSide = instrumentSide,
                     bottomSlotHeight = bottomSlotHeight,
@@ -130,7 +150,7 @@ fun AppScaffold(
                 val instrumentSide =
                     safeHeight
                         .coerceAtMost(safeWidth * EXPANDED_LANDSCAPE_MAX_INSTRUMENT_SHARE)
-                        .coerceAtMost(maxGridSide)
+                        .coerceAtMost(maxGridSide) * instrumentScale
                 ExpandedLandscapeLayout(
                     instrumentSide = instrumentSide,
                     sideMargin = sideMargin,
@@ -146,6 +166,7 @@ fun AppScaffold(
                 TabletopLayout(
                     gridMargin = gridMargin,
                     maxGridSide = maxGridSide,
+                    instrumentScale = instrumentScale,
                     header = header,
                     viewArea = middle,
                     instrument = instrument,
@@ -154,7 +175,7 @@ fun AppScaffold(
         }
         if (viewOpen && arrangement.usesFullScreenFxOverlay()) {
             Box(Modifier.fillMaxSize().padding(top = headerHeight, bottom = favouritesHeight)) {
-                middle(true)
+                middle()
             }
         }
         overlay()
@@ -165,21 +186,22 @@ fun AppScaffold(
 @Composable
 private fun PhonePortraitLayout(
     instrumentSide: Dp,
+    instrumentScale: Float,
     instrumentFullWidth: Boolean,
     gestureInset: Dp,
     header: @Composable () -> Unit,
     // A full-screen view on a small phone covers this copy: it composes nothing, so no hidden view runs a transition.
     viewCovered: Boolean,
-    viewArea: @Composable (fullScreen: Boolean) -> Unit,
+    viewArea: @Composable () -> Unit,
     instrument: @Composable () -> Unit,
     favourites: (@Composable (columns: Int) -> Unit)?,
 ) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth()) { header() }
-        Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { if (!viewCovered) viewArea(false) }
+        Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { if (!viewCovered) viewArea() }
         val slot =
             if (instrumentFullWidth) {
-                Modifier.fillMaxWidth().padding(horizontal = gestureInset).height(instrumentSide)
+                Modifier.padding(horizontal = gestureInset).fillMaxWidth(instrumentScale).height(instrumentSide)
             } else {
                 Modifier.size(instrumentSide)
             }
@@ -198,7 +220,7 @@ private fun PhoneLandscapeLayout(
     gridMargin: Dp,
     paneGap: Dp,
     header: @Composable () -> Unit,
-    viewArea: @Composable (fullScreen: Boolean) -> Unit,
+    viewArea: @Composable () -> Unit,
     instrument: @Composable () -> Unit,
     favourites: (@Composable (columns: Int) -> Unit)?,
 ) {
@@ -208,7 +230,7 @@ private fun PhoneLandscapeLayout(
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = paneGap, end = sideMargin)) {
             Box(Modifier.fillMaxWidth()) { header() }
-            Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { viewArea(false) }
+            Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { viewArea() }
             if (favourites != null) favourites(2)
         }
     }
@@ -220,13 +242,13 @@ private fun LargePortraitLayout(
     instrumentSide: Dp,
     bottomSlotHeight: Dp,
     header: @Composable () -> Unit,
-    viewArea: @Composable (fullScreen: Boolean) -> Unit,
+    viewArea: @Composable () -> Unit,
     instrument: @Composable () -> Unit,
     favourites: (@Composable (columns: Int) -> Unit)?,
 ) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth()) { header() }
-        Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { viewArea(false) }
+        Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { viewArea() }
         Box(Modifier.size(instrumentSide), contentAlignment = Alignment.Center) { instrument() }
         if (favourites != null) Box(Modifier.fillMaxWidth()) { favourites(PresetLibrary.MAX_PINNED_PRESETS) }
         Spacer(Modifier.height(bottomSlotHeight))
@@ -241,7 +263,7 @@ private fun ExpandedLandscapeLayout(
     gridMargin: Dp,
     paneGap: Dp,
     header: @Composable () -> Unit,
-    viewArea: @Composable (fullScreen: Boolean) -> Unit,
+    viewArea: @Composable () -> Unit,
     instrument: @Composable () -> Unit,
     favourites: (@Composable (columns: Int) -> Unit)?,
 ) {
@@ -249,7 +271,7 @@ private fun ExpandedLandscapeLayout(
         Box(Modifier.fillMaxWidth()) { header() }
         Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = sideMargin, end = paneGap)) {
-                Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { viewArea(false) }
+                Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { viewArea() }
                 if (favourites != null) favourites(PresetLibrary.MAX_PINNED_PRESETS)
             }
             Box(Modifier.padding(end = gridMargin).size(instrumentSide), contentAlignment = Alignment.Center) {
@@ -264,15 +286,18 @@ private fun ExpandedLandscapeLayout(
 private fun TabletopLayout(
     gridMargin: Dp,
     maxGridSide: Dp,
+    instrumentScale: Float,
     header: @Composable () -> Unit,
-    viewArea: @Composable (fullScreen: Boolean) -> Unit,
+    viewArea: @Composable () -> Unit,
     instrument: @Composable () -> Unit,
     favourites: (@Composable (columns: Int) -> Unit)?,
 ) {
+    // The halves stay equal (the fold splits them): a smaller Pro instrument leaves room in its own half, not in the view's.
+    val scaledMaxSide = maxGridSide * instrumentScale
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.fillMaxWidth().weight(1f)) {
             Box(Modifier.fillMaxWidth()) { header() }
-            Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { viewArea(false) }
+            Box(Modifier.fillMaxWidth().weight(1f).zIndex(1f)) { viewArea() }
         }
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = gridMargin),
@@ -280,7 +305,11 @@ private fun TabletopLayout(
         ) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.sizeIn(maxWidth = maxGridSide, maxHeight = maxGridSide).aspectRatio(1f),
+                    Modifier
+                        .fillMaxSize(instrumentScale)
+                        .wrapContentSize()
+                        .sizeIn(maxWidth = scaledMaxSide, maxHeight = scaledMaxSide)
+                        .aspectRatio(1f),
                     contentAlignment = Alignment.Center,
                 ) {
                     instrument()

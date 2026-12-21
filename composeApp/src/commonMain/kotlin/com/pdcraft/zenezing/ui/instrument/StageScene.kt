@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.settings.AnimationRate
 import com.pdcraft.zenezing.ui.theme.StageLook
 
@@ -21,15 +22,18 @@ internal fun stageSceneFits(roomHeight: Dp, minHeight: Dp): Boolean = roomHeight
 
 /**
  * The Christmas scene in the Stage view's area: backdrop and sleigh on the ledge [ledgeInset] above the pads, none below minimum room.
+ * The backdrop is the drawn sky or the owner image [background] from [images] ([StagePicture]).
  * [snow] is the host's snowfall (null: none here), drawn over the backdrop and under the sleigh, in the same area.
  * [onBackdropPlace] (null: the scene draws its backdrop): the host draws the backdrop under its window-wide snow, at the bounds in the
  * root the scene reports (null when no backdrop shows).
  */
-// Inputs stay separate: a holder would group unrelated ones (the look, the room, the snow, the celebration, the rate).
+// Inputs stay separate: a holder would group unrelated ones (the look, the background, the room, the snow, the celebration, the rate).
 @Suppress("LongParameterList")
 @Composable
 fun StageScene(
     look: StageLook,
+    background: StageBackground,
+    images: StageImages?,
     ledgeInset: Dp,
     celebration: Int,
     animationRate: AnimationRate,
@@ -47,7 +51,7 @@ fun StageScene(
             val reported =
                 if (onBackdropPlace == null) Modifier else Modifier.onGloballyPositioned { onBackdropPlace(it.boundsInRoot()) }
             Box(Modifier.fillMaxSize().padding(bottom = ledgeInset).then(reported)) {
-                if (onBackdropPlace == null) StageBackdrop(look)
+                if (onBackdropPlace == null) StagePicture(look, background, images)
                 if (snow != null) snow()
                 FestiveStage(look, celebration, animationRate = animationRate)
             }

@@ -72,9 +72,9 @@ bool valid_definition(const MixerDefinition& definition) noexcept [[clang::nonbl
     int32_t parameters = definition.parameter_count;
     if (definition.bus_count < 1 || definition.bus_count > kMaxBuses || definition.buses == nullptr) return false;
     if (parameters < 0 || parameters > kMaxParameters || (parameters > 0 && definition.initial_values == nullptr)) return false;
-    std::array<int32_t, 8> roles = {definition.shared_lowpass_resonance, definition.swell, definition.wobble,
+    std::array<int32_t, 9> roles = {definition.shared_lowpass_resonance, definition.swell, definition.wobble,
                                     definition.low_cut, definition.limiter, definition.damping, definition.choke,
-                                    definition.pad_buses};
+                                    definition.pad_buses, definition.damping_curve};
     for (int32_t role : roles)
         if (!valid_role(role, parameters)) return false;
     int32_t effects = 0;
@@ -346,6 +346,7 @@ bool MixerKernel::create(const MixerDefinition& definition) noexcept {
     damping_ = definition.damping;
     choke_ = definition.choke;
     pad_buses_ = definition.pad_buses;
+    damping_curve_ = definition.damping_curve;
     pad_bus_count_ = 0;
     int32_t offset = 0;
     for (int32_t i = 0; i < bus_count_; i++) {
@@ -457,8 +458,8 @@ void MixerKernel::start(int32_t slot, const Voice& voice) noexcept [[clang::nonb
         attack_frames(pad && swell_ >= 0 && !all_effects_bypassed_ && swell_on(targets_[swell_]), sample_rate_);
     // Damping and Choke act on pad voices only; the all-effects bypass skips them, as it skips Swell.
     bool pad_effects = pad && !all_effects_bypassed_;
-    started.damp = 1.0f;
-    started.damp_step = pad_effects && damping_ >= 0 ? damping_step(targets_[damping_], sample_rate_) : 1.0f;
+    latch_damping(started, pad_effects && damping_ >= 0 ? targets_[damping_] : 0.0f,
+                  damping_curve_ >= 0 ? targets_[damping_curve_] : 0.0f, sample_rate_);
     float choke_length = pad_effects && choke_ >= 0 ? choke_frames(targets_[choke_], sample_rate_) : 0.0f;
     if (choke_length > 0.0f) choke(choke_length);
     started.active = true;

@@ -38,7 +38,9 @@ internal fun titleKey(effect: Effect): String {
 
 /** Resource key of [card]'s title: `FxCardId.LoFi` → `fx_lo_fi_title`, `FxCardId.Pitch` → `fx_pitch_title`. */
 internal fun cardTitleKey(card: FxCardId): String =
-    card.effect?.let(::titleKey) ?: "fx_${card.key}_title"
+    card.effect?.let(::titleKey)
+        // The Instrument row's own label, also its Quick tab's title.
+        ?: if (card == FxCardId.Instrument) "fx_instrument_label" else "fx_${card.key}_title"
 
 /** Resource key of [card]'s one-line card hint: `FxCardId.Delay` → `fx_delay_hint`. */
 internal fun cardHintKey(card: FxCardId): String =

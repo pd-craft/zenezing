@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                         windowLook = windowLook,
                         cpuLoad = holder.cpuSampler?.readouts,
                         stateFile = stateFile,
+                        stageImages = holder.stageImages,
                     )
                 }
             }

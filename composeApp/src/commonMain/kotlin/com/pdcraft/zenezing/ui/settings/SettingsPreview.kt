@@ -2,6 +2,7 @@ package com.pdcraft.zenezing.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.ui.theme.AppTheme
@@ -9,6 +10,7 @@ import com.pdcraft.zenezing.ui.theme.atHeadroom
 
 private val PREVIEW_APP_INFO = AppInfo(appName = "ZENEZING Preview Name", versionName = "0.1.0", versionCode = 1)
 private val PREVIEW_SETTINGS = Settings(ThemeMode.Dark, minVelocity = 20, maxVelocity = 110)
+private val PREVIEW_STAGE_IMAGES = listOf(StageBackground.PaintedVillage, StageBackground.MoonlitCabin)
 
 @Preview
 @Composable
@@ -22,6 +24,7 @@ private fun SettingsDarkPreview() {
             onShowNoteLabels = {},
             padLayoutChoices = {},
             onVelocityRange = { _, _ -> },
+            onLayerStarts = { _, _ -> },
             onPreviewVelocity = {},
             onGestureSpan = {},
             onSlideEffect = {},
@@ -31,6 +34,8 @@ private fun SettingsDarkPreview() {
             onFormHits = {},
             onSparkles = {},
             onFullScreenSnow = {},
+            stageImages = PREVIEW_STAGE_IMAGES,
+            onStageBackground = {},
             onAnimationRate = {},
             resetCurrentShown = true,
             onResetCurrent = {},
@@ -57,6 +62,7 @@ private fun SettingsLightPreview() {
             onShowNoteLabels = {},
             padLayoutChoices = {},
             onVelocityRange = { _, _ -> },
+            onLayerStarts = { _, _ -> },
             onPreviewVelocity = {},
             onGestureSpan = {},
             onSlideEffect = {},
@@ -66,6 +72,8 @@ private fun SettingsLightPreview() {
             onFormHits = {},
             onSparkles = {},
             onFullScreenSnow = {},
+            stageImages = PREVIEW_STAGE_IMAGES,
+            onStageBackground = {},
             onAnimationRate = {},
             resetCurrentShown = false,
             onResetCurrent = {},
@@ -101,6 +109,7 @@ private fun SettingsHeadroomPreview() {
             onShowNoteLabels = {},
             padLayoutChoices = {},
             onVelocityRange = { _, _ -> },
+            onLayerStarts = { _, _ -> },
             onPreviewVelocity = {},
             onGestureSpan = {},
             onSlideEffect = {},
@@ -110,6 +119,8 @@ private fun SettingsHeadroomPreview() {
             onFormHits = {},
             onSparkles = {},
             onFullScreenSnow = {},
+            stageImages = PREVIEW_STAGE_IMAGES,
+            onStageBackground = {},
             onAnimationRate = {},
             resetCurrentShown = false,
             onResetCurrent = {},
@@ -117,6 +128,46 @@ private fun SettingsHeadroomPreview() {
             onResetAll = {},
             onCpuReadout = {},
             stateFile = StateFileActions(onExport = {}, onImport = {}),
+            onAbout = {},
+            onDone = {},
+            uiLog = null,
+            shown = ::atHeadroom,
+        )
+    }
+}
+
+/** Christmas Settings (its festive rows and the Stage background row) with every string at headroom length: no text may be cut. */
+@Preview(widthDp = 360, heightDp = 640)
+@Composable
+private fun SettingsChristmasHeadroomPreview() {
+    AppTheme(themeMode = ThemeMode.Christmas) {
+        SettingsContent(
+            settings = Settings(ThemeMode.Christmas, stageBackground = StageBackground.MoonlitCabin),
+            onTheme = {},
+            onShowFxTabs = {},
+            onShowPro = {},
+            onShowNoteLabels = {},
+            padLayoutChoices = {},
+            onVelocityRange = { _, _ -> },
+            onLayerStarts = { _, _ -> },
+            onPreviewVelocity = {},
+            onGestureSpan = {},
+            onSlideEffect = {},
+            onPadShape = {},
+            onFormInMs = {},
+            onFormOutMs = {},
+            onFormHits = {},
+            onSparkles = {},
+            onFullScreenSnow = {},
+            stageImages = PREVIEW_STAGE_IMAGES,
+            onStageBackground = {},
+            onAnimationRate = {},
+            resetCurrentShown = false,
+            onResetCurrent = {},
+            resetAllShown = true,
+            onResetAll = {},
+            onCpuReadout = null,
+            stateFile = null,
             onAbout = {},
             onDone = {},
             uiLog = null,

@@ -237,6 +237,17 @@ class FestiveRulesTests {
         assertTrue(picks.groupingBy { it }.eachCount().values.all { it in 60..140 }, picks.groupingBy { it }.eachCount().toString())
     }
 
+    // A hit flashes one garland bulb picked from the hit total: every bulb comes up, about evenly, and a total always picks the same one.
+    @Test
+    fun GarlandBulb_SpreadsOverAllBulbs_SameTotalSameBulb() {
+        val bulbs = 21
+        val picks = List(2_100) { FestiveRules.garlandBulb(it + 1L, bulbs) }
+        assertEquals((0 until bulbs).toSet(), picks.toSet())
+        assertTrue(picks.groupingBy { it }.eachCount().values.all { it in 50..150 }, picks.groupingBy { it }.eachCount().toString())
+        assertEquals(picks[41], FestiveRules.garlandBulb(42L, bulbs))
+        for (count in 1..bulbs) for (total in 0L until 100L) assertTrue(FestiveRules.garlandBulb(total, count) in 0 until count)
+    }
+
     // A trail dot eases in: 0.5^2.5 of its reach at half its life, all of it at the end, slowest at the start (wave 8 P30).
     @Test
     fun TrailDotReach_SlowAtTheStart_FastAtTheEnd() {

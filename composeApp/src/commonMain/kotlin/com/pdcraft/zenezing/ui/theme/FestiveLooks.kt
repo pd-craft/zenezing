@@ -4,8 +4,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 
+// A festive gradient's lower end keeps this share of its base colour's channels: one computed shade for every knit face and the frost
+// fill (owner 2026-12-21, third round), close to the hand-picked lower ends it replaced, which kept 0.61 to 0.77.
+private const val FESTIVE_SHADE_SHARE = 0.7f
+
 // A theme's festive slots: a Studio theme leaves each null and nothing of it is drawn; Christmas fills them. Draw code reads the slot
 // and draws what it holds, never the theme's name.
+
+/** The darker lower end of a festive gradient whose top is [base]: its sRGB channels at [FESTIVE_SHADE_SHARE], its alpha kept. */
+fun festiveShade(base: Color): Color =
+    Color(
+        red = base.red * FESTIVE_SHADE_SHARE,
+        green = base.green * FESTIVE_SHADE_SHARE,
+        blue = base.blue * FESTIVE_SHADE_SHARE,
+        alpha = base.alpha,
+    )
 
 /** A pitch class's pad: its face, the glow at the face's centre, and its note name's colour. */
 class PadSkin(val face: Color, val glow: Color, val label: Color)
@@ -93,6 +106,8 @@ class StageLook(
     val firSnow: Color,
     /** A fir's height at scale 1 (the firs come in three heights around it). */
     val firHeight: Dp,
+    /** The full moon at the top right of the sky. */
+    val moon: MoonLook,
     /** The banner's ribbon colour. */
     val bannerColor: Color,
     /** The banner's shade where its ends fold and tail: black at the art's opacities over the ribbon. */
@@ -107,33 +122,55 @@ class StageLook(
     val bannerGap: Dp,
 )
 
-/** A button's knit face: wool over the fill, a band of stitches along its top and its bottom edge, and an edge line. */
+/**
+ * The Stage sky's full moon: a disk of [radius], [face] at its centre and [rim] at its edge, in a halo of [glow] at [glowAlpha] at the
+ * rim that fades out over [glowReach] past it; its centre [centreFromRight] from the sky's right edge (a picture, not mirrored, as the
+ * stars) and [centreFromTop] below its top.
+ */
+@Suppress("LongParameterList") // Flat immutable look record, read once per backdrop size.
+class MoonLook(
+    val face: Color,
+    val rim: Color,
+    val radius: Dp,
+    val glow: Color,
+    val glowAlpha: Float,
+    val glowReach: Dp,
+    val centreFromRight: Dp,
+    val centreFromTop: Dp,
+)
+
+/**
+ * A button's knit face: wool over the fill, a seam along its top and its bottom edge, and an edge line. From its edge inwards a seam is a
+ * [band] whose inner side is a row of teeth, a gap in the face colour, then a row of stitches; the bottom seam mirrors the top one.
+ */
 @Suppress("LongParameterList") // Flat immutable look record, read once per button size.
 data class KnitLook(
+    /** The face's colour at its top; it darkens to [bottom] at its lower edge. */
     val top: Color,
-    val bottom: Color,
     val content: Color,
+    val band: Color,
+    /** The band's depth from its edge of the face to the notches between its teeth. */
+    val bandDepth: Dp,
+    /** How far a tooth reaches past the notches; one tooth per stitch. */
+    val toothDepth: Dp,
+    /** The face-coloured gap from the notches to the stitch row's tiles. */
+    val stitchGap: Dp,
     val stitch: Color,
-    val stitchAlpha: Float,
     val stitchWidth: Dp,
     val stitchHeight: Dp,
-    /** A stitch band's distance in from its edge of the face. */
-    val stitchInset: Dp,
     val stitchLineWidth: Dp,
     val edge: Color,
     val edgeWidth: Dp,
-)
-
-/** The page background: a vertical gradient from [top] through [middle], at [middleAt] of the height, to [bottom]. */
-class BackgroundLook(val top: Color, val middle: Color, val middleAt: Float, val bottom: Color)
+) {
+    /** The face's lower end, computed from [top] by the one festive shade rule. */
+    val bottom: Color get() = festiveShade(top)
+}
 
 /** A frost slider's bar: a frosted fill to the value line, flakes and specks in the empty glass. */
 @Suppress("LongParameterList") // Flat immutable look record, read once per bar size.
 class FrostLook(
+    /** The frosted fill's colour at the bar's top; it darkens to [fillBottom] at its bottom. */
     val fillTop: Color,
-    val fillMiddle: Color,
-    val fillMiddleAt: Float,
-    val fillBottom: Color,
     val flake: Color,
     val flakeAlphaMin: Float,
     val flakeAlphaMax: Float,
@@ -158,7 +195,10 @@ class FrostLook(
     /** The least gap between two flakes' edges. */
     val flakeSpacing: Dp,
     val nameClearance: Dp,
-)
+) {
+    /** The fill's bottom, computed from [fillTop] by the one festive shade rule. */
+    val fillBottom: Color get() = festiveShade(fillTop)
+}
 
 /** The icicle line: a wavy ledge along the bar's top, icicles hanging from it, and a streak down each one. */
 @Suppress("LongParameterList") // Flat immutable look record, read once per line size.

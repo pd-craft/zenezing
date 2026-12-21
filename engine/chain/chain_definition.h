@@ -58,15 +58,16 @@ enum class EngineParameter : int32_t {
     MasterPitchShift = 44,  // ratio, latched per note
     MasterFineTune = 45,  // ratio, live smoothed
     PadBuses = 46,  // count 1, 4 or 9: the pad buses new notes go to
+    DampingCurve = 47,  // choice 0 fade, 1 hold a third, 2 hold two thirds (kDampingHoldShares), latched per note
 };
-constexpr int32_t kEngineParameterCount = 47;
+constexpr int32_t kEngineParameterCount = 48;
 // Pad buses are buses 0 to kPadCount - 1: pad k plays on bus k modulo the PadBuses count; bus k is lane k of a pad
 // parameter.
 constexpr int32_t kPadCount = 9;
 constexpr int32_t kOutputBus = 9;
 // FNV-1a 64: the parameter count, then per id its Kotlin name, a 0 byte, its lane count and its start value bits
 // (chain_definition_test.cpp FingerprintMatchesTheTable).
-constexpr uint64_t kTableFingerprint = 0x7a966282f52277a7ull;
+constexpr uint64_t kTableFingerprint = 0x33eb1fdae9917eb6ull;
 
 // The chain: buses (children first), effects, kernel parameter slots, start values and role ids. Not real-time.
 const MixerDefinition& definition() noexcept;

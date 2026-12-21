@@ -10,12 +10,12 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.catalogue.isOffAtMaxCard
 
-/** Derived view model for one FX card in the signal-path list. */
+/** Derived view model for one FX panel item: a Pro head item or a card of the signal-path list. */
 data class FxCardState(
     val id: FxCardId,
     /** True when the card has an On/Off switch (at least one catalogue row with a neutral/off value). */
     val hasSwitch: Boolean,
-    /** Saved activity state: [isEffectOn] for switchable cards, [anyAwayFromOff] for Input, false for Pitch/Output. */
+    /** Saved activity state: [isEffectOn] for switchable cards, [anyAwayFromOff] for Input, false for Pitch, Output and the head items. */
     val on: Boolean,
     /** True while a row of the card's effect sounds away from its base ([isSounding]; never saved): the header's live mark. */
     val sounding: Boolean,
@@ -29,7 +29,7 @@ data class FxCardState(
     val resting: List<Float>,
 )
 
-/** Builds the 13 signal-path cards for [state]. Cold path. */
+/** Builds every FX panel item for [state]: the head items, then the 13 signal-path cards. Cold path. */
 fun cardsFor(
     rows: List<ParameterRow>,
     state: State,
@@ -65,16 +65,6 @@ fun cardsFor(
         )
     }
     return cards
-}
-
-/** Count of switchable effects currently on in [state]; excludes Pitch, Input, and Output. */
-fun activeEffectCount(state: State): Int {
-    var count = 0
-    for (cardId in FxCardId.entries) {
-        val effect = cardId.effect ?: continue
-        if (isEffectOn(state, effect)) count++
-    }
-    return count
 }
 
 /** Index into [chips] of the first chip whose rows all hold its exact values in [state], or -1. */

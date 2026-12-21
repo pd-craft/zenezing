@@ -17,6 +17,7 @@ import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.SetGestureSlot
+import com.pdcraft.zenezing.services.state.api.SetMacro
 import com.pdcraft.zenezing.services.state.api.SetMacroStrength
 import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.ShowView
@@ -27,10 +28,10 @@ import com.pdcraft.zenezing.ui.components.Panel
 import com.pdcraft.zenezing.ui.markers.UiLog
 
 /**
- * The Play view's effects panel: reads [state] and sends changes to [dispatch]. [view] Quick shows the tab view (the visible cards as
- * wrapping tabs, the selected card open below); Pro shows the Instrument row, the Shape and Gestures sections, then all 13 cards
- * (collapsed by default, one open at a time). [currentBankName] is the playing bank's name, null when none; [onOpenInstrument] opens
- * the bank list.
+ * The Play view's effects panel: reads [state] and sends changes to [dispatch]. [view] Quick shows the tab view (the visible items as
+ * wrapping tabs, the selected one open below); Pro shows the head items (the Instrument row, the Shape and Gestures sections), then all
+ * 13 cards (collapsed by default, one open at a time). [currentBankName] is the playing bank's name, null when none; [onOpenInstrument]
+ * opens the bank list.
  */
 @Suppress("LongParameterList") // The Play view's panel: the state, its callbacks, the view and the surface.
 @Composable
@@ -42,7 +43,6 @@ fun FxListScreen(
     currentBankName: String?,
     onOpenInstrument: () -> Unit,
     modifier: Modifier = Modifier,
-    fullScreen: Boolean = true,
 ) {
     FxList(
         state,
@@ -53,7 +53,6 @@ fun FxListScreen(
         onOpenInstrument = onOpenInstrument,
         uiLog = uiLog,
         modifier = modifier,
-        fullScreen = fullScreen,
     )
 }
 
@@ -70,7 +69,6 @@ internal fun FxList(
     onOpenInstrument: () -> Unit,
     uiLog: UiLog?,
     modifier: Modifier = Modifier,
-    fullScreen: Boolean = true,
 ) {
     val cards = remember(state) { cardsFor(state.rows, state) }
     // The sliders' live markers call this at draw time, so a slide redraws them without recomposing their rows.
@@ -88,8 +86,29 @@ internal fun FxList(
             if (id != null) dispatch(SetParameter(id, value, ActionSource.User))
         }
     }
+    // A head item's body: under its Pro head, and its Quick tab's open card.
+    val headBody: @Composable (FxCardId) -> Unit = { item ->
+        when (item) {
+            FxCardId.Instrument -> InstrumentRow(currentBankName, onOpenInstrument, shown, uiLog)
+            FxCardId.Shape ->
+                ShapeSection(state.macros, { macro, position -> dispatch(SetMacro(macro, position, ActionSource.User)) }, shown)
+            FxCardId.Gestures ->
+                GesturesSection(
+                    state.gestureSlots,
+                    { direction, slot -> dispatch(SetGestureSlot(direction, slot, ActionSource.User)) },
+                    state.macroStrengths,
+                    { effect, percent -> dispatch(SetMacroStrength(effect, percent, ActionSource.User)) },
+                    state.rows,
+                    shown,
+                )
+            // The cards draw their bodies through FxCardBody.
+            FxCardId.Pitch, FxCardId.Input, FxCardId.Filter, FxCardId.InputEq, FxCardId.LoFi, FxCardId.Distortion, FxCardId.Delay,
+            FxCardId.Chorus, FxCardId.Shimmer, FxCardId.Reverb, FxCardId.OutputEq, FxCardId.Compressor, FxCardId.Output,
+            -> Unit
+        }
+    }
 
-    Panel(fullScreen = fullScreen, modifier = modifier.fillMaxSize()) {
+    Panel(modifier = modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (view == PlayView.Quick) {
                 QuickRoot(
@@ -97,6 +116,7 @@ internal fun FxList(
                     activeTab = activeTab,
                     onSelectTab = { selectedTab = it },
                     onOpenPro = { dispatch(ShowView(PlayView.Pro, ActionSource.User)) },
+                    headBody = headBody,
                     rows = state.rows,
                     valueOf = state::base,
                     outputOf = outputOf,
@@ -112,11 +132,7 @@ internal fun FxList(
                     cards = cards,
                     expandedCard = expandedCard,
                     onToggleExpand = { cardId -> expandedCard = if (expandedCard == cardId) null else cardId },
-                    gestureSlots = state.gestureSlots,
-                    onSetGestureSlot = { direction, slot -> dispatch(SetGestureSlot(direction, slot, ActionSource.User)) },
-                    macroStrengths = state.macroStrengths,
-                    onSetMacroStrength = { effect, percent -> dispatch(SetMacroStrength(effect, percent, ActionSource.User)) },
-                    macros = state.macros,
+                    headBody = headBody,
                     currentBankName = currentBankName,
                     onOpenInstrument = onOpenInstrument,
                     rows = state.rows,

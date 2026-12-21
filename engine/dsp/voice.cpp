@@ -1,5 +1,6 @@
 #include "dsp/voice.h"
 
+#include <cmath>
 #include <cstddef>
 
 #include "dsp/dsp_math.h"
@@ -7,6 +8,10 @@
 namespace zenezing {
 
 namespace {
+
+// The longest Damping hold in frames: far above every voice's length, and a float exactly within int32_t, so an
+// out-of-range Damping time is clamped, never an overflowing cast.
+constexpr float kMaxDampHoldFrames = 1073741824.0f;  // 2^30
 
 bool voice_envelope(Voice& voice, int32_t clip_end, double step, float end_fade_frames, float& out_envelope) noexcept
     [[clang::nonblocking]] {
@@ -18,7 +23,7 @@ bool voice_envelope(Voice& voice, int32_t clip_end, double step, float end_fade_
         if (static_cast<float>(voice.released++) >= voice.release_frames) return false;
     }
     envelope *= voice.damp;
-    voice.damp *= voice.damp_step;
+    if (voice.elapsed >= voice.damp_hold_frames) voice.damp *= voice.damp_step;
     if (voice.damp < kDampingFloor) return false;
     out_envelope = envelope;
     return true;
@@ -28,6 +33,15 @@ bool voice_envelope(Voice& voice, int32_t clip_end, double step, float end_fade_
 
 float damping_step(float seconds, int32_t sample_rate) noexcept [[clang::nonblocking]] {
     return seconds > 0.0f ? std::exp(std::log(kDampingFloor) / (seconds * static_cast<float>(sample_rate))) : 1.0f;
+}
+
+void latch_damping(Voice& voice, float seconds, float curve, int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    float last = static_cast<float>(kDampingHoldShares.size() - 1);
+    float share = kDampingHoldShares[static_cast<size_t>(std::lround(clamp_f(curve, 0.0f, last)))];
+    float hold_seconds = seconds > 0.0f ? seconds * share : 0.0f;
+    voice.damp = 1.0f;
+    voice.damp_step = damping_step(seconds - hold_seconds, sample_rate);
+    voice.damp_hold_frames = static_cast<int32_t>(min_f(hold_seconds * static_cast<float>(sample_rate), kMaxDampHoldFrames));
 }
 
 float choke_frames(float ms, int32_t sample_rate) noexcept [[clang::nonblocking]] {

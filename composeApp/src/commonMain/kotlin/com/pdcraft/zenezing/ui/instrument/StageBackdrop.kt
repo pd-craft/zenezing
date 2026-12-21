@@ -7,8 +7,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import com.pdcraft.zenezing.ui.components.drawArt
 import com.pdcraft.zenezing.ui.components.firArt
+import com.pdcraft.zenezing.ui.components.glowAlphaAt
 import com.pdcraft.zenezing.ui.components.prepared
 import com.pdcraft.zenezing.ui.components.twinkleArt
 import com.pdcraft.zenezing.ui.theme.StageLook
@@ -24,8 +27,25 @@ private val STAR_COUNT = STAR_PLACES.size / 2
 private const val TWINKLE_EVERY = 3
 private const val FIR_COUNT = 7
 private val FIR_SCALE = floatArrayOf(1f, 0.8f, 1.15f)
+// Evenly spaced colours of the moon's halo gradient from its centre out to its reach: enough that the quadratic falloff shows no ring.
+internal const val MOON_GLOW_STOPS = 33
 
-/** The Stage scene's still backdrop: a night sky, a few still stars and a row of firs on the ledge, drawn once per size. */
+/** The moon's centre in a sky [widthPx] wide: [fromRightPx] in from its right edge, [fromTopPx] down from its top. */
+internal fun moonCentre(widthPx: Float, fromRightPx: Float, fromTopPx: Float): Offset = Offset(widthPx - fromRightPx, fromTopPx)
+
+/**
+ * The moon halo's [stops] evenly spaced colours from the moon's centre out to [reachPx] past its rim at [radiusPx]: [glow] at [peak]
+ * alpha up to the rim, then falling off quadratically to 0 at the reach.
+ */
+internal fun moonGlowColors(glow: Color, peak: Float, radiusPx: Float, reachPx: Float, stops: Int): List<Color> {
+    val outerPx = radiusPx + reachPx
+    return List(stops) { i ->
+        val fromRimPx = outerPx * i / (stops - 1) - radiusPx
+        glow.copy(alpha = glowAlphaAt(peak, fromRimPx / reachPx))
+    }
+}
+
+/** The Stage scene's still backdrop: a night sky, a haloed full moon, a few still stars and firs on the ledge, drawn once per size. */
 @Composable
 fun StageBackdrop(look: StageLook, modifier: Modifier = Modifier) {
     Spacer(
@@ -36,8 +56,21 @@ fun StageBackdrop(look: StageLook, modifier: Modifier = Modifier) {
             val firHeightPx = look.firHeight.toPx()
             val starRadiusPx = look.starRadius.toPx()
             val twinkleSizePx = look.twinkleSize.toPx()
+            val moon = look.moon
+            val moonRadiusPx = moon.radius.toPx()
+            val moonReachPx = moon.glowReach.toPx()
+            val moonAt = moonCentre(size.width, moon.centreFromRight.toPx(), moon.centreFromTop.toPx())
+            val halo =
+                Brush.radialGradient(
+                    moonGlowColors(moon.glow, moon.glowAlpha, moonRadiusPx, moonReachPx, MOON_GLOW_STOPS),
+                    center = moonAt,
+                    radius = moonRadiusPx + moonReachPx,
+                )
+            val face = Brush.radialGradient(0f to moon.face, 1f to moon.rim, center = moonAt, radius = moonRadiusPx)
             onDrawBehind {
                 drawRect(sky)
+                // The halo stays in the sky's box: the full-screen snow's host draws this backdrop unclipped.
+                clipRect { drawCircle(halo, moonRadiusPx + moonReachPx, moonAt) }
                 for (i in 0 until FIR_COUNT) {
                     val heightPx = firHeightPx * FIR_SCALE[i % FIR_SCALE.size]
                     val widthPx = heightPx * fir.viewportWidth / fir.viewportHeight
@@ -55,6 +88,8 @@ fun StageBackdrop(look: StageLook, modifier: Modifier = Modifier) {
                         drawCircle(look.starColor, starRadiusPx, Offset(centreX, centreY))
                     }
                 }
+                // After the stars: a star behind the moon is hidden by it.
+                drawCircle(face, moonRadiusPx, moonAt)
             }
         },
     )

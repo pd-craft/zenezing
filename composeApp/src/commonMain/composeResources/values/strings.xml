@@ -145,8 +145,14 @@
     <string name="param_output_lowcut_hint">Low Cut spares a small speaker the deep bass; both settings stay with this phone.</string>
     <string name="param_output_limiter_label">Limiter</string>
     <string name="param_output_limiter_hint">Turns loud peaks down so they stay clean.</string>
+    <string name="fx_input_volume_label">Volume</string>
+    <string name="fx_input_volume_hint">How loud the softest and the hardest hit play; which sample plays stays the same.</string>
+    <string name="fx_input_volume_value">%1$s – %2$s</string>
+    <string name="param_input_volume_min_label">Softest Hit</string>
+    <string name="param_input_volume_max_label">Hardest Hit</string>
     <string name="param_input_damping_label">Damping</string>
     <string name="param_input_damping_hint">Damping: every note fades out by this time. Choke: a new hit fades the ringing note. Top end: Off.</string>
+    <string name="param_input_damping_curve_label">Damping Curve</string>
     <string name="param_input_choke_label">Choke</string>
     <string name="param_input_choke_hint">A new hit on any pad fades the ringing notes out in this time. Off: notes overlap.</string>
     <string name="param_input_pad_buses_label">Pad Buses</string>
@@ -159,6 +165,9 @@
     <string name="option_bus_1">1</string>
     <string name="option_bus_4">4</string>
     <string name="option_bus_9">9</string>
+    <string name="option_fade">Fade</string>
+    <string name="option_hold_third">Hold ⅓</string>
+    <string name="option_hold_two_thirds">Hold ⅔</string>
     <string name="common_off">Off</string>
     <string name="common_on">On</string>
     <string name="common_done">Done</string>
@@ -205,7 +214,6 @@
     <string name="celebration_banner_jingle">Jingle all the way!</string>
     <string name="view_quick">Quick</string>
     <string name="view_pro">Pro</string>
-    <string name="view_pro_count">Pro %1$s</string>
     <string name="view_switch_desc">View</string>
     <string name="favourite_desc">Favourite %1$s: %2$s</string>
     <string name="pad_layout_group_pads">Pads</string>
@@ -230,6 +238,11 @@
     <string name="settings_velocity_max_bound">127</string>
     <string name="settings_velocity_min_desc">Lowest velocity</string>
     <string name="settings_velocity_max_desc">Highest velocity</string>
+    <string name="settings_layers_label">Velocity layers · this phone</string>
+    <string name="settings_layers_hint">Medium sample from the left thumb, loud sample from the right; softer hits play the soft sample.</string>
+    <string name="settings_layers_value">Medium %1$s · loud %2$s</string>
+    <string name="settings_layers_medium_desc">Medium sample start</string>
+    <string name="settings_layers_loud_desc">Loud sample start</string>
     <string name="settings_gesture_span_label">Gesture length</string>
     <string name="settings_gesture_span_short">Short</string>
     <string name="settings_gesture_span_medium">Medium</string>
@@ -255,6 +268,10 @@
     <string name="settings_sparkles_label">Sparkles (festive look)</string>
     <string name="settings_full_screen_snow_label">Full-screen snow</string>
     <string name="settings_full_screen_snow_hint">Snow over the whole window uses more CPU.</string>
+    <string name="settings_stage_background_label">Stage background</string>
+    <string name="settings_stage_background_drawn">Drawn</string>
+    <string name="settings_stage_background_painted_village">Painted village</string>
+    <string name="settings_stage_background_moonlit_cabin">Moonlit cabin</string>
     <string name="settings_animation_rate_label">Animation rate</string>
     <string name="settings_animation_rate_hint">Effects, snow and the gesture overlay. Lower uses less CPU and battery; higher looks smoother.</string>
     <string name="settings_cpu_readout_label">CPU readout</string>

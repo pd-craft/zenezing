@@ -1,6 +1,7 @@
 // A playing sample voice: resampled clip read, attack / swell, damping, release and clip-end fades, per-voice clamp.
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 namespace zenezing {
@@ -8,6 +9,9 @@ namespace zenezing {
 constexpr float kVoiceAttackSeconds = .001f;    // declick at a voice's start
 constexpr float kSwellAttackSeconds = .3f;      // the Swell attack of a pad voice (swell time starting value; tuned by listening)
 constexpr float kDampingFloor = .001f;          // -60 dB: a damped voice ends here, at its Damping time
+// The Damping curve choices (DampingCurve 0, 1, 2): the share of the Damping time a damped voice holds its level
+// before it fades; the fade still reaches kDampingFloor at the Damping time.
+constexpr std::array<float, 3> kDampingHoldShares = {0.0f, 1.0f / 3.0f, 2.0f / 3.0f};
 constexpr float kVoiceReleaseSeconds = .01f;    // a released voice's declick; a choked voice fades over its Choke time instead
 constexpr float kClipEndFadeSeconds = .01f;     // fade into the clip's last audible frame (a non-looping voice)
 constexpr float kMinFadeFrames = 2.0f;          // every fade lasts at least this many frames, at any rate
@@ -36,6 +40,9 @@ struct Voice {
     float attack = 0.0f;
     // Damping's per-frame gain factor (1 = none) and its running gain, latched at start; the release length in frames.
     float damp_step = 1.0f, damp = 1.0f, release_frames = 0.0f;
+    // Frames the voice holds its level before Damping's fade starts, latched at start, so a sounding note keeps its
+    // Damping curve.
+    int32_t damp_hold_frames = 0;
     bool active = false, releasing = false, loop = false;
 };
 
@@ -47,6 +54,9 @@ struct DiagnosticOnset {
 
 // Per-frame gain factor of a damped pad voice: kDampingFloor (-60 dB) after `seconds`; 1 (no damping) at 0 or below.
 float damping_step(float seconds, int32_t sample_rate) noexcept [[clang::nonblocking]];
+// Latches a voice's Damping: a hold of the `curve` choice's share of `seconds` (kDampingHoldShares; the value rounded
+// and clamped to a choice), then a fade reaching kDampingFloor at `seconds`; no damping at 0 or below.
+void latch_damping(Voice& voice, float seconds, float curve, int32_t sample_rate) noexcept [[clang::nonblocking]];
 // Release length in frames of a voice choked over `ms`, at least kMinFadeFrames; 0 = no choke (ms at 0 or below).
 float choke_frames(float ms, int32_t sample_rate) noexcept [[clang::nonblocking]];
 // The Swell switch value: 0 Manual, 1 Swell; the midpoint splits them.

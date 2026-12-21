@@ -9,21 +9,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.unit.Dp
 import com.pdcraft.zenezing.ui.theme.FrostLook
 import kotlin.math.roundToInt
 
 /**
- * The Christmas frost bar: a frosted fill to the value line, and still flakes and specks in the empty glass up to the value text, growing
- * toward it. The flakes are the pattern of the bar's [SliderSkin.prepare] seed, so each slider shows its own. There is no thumb.
+ * The Christmas frost bar: a frosted fill to the value line, and still flakes and specks in the empty glass up to the bar's end (under
+ * the value text), growing toward it. The flakes are the pattern of the bar's [SliderSkin.prepare] seed, so each slider shows its own.
+ * There is no thumb.
  */
 class FrostSliderSkin(private val look: FrostLook) : SliderSkin {
-    override fun CacheDrawScope.prepare(valueClearance: Dp, flakeSeed: Int): SliderBarPaint {
+    override fun CacheDrawScope.prepare(flakeSeed: Int): SliderBarPaint {
         val widthPx = size.width
         val heightPx = size.height
-        val valueClearancePx = valueClearance.toPx()
         val startPx = look.nameClearance.toPx()
-        val endPx = widthPx - valueClearancePx
         val px =
             FrostPx(
                 flakeMin = look.flakeMin.toPx(),
@@ -32,7 +30,7 @@ class FrostSliderSkin(private val look: FrostLook) : SliderSkin {
                 speckRadiusMax = look.speckRadiusMax.toPx(),
                 flakeSpacing = look.flakeSpacing.toPx(),
             )
-        val layout = frostFlakeLayout(FrostField(startPx, endPx, heightPx), look, px, flakeSeed)
+        val layout = frostFlakeLayout(FrostField(startPx, widthPx, heightPx), look, px, flakeSeed)
         // At least one px: an unmeasured bar is zero-sized, and an image cannot be.
         val field = ImageBitmap(widthPx.roundToInt().coerceAtLeast(1), heightPx.roundToInt().coerceAtLeast(1))
         CanvasDrawScope().draw(this, layoutDirection, Canvas(field), size) {
@@ -56,7 +54,6 @@ class FrostSliderSkin(private val look: FrostLook) : SliderSkin {
             fill =
                 Brush.verticalGradient(
                     0f to look.fillTop,
-                    look.fillMiddleAt to look.fillMiddle,
                     1f to look.fillBottom,
                     endY = heightPx,
                 ),

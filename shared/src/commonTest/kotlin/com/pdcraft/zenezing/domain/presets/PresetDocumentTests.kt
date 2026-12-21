@@ -87,6 +87,19 @@ class PresetDocumentTests {
     }
 
     @Test
+    fun VisibleTabs_HeadItemKeysRoundTrip() {
+        val base = FactoryPresets.defaultLibrary().presets.first()
+        val tabs = setOf(FxCardId.Instrument, FxCardId.Shape, FxCardId.Gestures, FxCardId.Input)
+        val lib = PresetLibrary(activeId = base.id, presets = listOf(base.copy(visibleFxTabs = tabs)))
+        val encoded = PresetCodec.encodeLibrary(lib)
+        assertTrue(encoded.contains(""""visibleFxTabs":["instrument","shape","gestures","input"]"""))
+
+        val decoded = assertIs<PresetDecodeResult.Valid>(PresetCodec.decodeLibrary(encoded, rows)).library.activePreset()
+        assertEquals(tabs, decoded.visibleFxTabs)
+        assertTrue(decoded.unknownVisibleFxTabs.isEmpty())
+    }
+
+    @Test
     fun UnknownKeys_SurviveLoadAndSaveUnchanged() {
         val json =
             """

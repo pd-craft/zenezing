@@ -245,18 +245,19 @@ class EffectTests {
         val damping = id("input.damping")
         val choke = id("input.choke")
         val cardRows = ParameterCatalogue.rows.indices.filter { ParameterCatalogue.rows[it].effect == Effect.Input }
-        assertEquals(listOf(damping, choke, id("input.pad_buses")), cardRows)
+        val volume = listOf(id("input.volume_min"), id("input.volume_max"))
+        assertEquals(volume + listOf(damping, id("input.damping_curve"), choke, id("input.pad_buses")), cardRows)
         val dampingRow = ParameterCatalogue.rows[damping]
         val chokeRow = ParameterCatalogue.rows[choke]
         assertEquals(listOf(true, false), listOf(dampingRow.main, chokeRow.main))
-        assertEquals(listOf(0.3f, 4f, 20f, 500f), listOf(dampingRow.min, dampingRow.max, chokeRow.min, chokeRow.max))
+        assertEquals(listOf(0.3f, 8f, 20f, 1200f), listOf(dampingRow.min, dampingRow.max, chokeRow.min, chokeRow.max))
         // Default = Off: the sound at rest is unchanged.
         assertTrue(dampingRow.isOffAtMax(dampingRow.default) && chokeRow.isOffAtMax(chokeRow.default))
         // Off is the top display step (tenths of a second, whole ms).
-        assertTrue(dampingRow.isOffAtMax(3.96f))
-        assertFalse(dampingRow.isOffAtMax(3.9f))
+        assertTrue(dampingRow.isOffAtMax(7.96f))
+        assertFalse(dampingRow.isOffAtMax(7.9f))
         assertTrue(chokeRow.isOffAtMax(chokeRow.fromNormalised(1f)))
-        assertFalse(chokeRow.isOffAtMax(499f))
+        assertFalse(chokeRow.isOffAtMax(1199f))
         val production = testStore(ParameterCatalogue.rows)
         production.set(damping, 1f)
         production.set(choke, 80f)
@@ -275,10 +276,10 @@ class EffectTests {
         assertFalse(anyAwayFromOff(production.state.value, Effect.Input), "both Off")
         production.set(choke, 80f)
         assertTrue(anyAwayFromOff(production.state.value, Effect.Input), "Choke on, Damping Off")
-        production.set(choke, 500f)
+        production.set(choke, 1200f)
         production.set(damping, 1f)
         assertTrue(anyAwayFromOff(production.state.value, Effect.Input), "Damping on, Choke Off")
-        production.set(damping, 3.96f)
+        production.set(damping, 7.96f)
         assertFalse(anyAwayFromOff(production.state.value, Effect.Input), "both at their top step")
     }
 

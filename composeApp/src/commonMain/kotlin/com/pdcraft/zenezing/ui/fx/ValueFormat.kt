@@ -66,6 +66,10 @@ fun shownValue(row: ParameterRow, value: Float, glyphs: NumberGlyphs): ShownValu
     }
 }
 
+/** [db] whole decibels as shown, signed like every dB value: the Input Volume's ends, which it sets in whole dB. */
+fun wholeDb(db: Int, glyphs: NumberGlyphs): ShownValue.Number =
+    ShownValue.Number(fixed(db.toFloat(), decimals = 0, plus = DB_SIGNED, glyphs), ShownUnit.Db)
+
 /** Decimals that show one step of [unit]'s display grid. */
 internal fun gridDecimals(unit: ParameterUnit): Int = round(log10(unit.stepsPerUnit)).toInt()
 

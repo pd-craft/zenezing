@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.domain.settings
 import com.pdcraft.zenezing.domain.festive.HitEnvelope
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
 import com.pdcraft.zenezing.domain.festive.PadShapeStyle
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.touch.HitStrength
@@ -20,6 +21,9 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.Christmas,
     val minVelocity: Int = HitStrength.MIN,
     val maxVelocity: Int = HitStrength.MAX,
+    /** The strengths where the medium and the loud sample layer start ([HitStrength.layer]). */
+    val mediumFrom: Int = DEFAULT_MEDIUM_FROM,
+    val loudFrom: Int = DEFAULT_LOUD_FROM,
     val showFxTabs: Boolean = true,
     /** The pads the instrument plays on; kept across preset and bank switches. */
     val padLayout: PadLayoutMode = PadLayoutMode.Grid3x3,
@@ -43,6 +47,8 @@ data class Settings(
     val showPro: Boolean = true,
     /** The Christmas snow over the whole window (on) or in the Stage scene only (off, the default: lower CPU; owner 2026-12-18). */
     val fullScreenSnow: Boolean = false,
+    /** The Christmas Stage's drawn sky or an owner image (the moonlit cabin by default). */
+    val stageBackground: StageBackground = StageBackground.DEFAULT,
 ) {
     init {
         require(formInMs == HitEnvelope.clampFormInMs(formInMs)) { "formInMs out of range: $formInMs" }
@@ -50,10 +56,22 @@ data class Settings(
         require(formHits == PadShapeStyle.clampFormHits(formHits)) { "formHits out of range: $formHits" }
         require(maxVelocity in MIN_MAX_VELOCITY..HitStrength.MAX) { "maxVelocity out of range: $maxVelocity" }
         require(minVelocity in HitStrength.MIN..maxVelocity) { "minVelocity ($minVelocity) out of 1..$maxVelocity" }
+        require(mediumFrom == clampMediumFrom(mediumFrom)) { "mediumFrom out of range: $mediumFrom" }
+        require(loudFrom == clampLoudFrom(loudFrom, mediumFrom)) { "loudFrom ($loudFrom) not above mediumFrom ($mediumFrom)" }
     }
 
     companion object {
         /** Lowest allowed [maxVelocity] so the instrument cannot be accidentally muted via the velocity range. */
         const val MIN_MAX_VELOCITY = 30
+
+        // Sample layers by thirds of the strength range: 1–42 soft, 43–85 medium, 86–127 loud (owner 2026-12-21).
+        const val DEFAULT_MEDIUM_FROM = 43
+        const val DEFAULT_LOUD_FROM = 86
+
+        /** The medium layer's start: above [HitStrength.MIN], below [HitStrength.MAX], so soft and medium each keep a strength. */
+        fun clampMediumFrom(mediumFrom: Int): Int = mediumFrom.coerceIn(HitStrength.MIN + 1, HitStrength.MAX - 1)
+
+        /** The loud layer's start: above [mediumFrom] (already clamped), at most [HitStrength.MAX]. */
+        fun clampLoudFrom(loudFrom: Int, mediumFrom: Int): Int = loudFrom.coerceIn(mediumFrom + 1, HitStrength.MAX)
     }
 }

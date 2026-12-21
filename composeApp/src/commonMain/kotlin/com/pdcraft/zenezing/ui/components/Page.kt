@@ -33,7 +33,7 @@ fun Page(
 ) {
     val theme = AppTheme.values
     val spacing = theme.spacing
-    Surface(modifier = modifier.fillMaxSize(), color = theme.colors.surface) {
+    Surface(modifier = modifier.fillMaxSize(), color = theme.colors.background) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.medium, vertical = spacing.small),

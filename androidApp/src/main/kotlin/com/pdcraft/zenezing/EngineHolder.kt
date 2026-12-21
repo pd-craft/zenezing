@@ -132,6 +132,9 @@ class EngineHolder private constructor(
     private val bankLog = BankLog { Log.i(TAG, it) }
     private val assetSource = AndroidAssetSource(assets)
 
+    /** The owner's Stage images this build carries, decoded on the loader (shared with bank loads, one at a time). */
+    internal val stageImages = AndroidStageImages(assetSource, loader, BuildConfig.STAGE_IMAGES)
+
     private val settingsStore =
         DataStoreSettingsStore.create(
             producePath = { File(filesDir, DataStoreSettingsStore.FILE_NAME).absolutePath },

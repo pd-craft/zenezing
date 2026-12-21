@@ -40,7 +40,7 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val MAX_TAB_ROWS = 2
 
-/** The Quick view: the visible cards as wrapping tabs, the selected card open below. */
+/** The Quick view: the visible items as wrapping tabs, the selected one open below ([headBody] draws a head item's body). */
 @OptIn(ExperimentalLayoutApi::class)
 @Suppress("LongParameterList", "LongMethod") // Tab strip + bordered open card content view.
 @Composable
@@ -49,6 +49,7 @@ internal fun QuickRoot(
     activeTab: FxCardId?,
     onSelectTab: (FxCardId) -> Unit,
     onOpenPro: () -> Unit,
+    headBody: @Composable (FxCardId) -> Unit,
     rows: List<ParameterRow>,
     valueOf: (ParameterId) -> Float,
     outputOf: (ParameterId) -> Float,
@@ -126,18 +127,22 @@ internal fun QuickRoot(
                     on = activeCard.on,
                     onToggleOn = onToggleOnOf(activeCard, dispatch),
                 ) {
-                    FxCardBody(
-                        card = activeCard,
-                        rows = rows,
-                        valueOf = valueOf,
-                        outputOf = outputOf,
-                        pitch = pitch,
-                        dispatch = dispatch,
-                        onApplyChip = onApplyChip,
-                        glyphs = glyphs,
-                        shown = shown,
-                        uiLog = uiLog,
-                    )
+                    if (activeCard.id in FxCardId.HEAD_ITEMS) {
+                        headBody(activeCard.id)
+                    } else {
+                        FxCardBody(
+                            card = activeCard,
+                            rows = rows,
+                            valueOf = valueOf,
+                            outputOf = outputOf,
+                            pitch = pitch,
+                            dispatch = dispatch,
+                            onApplyChip = onApplyChip,
+                            glyphs = glyphs,
+                            shown = shown,
+                            uiLog = uiLog,
+                        )
+                    }
                 }
             }
         }

@@ -102,7 +102,9 @@ object EngineParameter {
     val MASTER_FINE_TUNE = EngineParameterId(45)
     /** count 1, 4 or 9: the pad buses new notes go to */
     val PAD_BUSES = EngineParameterId(46)
-    const val COUNT = 47
+    /** choice 0 fade, 1 hold a third, 2 hold two thirds, latched per note */
+    val DAMPING_CURVE = EngineParameterId(47)
+    const val COUNT = 48
 }
 
 /** How a row value becomes an engine value ([engineValue]). */
@@ -127,7 +129,7 @@ object EngineTable {
         intArrayOf(
             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 9, 9, 1, 9, 1, 1, 1, 1, 1, 1,
             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 9,
-            1, 1, 1,
+            1, 1, 1, 1,
         )
 
     /** Start value of each engine parameter (every lane): its row default through the row's map, else the chain's own value. */
@@ -179,6 +181,7 @@ object EngineTable {
         1.0f, // MasterPitchShift
         1.0f, // MasterFineTune
         1.0f, // PadBuses
+        1.0f, // DampingCurve
     )
 
     /** The engine parameters each catalogue key drives. */
@@ -227,10 +230,11 @@ object EngineTable {
         "output.lowcut" to listOf(EngineTarget(EngineParameter.LOW_CUT, EngineValueMap.Identity)),
         "output.limiter" to listOf(EngineTarget(EngineParameter.LIMITER, EngineValueMap.Identity)),
         "input.damping" to listOf(EngineTarget(EngineParameter.DAMPING, EngineValueMap.Identity)),
+        "input.damping_curve" to listOf(EngineTarget(EngineParameter.DAMPING_CURVE, EngineValueMap.Identity)),
         "input.choke" to listOf(EngineTarget(EngineParameter.CHOKE, EngineValueMap.Identity)),
         "input.pad_buses" to listOf(EngineTarget(EngineParameter.PAD_BUSES, EngineValueMap.PadBusCount)),
     )
 
     /** FNV-1a 64: [EngineParameter.COUNT], then per id its name, a 0 byte, its lanes and start value bits (EngineTableTests). */
-    const val FINGERPRINT: ULong = 0x7a966282f52277a7uL
+    const val FINGERPRINT: ULong = 0x33eb1fdae9917eb6uL
 }

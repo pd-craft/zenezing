@@ -44,12 +44,12 @@ private fun HeadroomScaffoldPreview(
                 safeWidth = maxWidth,
                 safeHeight = maxHeight,
                 viewOpen = view != PlayView.Stage,
+                instrumentScale = instrumentScale(view),
                 header = {
                     InstrumentHeader(
                         view = view,
                         showQuick = true,
                         showPro = true,
-                        fxActiveCount = 0,
                         padTiling = state.settings.padLayout.tiling,
                         padLayoutOpen = padLayoutOpen,
                         settingsOpen = false,
@@ -61,7 +61,7 @@ private fun HeadroomScaffoldPreview(
                         shown = ::atHeadroom,
                     )
                 },
-                viewArea = { fullScreen ->
+                viewArea = {
                     if (view != PlayView.Stage) {
                         FxList(
                             state = state,
@@ -71,7 +71,6 @@ private fun HeadroomScaffoldPreview(
                             currentBankName = currentBankName,
                             onOpenInstrument = {},
                             uiLog = null,
-                            fullScreen = fullScreen,
                         )
                     }
                 },

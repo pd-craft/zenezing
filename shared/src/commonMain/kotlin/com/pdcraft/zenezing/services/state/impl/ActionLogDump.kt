@@ -31,6 +31,7 @@ import com.pdcraft.zenezing.services.state.api.SetFormHits
 import com.pdcraft.zenezing.services.state.api.SetFormInMs
 import com.pdcraft.zenezing.services.state.api.SetFormOutMs
 import com.pdcraft.zenezing.services.state.api.SetGestureSpan
+import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetMacro
 import com.pdcraft.zenezing.services.state.api.SetMacroStrength
 import com.pdcraft.zenezing.services.state.api.SetOctave
@@ -42,6 +43,7 @@ import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
 import com.pdcraft.zenezing.services.state.api.SetSparkles
+import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
@@ -85,6 +87,7 @@ private fun actionTarget(action: Action, rows: List<ParameterRow>): String =
         is Celebrate -> "Celebrate ${action.index}"
         is SetTheme -> "SetTheme ${action.theme.name}"
         is SetVelocityRange -> "SetVelocityRange ${action.minVelocity}..${action.maxVelocity}"
+        is SetLayerStarts -> "SetLayerStarts ${action.mediumFrom} ${action.loudFrom}"
         is SettingsLoaded -> "SettingsLoaded ${action.settings.theme.name}"
         is SetFxTabVisible -> "SetFxTabVisible ${action.card.key}"
         is SetShowFxTabs -> "SetShowFxTabs"
@@ -99,6 +102,7 @@ private fun actionTarget(action: Action, rows: List<ParameterRow>): String =
         is SetSparkles -> "SetSparkles"
         is SetCpuReadout -> "SetCpuReadout"
         is SetFullScreenSnow -> "SetFullScreenSnow"
+        is SetStageBackground -> "SetStageBackground ${action.background.wireKey}"
         is SetAnimationRate -> "SetAnimationRate ${action.rate.hz}"
         is SetSlideEffect -> "SetSlideEffect ${action.effect.wireKey}"
         is SetTranspose -> "SetTranspose"

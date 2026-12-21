@@ -2,6 +2,7 @@ package com.pdcraft.zenezing.ui.components
 
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.ui.theme.themePresetFor
+import kotlin.math.ceil
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +13,10 @@ import kotlin.test.assertTrue
 private const val TRACK_WIDTH_PX = 900f
 private const val LAYOUT_SEED = 7
 private const val DISTANCE_TOLERANCE_PX = 0.01f
+private const val DENSITY_TOLERANCE = 0.15f
+private const val TENTHS = 10
+// Seeds averaged over: each slider seeds its layout by its label.
+private const val SEEDS = 64
 
 @Suppress("FunctionName")
 class FrostFlakesTests {
@@ -19,8 +24,7 @@ class FrostFlakesTests {
     private val look = preset.frost!!
     private val heightPx = preset.sizes.sliderBarHeight.value
     private val startPx = look.nameClearance.value
-    private val valueClearancePx = (preset.sizes.sliderValueWidth + preset.spacing.medium).value
-    private val endPx = TRACK_WIDTH_PX - valueClearancePx
+    private val endPx = TRACK_WIDTH_PX
     private val px =
         FrostPx(
             flakeMin = look.flakeMin.value,
@@ -33,7 +37,7 @@ class FrostFlakesTests {
     private val layout = frostFlakeLayout(field, look, px, LAYOUT_SEED)
 
     @Test
-    fun FrostFlakes_StopBeforeTheValueText() {
+    fun FrostFlakes_StayOnTheTrack() {
         assertTrue(layout.flakeX.isNotEmpty(), "no flakes: the test would pass on nothing")
         for (i in layout.flakeX.indices) {
             val radius = layout.flakeSizePx[i] / 2f
@@ -95,11 +99,25 @@ class FrostFlakesTests {
         assertEquals(look.specks, layout.speckX.size)
     }
 
-    // The flakes run on to the value text: the rightmost one ends within one flake's size of it.
+    // Every tenth of the track past the free share holds about the mean flakes per length: no thinning or crowding along the track.
     @Test
-    fun FrostFlakes_RunOnToTheValueText() {
-        val rightmostEndPx = layout.flakeX.indices.maxOf { layout.flakeX[it] + layout.flakeSizePx[it] / 2f }
-        assertTrue(endPx - rightmostEndPx <= px.flakeMax, "flakes end at $rightmostEndPx, short of $endPx")
+    fun FrostFlakes_EvenlySpreadAlong() {
+        val tenthPx = (endPx - startPx) / TENTHS
+        val counts = IntArray(TENTHS)
+        for (seed in 0 until SEEDS) {
+            for (x in frostFlakeLayout(field, look, px, seed).flakeX) {
+                counts[((x - startPx) / tenthPx).toInt().coerceIn(0, TENTHS - 1)]++
+            }
+        }
+        val firstCovered = ceil(look.emptyShare * TENTHS).toInt()
+        val covered = firstCovered until TENTHS
+        val mean = covered.sumOf { counts[it] }.toFloat() / covered.count()
+        for (tenth in covered) {
+            assertTrue(
+                counts[tenth].toFloat() in mean * (1f - DENSITY_TOLERANCE)..mean * (1f + DENSITY_TOLERANCE),
+                "tenth $tenth: ${counts[tenth]} flakes over $SEEDS bars, mean $mean",
+            )
+        }
     }
 
     // Each slider seeds its layout by its label, so a neighbour shows other flakes.

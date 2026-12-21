@@ -37,6 +37,7 @@ import com.pdcraft.zenezing.services.state.api.SetFormInMs
 import com.pdcraft.zenezing.services.state.api.SetFormOutMs
 import com.pdcraft.zenezing.services.state.api.SetFullScreenSnow
 import com.pdcraft.zenezing.services.state.api.SetGestureSpan
+import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetMacro
 import com.pdcraft.zenezing.services.state.api.SetMacroStrength
 import com.pdcraft.zenezing.services.state.api.SetOctave
@@ -48,6 +49,7 @@ import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
 import com.pdcraft.zenezing.services.state.api.SetSparkles
+import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
@@ -98,6 +100,7 @@ fun reduce(state: State, action: Action): Result =
             if (action.index <= state.celebration) Result.NoChange else Result.Applied(state.withCelebration(action.index))
         is SetTheme -> reduceTheme(state, action)
         is SetVelocityRange -> reduceVelocityRange(state, action)
+        is SetLayerStarts -> reduceLayerStarts(state, action)
         is SettingsLoaded -> reduceSettingsLoaded(state, action)
         is SetFxTabVisible -> reduceFxTabVisible(state, action)
         is SetShowFxTabs -> reduceShowFxTabs(state, action)
@@ -113,6 +116,7 @@ fun reduce(state: State, action: Action): Result =
         is SetSparkles -> reduceSettings(state, state.settings.copy(sparkles = action.on))
         is SetCpuReadout -> reduceSettings(state, state.settings.copy(cpuReadout = action.on))
         is SetFullScreenSnow -> reduceSettings(state, state.settings.copy(fullScreenSnow = action.on))
+        is SetStageBackground -> reduceSettings(state, state.settings.copy(stageBackground = action.background))
         is SetAnimationRate -> reduceSettings(state, state.settings.copy(animationRate = action.rate))
         is SetSlideEffect -> reduceSettings(state, state.settings.copy(slideEffect = action.effect))
         is SetTranspose -> reduceTranspose(state, action)
@@ -195,6 +199,16 @@ private fun reduceVelocityRange(state: State, action: SetVelocityRange): Result 
         Result.NoChange
     } else {
         Result.Applied(state.withSettings(state.settings.copy(minVelocity = min, maxVelocity = max)))
+    }
+}
+
+private fun reduceLayerStarts(state: State, action: SetLayerStarts): Result {
+    val medium = Settings.clampMediumFrom(action.mediumFrom)
+    val loud = Settings.clampLoudFrom(action.loudFrom, medium)
+    return if (medium == state.settings.mediumFrom && loud == state.settings.loudFrom) {
+        Result.NoChange
+    } else {
+        Result.Applied(state.withSettings(state.settings.copy(mediumFrom = medium, loudFrom = loud)))
     }
 }
 

@@ -93,7 +93,7 @@ private fun StepperButton(
             Modifier
                 .size(theme.sizes.touchTarget)
                 .clip(look.shape)
-                .background(if (enabled) theme.colors.control else theme.colors.surface)
+                .background(if (enabled) theme.colors.control else theme.colors.background)
                 .border(if (enabled) look.stepperBorder else BorderStroke(look.stepperBorder.width, theme.colors.disabled), look.shape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = description },

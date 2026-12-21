@@ -49,10 +49,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A frame of every festive effect (the hit effect's halo and sparkles, glowing form, snow and its step, sleigh, the garland's chase and
- * the icicle line), of the magic trail's step and dots, and of a moving pad shape with its frame clock (no flash ring while it moves),
- * beside a resting pad's glowing ring, allocates nothing, nor does a display frame's animation grid check or a grid step of the hit
- * clocks; JVM proxy for the phone.
+ * A frame of every festive effect (the hit effect's halo and sparkles, glowing form, snow and its step, sleigh, the garland's chase, its
+ * all-lit end and its hit flash, and the icicle line), of the magic trail's step and dots, and of a moving pad shape with its frame
+ * clock (no flash ring while it moves), beside a resting pad's glowing ring, allocates nothing, nor does a display frame's animation
+ * grid check or a grid step of the hit clocks; JVM proxy for the phone.
  */
 @Suppress("FunctionName")
 class FestiveFrameAllocationTests {
@@ -135,7 +135,10 @@ class FestiveFrameAllocationTests {
                 drawSleigh(sleigh, banner, stage, FestiveRules.sleighProgress(progress), bottomPx = SLEIGH_BOTTOM, trailSizePx = DOT)
                 drawMagicTrail(trail, nowNs, DOT, REACH, trailColors)
                 drawIciclePaths(icicles)
-                drawGarland(garlandPaths, lit = false, chaseMs = step * GarlandChase.TOTAL_MS / STEPS)
+                // The chase's passes and its all-lit end, then a hit's flash on the bulb its total picks.
+                drawGarland(garlandPaths, lit = false, chaseMs = step * GarlandChase.TOTAL_MS / STEPS, flashBulb = 0)
+                val flashBulb = FestiveRules.garlandBulb(TOTAL + step, garlandPaths.bulbs.size)
+                drawGarland(garlandPaths, lit = false, chaseMs = GarlandChase.TOTAL_MS, flashBulb = flashBulb)
             }
         }
     }

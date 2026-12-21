@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,15 +37,19 @@ fun PageActionButton(
 ) {
     val theme = AppTheme.values
     val header = style == ButtonStyle.Header
+    val chosen = header && selected
     val look =
         when (style) {
             ButtonStyle.Primary -> theme.controls.primaryButton
             ButtonStyle.Secondary -> theme.controls.secondaryButton
             ButtonStyle.Header ->
-                if (selected) theme.controls.chosenButton else theme.controls.secondaryButton
+                theme.controls.chosenButton.takeIf { chosen } ?: theme.controls.secondaryButton
         }
-    val shape = if (header) theme.controls.shape else RoundedCornerShape(theme.radii.pill)
+    // One shape for every button, the header's (owner 2026-12-21: the page buttons match the header buttons).
+    val shape = theme.controls.shape
     val border = look.border
+    val frame = theme.controls.chosenFrame.takeIf { chosen }
+    val frameAlpha = rememberChosenFrameAlpha(chosen, theme.controls.chosenFrame)
     val press =
         if (header) {
             Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
@@ -57,6 +60,7 @@ fun PageActionButton(
         modifier =
             modifier
                 .heightIn(min = theme.sizes.touchTarget)
+                .then(if (frame != null) Modifier.chosenFrame(frame, shape) { frameAlpha.value } else Modifier)
                 .clip(shape)
                 .buttonFace(look, shape)
                 .then(if (border != null) Modifier.border(border, shape) else Modifier)
@@ -66,7 +70,7 @@ fun PageActionButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(theme.spacing.small)) {
-            // The leading glyph takes the face's content colour, as the text does (a knit face's content, gold on the chosen button).
+            // The leading glyph takes the face's content colour, as the text does (a knit face's content).
             CompositionLocalProvider(LocalContentColor provides look.content) { leading?.invoke() }
             if (text.isNotEmpty()) {
                 Text(
@@ -74,7 +78,7 @@ fun PageActionButton(
                     style = theme.text.action,
                     color = look.content,
                     maxLines = 1,
-                    fontWeight = if (header && selected) theme.controls.chosenWeight else null,
+                    fontWeight = if (chosen) theme.controls.chosenWeight else null,
                 )
             }
         }

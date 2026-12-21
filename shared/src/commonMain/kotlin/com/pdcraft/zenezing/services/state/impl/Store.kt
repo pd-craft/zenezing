@@ -38,6 +38,7 @@ import com.pdcraft.zenezing.services.state.api.SetFormInMs
 import com.pdcraft.zenezing.services.state.api.SetFullScreenSnow
 import com.pdcraft.zenezing.services.state.api.SetFormOutMs
 import com.pdcraft.zenezing.services.state.api.SetGestureSpan
+import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetMacro
 import com.pdcraft.zenezing.services.state.api.SetMacroStrength
 import com.pdcraft.zenezing.services.state.api.SetOctave
@@ -49,6 +50,7 @@ import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
 import com.pdcraft.zenezing.services.state.api.SetSparkles
+import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
@@ -419,6 +421,7 @@ private fun loggedValue(state: State, action: Action): Float =
         is Celebrate -> state.celebration.toFloat()
         is SetTheme -> state.settings.theme.ordinal.toFloat()
         is SetVelocityRange -> (state.settings.minVelocity * VELOCITY_LOG_SCALE + state.settings.maxVelocity).toFloat()
+        is SetLayerStarts -> (state.settings.mediumFrom * VELOCITY_LOG_SCALE + state.settings.loudFrom).toFloat()
         is SettingsLoaded -> state.settings.theme.ordinal.toFloat()
         is SetFxTabVisible -> if (action.card in state.visibleFxTabs) 1f else 0f
         is SetShowFxTabs -> if (state.settings.showFxTabs) 1f else 0f
@@ -434,6 +437,7 @@ private fun loggedValue(state: State, action: Action): Float =
         is SetSparkles -> if (state.settings.sparkles) 1f else 0f
         is SetCpuReadout -> if (state.settings.cpuReadout) 1f else 0f
         is SetFullScreenSnow -> if (state.settings.fullScreenSnow) 1f else 0f
+        is SetStageBackground -> state.settings.stageBackground.ordinal.toFloat()
         is SetAnimationRate -> state.settings.animationRate.hz.toFloat()
         is SetSlideEffect -> state.settings.slideEffect.ordinal.toFloat()
         is SetTranspose -> state.pitch.transpose.toFloat()
@@ -459,11 +463,12 @@ private fun requestedValue(action: Action): Float =
         is SetEffect -> if (action.on) 1f else 0f
         is OpenLayer, is Back, is SelectBank, is BankLoaded, is BankLoadFailed, is BankApplied, is PadHit, is Celebrate,
         is SetTheme, is SetVelocityRange, is SettingsLoaded, is SetFxTabVisible, is SetShowFxTabs, is SetPadLayout, is SetShowNoteLabels,
+        is SetLayerStarts,
         is SetTranspose, is SetOctave, is SetFineTuneCents, is PresetsLoaded, is SelectPreset,
         is RenamePreset, is DuplicatePreset, is DeletePreset, is ResetPreset, is ResetAllPresets,
         is SetGestureSlot, is GestureStarted, is GestureMoved, is GestureEnded, is GestureTick, is SetGestureSpan,
         is SetPadShape, is SetFormInMs, is SetFormOutMs, is SetFormHits, is SetSparkles, is SetCpuReadout, is SetAnimationRate,
-        is SetSlideEffect, is ShowView, is SetShowPro, is SetFullScreenSnow, is StateImported,
+        is SetSlideEffect, is ShowView, is SetShowPro, is SetFullScreenSnow, is SetStageBackground, is StateImported,
         -> Float.NaN
         is SetMacro -> action.position
         is SetMacroStrength -> action.percent

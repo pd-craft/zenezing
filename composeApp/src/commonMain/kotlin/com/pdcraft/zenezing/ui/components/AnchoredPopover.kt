@@ -41,7 +41,7 @@ fun AnchoredPopover(anchorOffset: IntOffset, onDismiss: () -> Unit, modifier: Mo
                 .padding(horizontal = theme.spacing.small)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Surface(shape = theme.controls.shape, color = theme.colors.surface) {
+            Surface(shape = theme.controls.shape, color = theme.colors.background) {
                 Column(Modifier.padding(vertical = theme.spacing.small)) { content() }
             }
         }

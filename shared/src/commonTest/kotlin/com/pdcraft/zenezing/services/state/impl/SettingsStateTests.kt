@@ -4,6 +4,7 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.festive.HitEnvelope
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.settings.AnimationRate
@@ -20,12 +21,14 @@ import com.pdcraft.zenezing.services.state.api.SetFormHits
 import com.pdcraft.zenezing.services.state.api.SetFormOutMs
 import com.pdcraft.zenezing.services.state.api.SetFullScreenSnow
 import com.pdcraft.zenezing.services.state.api.SetGestureSpan
+import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
 import com.pdcraft.zenezing.services.state.api.SetSparkles
+import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
@@ -49,6 +52,29 @@ class SettingsStateTests {
         val applied = assertIs<Result.Applied>(reduce(initial, SetTheme(ThemeMode.Light, ActionSource.User)))
         assertEquals(ThemeMode.Light, applied.state.settings.theme)
         assertSame(Result.NoChange, reduce(applied.state, SetTheme(ThemeMode.Light, ActionSource.User)))
+    }
+
+    @Test
+    fun LayerStarts_ClampedSoSoftAndMediumKeepAStrength() {
+        val initial = State.initial(ParameterCatalogue.rows)
+        assertSame(
+            Result.NoChange,
+            reduce(initial, SetLayerStarts(Settings.DEFAULT_MEDIUM_FROM, Settings.DEFAULT_LOUD_FROM, ActionSource.User)),
+        )
+        val moved = assertIs<Result.Applied>(reduce(initial, SetLayerStarts(30, 100, ActionSource.User))).state
+        assertEquals(30, moved.settings.mediumFrom)
+        assertEquals(100, moved.settings.loudFrom)
+        // Equal thumbs: loud starts one above medium; the lowest medium start is 2, the highest 126.
+        val equal = assertIs<Result.Applied>(reduce(moved, SetLayerStarts(60, 60, ActionSource.User))).state
+        assertEquals(60, equal.settings.mediumFrom)
+        assertEquals(61, equal.settings.loudFrom)
+        val lowest = assertIs<Result.Applied>(reduce(equal, SetLayerStarts(1, 1, ActionSource.User))).state
+        assertEquals(2, lowest.settings.mediumFrom)
+        assertEquals(3, lowest.settings.loudFrom)
+        val highest = assertIs<Result.Applied>(reduce(lowest, SetLayerStarts(127, 127, ActionSource.User))).state
+        assertEquals(126, highest.settings.mediumFrom)
+        assertEquals(127, highest.settings.loudFrom)
+        assertSame(Result.NoChange, reduce(highest, SetLayerStarts(200, 300, ActionSource.User)))
     }
 
     @Test
@@ -273,6 +299,23 @@ class SettingsStateTests {
         val crosshair = assertIs<Result.Applied>(reduce(initial, SetSlideEffect(SlideEffect.Crosshair, ActionSource.User))).state
         assertEquals(SlideEffect.Crosshair, crosshair.settings.slideEffect)
         assertSame(Result.NoChange, reduce(crosshair, SetSlideEffect(SlideEffect.Crosshair, ActionSource.User)))
+    }
+
+    // The Stage starts on the moonlit cabin (owner 2026-12-21); another choice applies, the same value is NoChange,
+    // and the default goes back.
+    @Test
+    fun StageBackground_DefaultMoonlitCabin_SetAppliesAndIgnoresSame() {
+        val initial = State.initial(ParameterCatalogue.rows)
+        assertEquals(StageBackground.MoonlitCabin, initial.settings.stageBackground)
+        assertSame(Result.NoChange, reduce(initial, SetStageBackground(StageBackground.MoonlitCabin, ActionSource.User)))
+        val village =
+            assertIs<Result.Applied>(reduce(initial, SetStageBackground(StageBackground.PaintedVillage, ActionSource.User))).state
+        assertEquals(StageBackground.PaintedVillage, village.settings.stageBackground)
+        assertEquals(initial.settings.copy(stageBackground = StageBackground.PaintedVillage), village.settings)
+        assertSame(Result.NoChange, reduce(village, SetStageBackground(StageBackground.PaintedVillage, ActionSource.User)))
+        val back =
+            assertIs<Result.Applied>(reduce(village, SetStageBackground(StageBackground.MoonlitCabin, ActionSource.User))).state
+        assertEquals(initial.settings, back.settings)
     }
 
     // A load carries every phone setting, the festive ones too (the pad shape and its times were dropped before P13).

@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.domain.pitch.PitchMath
 import com.pdcraft.zenezing.domain.pitch.PitchState
-import com.pdcraft.zenezing.domain.touch.PadConfig
+import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.ui.components.SliderRow
 import com.pdcraft.zenezing.ui.components.StepperRow
 import com.pdcraft.zenezing.ui.components.wholeValueAt
@@ -30,8 +30,8 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
-/** Default preview hit strength before any pad has been played: medium layer at full level. */
-const val DEFAULT_PITCH_PREVIEW_STRENGTH = PadConfig.LOUD_FROM - 1
+/** Default preview hit strength before any pad has been played: the loudest medium-layer hit at the default layer starts. */
+const val DEFAULT_PITCH_PREVIEW_STRENGTH = Settings.DEFAULT_LOUD_FROM - 1
 
 /** Formats a signed integer with locale-free [glyphs]: `+` above 0, minus glyph below 0, no sign at 0. */
 fun formatSignedInt(value: Int, glyphs: NumberGlyphs): String =

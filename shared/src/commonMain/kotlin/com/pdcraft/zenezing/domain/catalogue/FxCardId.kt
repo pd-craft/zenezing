@@ -1,14 +1,18 @@
 package com.pdcraft.zenezing.domain.catalogue
 
 /**
- * The 14 FX panel cards in exact audio signal-path order (voice stage → pad bus → master bus),
- * matching `engine/chain/chain_definition.cpp` plus voice-stage Pitch and Input.
+ * The FX panel's items in Pro order: the three head items without an effect ([HEAD_ITEMS]), then the 13 cards in exact audio
+ * signal-path order (voice stage → pad bus → master bus), matching `engine/chain/chain_definition.cpp` plus voice-stage Pitch
+ * and Input.
  * [key] is the stable persisted id (never renamed).
  */
 enum class FxCardId(
     val key: String,
     val effect: Effect?,
 ) {
+    Instrument("instrument", null),
+    Shape("shape", null),
+    Gestures("gestures", null),
     Pitch("pitch", null),
     Input("input", Effect.Input),
     Filter("filter", Effect.Filter),
@@ -27,6 +31,9 @@ enum class FxCardId(
     companion object {
         /** Tabs shown on first start before presets (wave 6) persist per-preset visibility. */
         val DEFAULT_VISIBLE: Set<FxCardId> = setOf(Input, Output)
+
+        /** The Pro view's head items: above the cards in Pro, a Quick tab each while visible. */
+        val HEAD_ITEMS: Set<FxCardId> = setOf(Instrument, Shape, Gestures)
     }
 }
 

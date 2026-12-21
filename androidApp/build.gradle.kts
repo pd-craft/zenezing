@@ -36,6 +36,35 @@ abstract class CopySamplesTask : DefaultTask() {
     }
 }
 
+// The owner's Stage images are local only: the git-ignored `stage-images-local/` at the repo root is never committed (this repository
+// is public). When it holds `<StageBackground.wireKey>.jpg` files they are copied into generated assets under `stage-images/`
+// (`AndroidStageImages.STAGE_IMAGE_DIR`) and named in `BuildConfig.STAGE_IMAGES`; without the dir the app builds with no images and
+// Settings offers none.
+abstract class CopyStageImagesTask : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val images: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        fileSystem.delete { delete(outputDir) }
+        fileSystem.copy {
+            from(images)
+            into(outputDir.dir("stage-images"))
+        }
+    }
+}
+
+// Read at configuration time: the configuration cache tracks the dir's contents, so adding or removing an image reconfigures.
+val stageImageFiles: List<File> =
+    rootProject.file("stage-images-local").listFiles { file -> file.isFile && file.extension == "jpg" }?.sortedBy { it.name }.orEmpty()
+
 val samplesDirPath: String? = rootProject.file("local.properties")
     .takeIf { it.isFile }
     ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
@@ -48,9 +77,14 @@ val copySamples = tasks.register<CopySamplesTask>("copySamples") {
     samplesDirPath?.let { samplesDir.set(rootProject.layout.projectDirectory.dir(it)) }
 }
 
+val copyStageImages = tasks.register<CopyStageImagesTask>("copyStageImages") {
+    images.from(stageImageFiles)
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(copySamples, CopySamplesTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(copyStageImages, CopyStageImagesTask::outputDir)
     }
 }
 
@@ -73,6 +107,8 @@ android {
         // Start extras, the action log and (from the trace step) the trace: debug and measure builds only.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
         buildConfigField("String", "COMMIT", "\"$gitCommit\"")
+        // The Stage image files this build carries (CopyStageImagesTask), for AndroidStageImages.
+        buildConfigField("String[]", "STAGE_IMAGES", stageImageFiles.joinToString(",", "{", "}") { "\"${it.name}\"" })
         // Oboe's prefab package is built against the shared C++ runtime.
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
     }

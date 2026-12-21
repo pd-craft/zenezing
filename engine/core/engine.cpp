@@ -14,8 +14,8 @@ namespace zenezing {
 
 namespace {
 
-// The hit gain at full strength, +3 dB (shared touch/PadConfig.kt TOP_DB; HitStrength.gain(MAX) gives it); a larger
-// value is clamped.
+// The largest hit gain, +3 dB: the max of the input.volume_max row (shared catalogue/ParameterCatalogue.kt; HitStrength.gain
+// gives it at full strength with that row at its max); a larger value is clamped.
 constexpr float kMaxHitGain = 1.4125375f;
 // touch_clips reads one float per this many: 4 KiB, the smallest page size, so no page is skipped.
 constexpr int64_t kTouchStrideFloats = static_cast<int64_t>(4096 / sizeof(float));

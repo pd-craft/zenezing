@@ -6,6 +6,7 @@ import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
+import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureDirection
 import com.pdcraft.zenezing.domain.gesture.GestureSlot
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
@@ -72,6 +73,9 @@ data class SetTheme(val theme: ThemeMode, override val source: ActionSource) : A
 /** Sets the pad velocity range (clamped to 1–127 and ordered so min <= max; equal values give fixed velocity). */
 data class SetVelocityRange(val minVelocity: Int, val maxVelocity: Int, override val source: ActionSource) : Action
 
+/** Sets where the medium and the loud sample layer start (clamped so the soft and the medium layer each keep a strength). */
+data class SetLayerStarts(val mediumFrom: Int, val loudFrom: Int, override val source: ActionSource) : Action
+
 /** Persisted phone-local settings loaded once at start on the loader; applied before the first frame. */
 data class SettingsLoaded(val settings: Settings, val lowCut: Float?, val limiter: Float?) : Action {
     override val source = ActionSource.Settings
@@ -124,6 +128,9 @@ data class SetCpuReadout(val on: Boolean, override val source: ActionSource) : A
 
 /** Turns the Christmas snow over the whole window on or off (off: the Stage scene's area only; a phone setting). */
 data class SetFullScreenSnow(val on: Boolean, override val source: ActionSource) : Action
+
+/** Sets what the Christmas Stage shows behind its snow: the drawn sky or an owner image (a phone setting). */
+data class SetStageBackground(val background: StageBackground, override val source: ActionSource) : Action
 
 /** Sets global Transpose in semitones (clamped to −6..+6). */
 data class SetTranspose(val semitones: Int, override val source: ActionSource) : Action

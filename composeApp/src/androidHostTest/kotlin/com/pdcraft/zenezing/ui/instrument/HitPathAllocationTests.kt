@@ -22,6 +22,7 @@ import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.impl.Store
 import com.pdcraft.zenezing.services.state.api.hitsPlay
+import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.touch.GridHitTest
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadIndex
@@ -61,7 +62,8 @@ class HitPathAllocationTests {
             val pad = layout.padAt(x, y)
             if (pad == GridHitTest.NO_HIT) continue
             val heightFraction = layout.heightAt(pad, y)
-            val packed = VelocityRangeProvider { HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) }
+            val packed = VelocityRangeProvider { HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) or DEFAULT_LAYER_STARTS }
+            val volume = VolumeRangeProvider { ParameterCatalogue.defaultHitVolumeDb }
             val strength =
                 HitStrength.forTouch(
                     heightFraction,
@@ -73,8 +75,8 @@ class HitPathAllocationTests {
                 listener.onPadDown(
                     pad,
                     strength,
-                    HitStrength.layer(strength),
-                    HitStrength.gain(strength),
+                    HitStrength.layer(strength, packed.packedRange()),
+                    HitStrength.gain(strength, volume.packedDb()),
                     heightFraction,
                     millisToNanos(id),
                 )
@@ -164,7 +166,8 @@ class HitPathAllocationTests {
             val pad = layout.padAt(x, y)
             if (pad == GridHitTest.NO_HIT) continue
             val heightFraction = layout.heightAt(pad, y)
-            val packed = VelocityRangeProvider { HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) }
+            val packed = VelocityRangeProvider { HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) or DEFAULT_LAYER_STARTS }
+            val volume = VolumeRangeProvider { ParameterCatalogue.defaultHitVolumeDb }
             val strength =
                 HitStrength.forTouch(
                     heightFraction,
@@ -174,8 +177,8 @@ class HitPathAllocationTests {
             listener.onPadDown(
                 pad,
                 strength,
-                HitStrength.layer(strength),
-                HitStrength.gain(strength),
+                HitStrength.layer(strength, packed.packedRange()),
+                HitStrength.gain(strength, volume.packedDb()),
                 heightFraction,
                 millisToNanos(v.toLong()),
             )
@@ -220,5 +223,6 @@ class HitPathAllocationTests {
         // Short, as in shared TouchAllocationTests: interpreted or C1 code has no escape analysis that could hide a box.
         const val WARM_UP_ROUNDS = 3
         const val MEASURED_ROUNDS = 3
+        val DEFAULT_LAYER_STARTS = HitStrength.packLayerStarts(Settings.DEFAULT_MEDIUM_FROM, Settings.DEFAULT_LOUD_FROM)
     }
 }

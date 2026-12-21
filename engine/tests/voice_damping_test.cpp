@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <memory>
 #include <vector>
 
@@ -11,15 +13,15 @@ namespace {
 
 constexpr int32_t kRate = 48000;
 constexpr int32_t kBlock = 256;
-// Parameter ids: 0 bus volume, 1 bus pitch, 2 the Lowpass mix (unread), 3 Damping (s), 4 Choke (ms).
-constexpr int32_t kDamping = 3, kChoke = 4;
+// Parameter ids: 0 bus volume, 1 bus pitch, 2 the Lowpass mix (unread), 3 Damping (s), 4 Choke (ms), 5 Damping curve.
+constexpr int32_t kDamping = 3, kChoke = 4, kDampingCurve = 5;
 // Buses (children first, the kernel's processing order): 0 and 1 pad buses (a Lowpass each), 2 a bus without one,
 // 3 the output.
 constexpr int32_t kPadA = 0, kPadB = 1, kPlain = 2, kOutput = 3;
 
-// The kernel with this file's four buses; `with_roles` false: no Damping and Choke parameters.
+// The kernel with this file's four buses; `with_roles` false: no Damping, Choke and Damping curve parameters.
 std::unique_ptr<MixerKernel> make_kernel(bool with_roles) {
-    static const float initial[] = {0.0f, 1.0f, 0.0f, 0.0f, 0.0f};
+    static const float initial[] = {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     static const EffectDefinition lowpass{EffectKind::Lowpass, nullptr, 0, 2, false, false};
     BusDefinition buses[4];
     for (int32_t i = 0; i < 4; i++) {
@@ -35,10 +37,11 @@ std::unique_ptr<MixerKernel> make_kernel(bool with_roles) {
     definition.buses = buses;
     definition.bus_count = 4;
     definition.initial_values = initial;
-    definition.parameter_count = 5;
+    definition.parameter_count = 6;
     if (with_roles) {
         definition.damping = kDamping;
         definition.choke = kChoke;
+        definition.damping_curve = kDampingCurve;
     }
     auto kernel = std::make_unique<MixerKernel>();
     EXPECT_TRUE(kernel->create(definition));
@@ -47,6 +50,13 @@ std::unique_ptr<MixerKernel> make_kernel(bool with_roles) {
 }
 
 int32_t frames_of(float seconds) { return static_cast<int32_t>(seconds * kRate) / kBlock * kBlock; }
+
+// The level of a voice of 0.25 at `frame` under a Damping of `frames` frames that holds `hold` frames: full in the
+// hold, then a fade reaching kDampingFloor at `frames`.
+float damped_level(int32_t frame, int32_t hold, int32_t frames) {
+    if (frame < hold) return .25f;
+    return .25f * std::pow(kDampingFloor, static_cast<float>(frame - hold) / static_cast<float>(frames - hold));
+}
 
 class VoiceDamping : public ::testing::Test {
 protected:
@@ -82,6 +92,25 @@ TEST_F(VoiceDamping, Mapping) {
     EXPECT_NEAR(kRate * .08f, choke_frames(80.0f, kRate), 1e-2f);
     EXPECT_EQ(0.0f, choke_frames(0.0f, kRate));
     EXPECT_EQ(kMinFadeFrames, choke_frames(.001f, kRate));  // the 2-frame floor
+}
+
+TEST_F(VoiceDamping, CurveMapping) {
+    Voice voice;
+    for (size_t choice = 0; choice < kDampingHoldShares.size(); choice++) {
+        latch_damping(voice, 3.0f, static_cast<float>(choice), kRate);
+        float hold_seconds = 3.0f * kDampingHoldShares[choice];
+        EXPECT_NEAR(hold_seconds * kRate, voice.damp_hold_frames, 1.0f) << "choice " << choice;
+        EXPECT_NEAR(kDampingFloor, std::pow(voice.damp_step, (3.0f - hold_seconds) * kRate), 1e-4f)
+            << "-60 dB at the Damping time, choice " << choice;
+        EXPECT_EQ(1.0f, voice.damp);
+    }
+    latch_damping(voice, 3.0f, 7.0f, kRate);
+    EXPECT_NEAR(2.0f * kRate, voice.damp_hold_frames, 1.0f) << "above the choices: the last";
+    latch_damping(voice, 3.0f, -1.0f, kRate);
+    EXPECT_EQ(0, voice.damp_hold_frames) << "below the choices: the first";
+    latch_damping(voice, 0.0f, 2.0f, kRate);
+    EXPECT_EQ(0, voice.damp_hold_frames) << "Damping off";
+    EXPECT_EQ(1.0f, voice.damp_step) << "Damping off";
 }
 
 TEST_F(VoiceDamping, ChokeFadesEveryPad) {
@@ -125,6 +154,20 @@ TEST_F(VoiceDamping, DampingLatchedForPadVoices) {
     EXPECT_EQ(1.0f, kernel_->voice(3).damp_step) << "bypass";
 }
 
+TEST_F(VoiceDamping, CurveLatchedAtNoteStart) {
+    set(kDamping, .9f);
+    set(kDampingCurve, 2.0f);
+    start(0, kPadA);
+    start(1, kPlain);
+    int32_t hold = kernel_->voice(0).damp_hold_frames;
+    EXPECT_NEAR(.6f * kRate, hold, 1.0f);
+    EXPECT_EQ(0, kernel_->voice(1).damp_hold_frames) << "no pad";
+    set(kDampingCurve, 0.0f);
+    EXPECT_EQ(hold, kernel_->voice(0).damp_hold_frames) << "a sounding note keeps its curve";
+    start(2, kPadA);
+    EXPECT_EQ(0, kernel_->voice(2).damp_hold_frames) << "the next note takes the new curve";
+}
+
 TEST_F(VoiceDamping, ReleaseKeepsTheDeclick) {
     start(0, kPadA);
     kernel_->release(0, 1);
@@ -140,6 +183,35 @@ TEST_F(VoiceDamping, RenderDampedVoiceEndsAtItsTime) {
     render(*kernel_, frames_of(.02f) + kBlock);
     EXPECT_FALSE(kernel_->voice(0).active) << "ended by 0.3 s";
     EXPECT_EQ(1, kernel_->completed(0)) << "completes as a natural end";
+}
+
+// Each curve choice: full level to the hold end (after the attack), the fade through its middle, and the end at the
+// Damping time.
+TEST_F(VoiceDamping, RenderCurveHoldsThenEndsAtTheDampingTime) {
+    constexpr float kSeconds = .3f;
+    const int32_t total = static_cast<int32_t>(kSeconds * kRate);
+    const int32_t attack = static_cast<int32_t>(attack_frames(false, kRate));
+    const int32_t holds[] = {0, total / 3, total * 2 / 3};  // fade from the start, hold a third, hold two thirds
+    ASSERT_EQ(std::size(holds), kDampingHoldShares.size());
+    for (size_t choice = 0; choice < kDampingHoldShares.size(); choice++) {
+        std::unique_ptr<MixerKernel> kernel = make_kernel(true);
+        kernel->set_parameter_now(kDamping, kSeconds);
+        kernel->set_parameter_now(kDampingCurve, static_cast<float>(choice));
+        start(*kernel, 0, kPadA);
+        const int32_t hold = kernel->voice(0).damp_hold_frames;
+        EXPECT_NEAR(holds[choice], hold, 1) << "choice " << choice;
+        const int32_t checks[] = {std::max(hold, attack), hold + (total - hold) / 2, total - 10};
+        int32_t rendered = 0;
+        for (int32_t frame : checks) {
+            std::vector<float> output = render(*kernel, frame + 1 - rendered);
+            rendered = frame + 1;
+            float expected = damped_level(frame, hold, total);
+            EXPECT_NEAR(expected, output[output.size() - 2], expected * .02f) << "choice " << choice << " frame " << frame;
+        }
+        EXPECT_TRUE(kernel->voice(0).active) << "sounding just before the Damping time, choice " << choice;
+        render(*kernel, total - rendered + kBlock);
+        EXPECT_FALSE(kernel->voice(0).active) << "ended at the Damping time, choice " << choice;
+    }
 }
 
 TEST_F(VoiceDamping, RenderChokedVoiceEndsAfterItsTime) {

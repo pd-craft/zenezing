@@ -61,6 +61,7 @@ struct MixerDefinition {
     int32_t damping = kNoParameter;                   // pad voices' Damping time (s)
     int32_t choke = kNoParameter;                     // pad voices' Choke time (ms)
     int32_t pad_buses = kNoParameter;                 // pad buses new voices go to (a count; absent = every one)
+    int32_t damping_curve = kNoParameter;             // pad voices' Damping curve (a kDampingHoldShares choice)
 };
 
 }  // namespace zenezing

@@ -65,6 +65,8 @@ data class ParameterRow(
     val macro: MacroLink? = null,
     /** At its off value the row gives its first-on value while this other effect is pushed (Reverb Mix for Shimmer). */
     val openedBy: Effect? = null,
+    /** Drives an engine parameter (EngineTable.targets); false for a row only the app reads (Input Volume: the note path's hit gain). */
+    val drivesEngine: Boolean = true,
 )
 
 /** The store's one clamp: into min..max; a Choice row to the nearest index, halves up. The caller rejects NaN and infinities first. */

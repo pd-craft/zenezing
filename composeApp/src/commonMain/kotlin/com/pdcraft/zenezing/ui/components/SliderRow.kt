@@ -132,7 +132,6 @@ private fun SliderBarContent(
     val skin = theme.controls.sliderSkin
     val fillColor = theme.colors.sliderFill
     val liveColor = theme.colors.live
-    val valueClearance = theme.sizes.sliderValueWidth + theme.spacing.medium
     val markerWidth = theme.sizes.sliderLiveMarkerWidth
     // A frost bar's flakes are this label's own pattern, so neighbouring sliders differ.
     val flakeSeed = label.hashCode()
@@ -140,11 +139,11 @@ private fun SliderBarContent(
     // Remembered: each drag step recomposes this bar (its value text changes), and a new block would rebuild the skin's layers. The
     // providers are read at draw time, so the block built first stays current.
     val drawBar: CacheDrawScope.() -> DrawResult =
-        remember(skin, glow, fillColor, liveColor, valueClearance, markerWidth, flakeSeed) {
+        remember(skin, glow, fillColor, liveColor, markerWidth, flakeSeed) {
             {
                 // Once per look and size, not per frame; the bar's Surface clips the glow to its pill, and the text draws over it.
                 val glowPaint = glow?.let { lineGlowPaint(it) }
-                val paint = with(skin) { prepare(valueClearance, flakeSeed) }
+                val paint = with(skin) { prepare(flakeSeed) }
                 onDrawBehind {
                     val lineX = valueLineX(size.width, positionProvider())
                     with(skin) { drawFill(paint, lineX, fillColor) }

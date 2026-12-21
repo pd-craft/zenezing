@@ -12,13 +12,13 @@ class EngineTableTests {
 
     private fun row(key: String): ParameterRow = rows[ParameterCatalogue.find(rows, key)!!.index]
 
-    // Each row drives at least one existing engine parameter: a pad row one lane per pad, a master row one lane; no key
-    // in the table is missing from the catalogue, and no engine parameter has two rows.
+    // Each row that drives the engine drives at least one existing engine parameter: a pad row one lane per pad, a master row
+    // one lane; no key in the table is missing from the catalogue, and no engine parameter has two rows.
     @Test
     fun Catalogue_EveryRowMapsToAnEngineParameter() {
-        assertEquals(rows.map { it.key }.toSet(), EngineTable.targets.keys)
+        assertEquals(rows.filter { it.drivesEngine }.map { it.key }.toSet(), EngineTable.targets.keys)
         val driven = mutableListOf<Int>()
-        for (row in rows) {
+        for (row in rows.filter { it.drivesEngine }) {
             val targets = EngineTable.targets.getValue(row.key)
             assertTrue(targets.isNotEmpty(), row.key)
             for (target in targets) {
@@ -33,10 +33,17 @@ class EngineTableTests {
         assertEquals(EngineParameter.COUNT, EngineTable.startValues.size)
     }
 
+    // Only the Input Volume rows drive no engine parameter (the note path reads them), so the table has no entry for them.
+    @Test
+    fun Catalogue_OnlyTheVolumeRowsDriveNoEngineParameter() {
+        assertEquals(listOf("input.volume_min", "input.volume_max"), rows.filter { !it.drivesEngine }.map { it.key })
+        for (row in rows.filter { !it.drivesEngine }) assertEquals(null, EngineTable.targets[row.key], row.key)
+    }
+
     // The engine starts at the catalogue: each target's start value is its row default through the row's map.
     @Test
     fun StartValues_EqualMappedCatalogueDefaults() {
-        for (row in rows) {
+        for (row in rows.filter { it.drivesEngine }) {
             for (target in EngineTable.targets.getValue(row.key)) {
                 val expected = engineValue(row, target.map, row.default)
                 val start = EngineTable.startValues[target.parameter.value]
@@ -79,11 +86,18 @@ class EngineTableTests {
         assertEquals(0.15f, engineValue(row("compressor.release"), EngineValueMap.MsToSeconds, 150f))
         assertEquals(1234f, engineValue(row("filter.cutoff"), EngineValueMap.Identity, 1234f))
         // Damping and Choke: the top step is Off (engine 0); below it the time itself.
-        assertEquals(0f, engineValue(row("input.damping"), EngineValueMap.Identity, 4f))
-        assertEquals(0f, engineValue(row("input.damping"), EngineValueMap.Identity, 3.96f))
-        assertEquals(3.5f, engineValue(row("input.damping"), EngineValueMap.Identity, 3.5f))
-        assertEquals(0f, engineValue(row("input.choke"), EngineValueMap.Identity, 500f))
-        assertEquals(120f, engineValue(row("input.choke"), EngineValueMap.Identity, 120f))
+        assertEquals(0f, engineValue(row("input.damping"), EngineValueMap.Identity, 8f))
+        assertEquals(0f, engineValue(row("input.damping"), EngineValueMap.Identity, 7.96f))
+        assertEquals(7f, engineValue(row("input.damping"), EngineValueMap.Identity, 7f))
+        assertEquals(0f, engineValue(row("input.choke"), EngineValueMap.Identity, 1200f))
+        assertEquals(1000f, engineValue(row("input.choke"), EngineValueMap.Identity, 1000f))
+        // An old preset's Off values (Damping 4 s, Choke 500 ms) load as real times, unconverted.
+        assertEquals(4f, engineValue(row("input.damping"), EngineValueMap.Identity, 4f))
+        assertEquals(500f, engineValue(row("input.choke"), EngineValueMap.Identity, 500f))
+        // Damping curve: the choice index is the engine's DampingCurve value.
+        val curveTargets = EngineTable.targets["input.damping_curve"]
+        assertEquals(listOf(EngineTarget(EngineParameter.DAMPING_CURVE, EngineValueMap.Identity)), curveTargets)
+        assertEquals(listOf(0f, 1f, 2f), (0..2).map { engineValue(row("input.damping_curve"), EngineValueMap.Identity, it.toFloat()) })
         // Pad Buses: option index → bus count.
         val padBuses = row("input.pad_buses")
         assertEquals(listOf(1f, 4f, 9f), (0..2).map { engineValue(padBuses, EngineValueMap.PadBusCount, it.toFloat()) })
@@ -166,4 +180,5 @@ private val NAMED =
         "MASTER_PITCH_SHIFT" to EngineParameter.MASTER_PITCH_SHIFT,
         "MASTER_FINE_TUNE" to EngineParameter.MASTER_FINE_TUNE,
         "PAD_BUSES" to EngineParameter.PAD_BUSES,
+        "DAMPING_CURVE" to EngineParameter.DAMPING_CURVE,
     )

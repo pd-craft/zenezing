@@ -15,18 +15,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.pdcraft.zenezing.ui.theme.AppTheme
+import com.pdcraft.zenezing.ui.theme.ButtonLook
 import com.pdcraft.zenezing.ui.theme.favouriteFaceAt
 
 /**
- * One favourite Sound: its [label] on one line, centred, in the unchosen face of its [slot] in the row. The chosen one has the chosen look
- * and its name in the chosen weight, so the state is never colour alone. [loadingDescription] (null when not loading) puts a spinner at
- * the button's end, spoken as it.
+ * One favourite Sound: its [label] on one line, centred, in the own face of its [slot] in the row. The chosen one has the theme's chosen
+ * look (a chosen face, or a frame round its own) and its name in the chosen weight, so the state is never colour alone.
+ * [loadingDescription] (null when not loading) puts a spinner at the button's end, spoken as it.
  */
 @Suppress("LongParameterList") // Flat favourite texts and state; the caller arranges the buttons.
 @Composable
@@ -41,30 +43,34 @@ fun FavouriteButton(
 ) {
     val theme = AppTheme.values
     val look = theme.controls
-    val unchosenFace = favouriteFaceAt(look.favouriteFaces, slot)
-    val face = if (selected) look.chosenButton else unchosenFace
-    val contentColor by animateColorAsState(face.content, theme.motion.spec(theme.motion.selectMs))
+    val ownFace = favouriteFaceAt(look.favouriteFaces, slot)
+    val chosenFace = look.chosenButton
+    val frame = look.favouriteFrame.takeIf { selected }
+    val frameAlpha = rememberChosenFrameAlpha(selected, look.favouriteFrame)
+    val contentColor by animateColorAsState(
+        chosenFace.takeIf { selected }?.content ?: ownFace.content,
+        theme.motion.spec(theme.motion.selectMs),
+    )
     Box(
         modifier
             .heightIn(min = theme.sizes.touchTarget)
+            .then(if (frame != null) Modifier.chosenFrame(frame, look.shape) { frameAlpha.value } else Modifier)
             .clip(look.shape)
+            // Without a chosen face the button keeps its own: drawn here, its layer holds the name and the spinner too.
+            .then(if (chosenFace == null) Modifier.face(ownFace, look.shape) else Modifier)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        // Keyed by the Boolean: ButtonLook has no equals, so a look key would fade again whenever the theme rebuilds it.
-        Crossfade(
-            targetState = selected,
-            modifier = Modifier.matchParentSize(),
-            animationSpec = theme.motion.spec(theme.motion.selectMs),
-        ) { chosen ->
-            val chosenFace = if (chosen) look.chosenButton else unchosenFace
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .buttonFace(chosenFace, look.shape)
-                    .then(chosenFace.border?.let { Modifier.border(it, look.shape) } ?: Modifier),
-            )
+        if (chosenFace != null) {
+            // Keyed by the Boolean: ButtonLook has no equals, so a look key would fade again whenever the theme rebuilds it.
+            Crossfade(
+                targetState = selected,
+                modifier = Modifier.matchParentSize(),
+                animationSpec = theme.motion.spec(theme.motion.selectMs),
+            ) { chosen ->
+                Box(Modifier.fillMaxSize().face(if (chosen) chosenFace else ownFace, look.shape))
+            }
         }
         // Equal room at both ends, so the name stays centred; the spinner's room while the bank loads.
         val labelSide =
@@ -88,3 +94,7 @@ fun FavouriteButton(
         }
     }
 }
+
+/** [face]'s fill or knit, and its outline when it has one. */
+private fun Modifier.face(face: ButtonLook, shape: Shape): Modifier =
+    buttonFace(face, shape).then(face.border?.let { Modifier.border(it, shape) } ?: Modifier)

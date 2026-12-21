@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.domain.catalogue.EffectChip
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
+import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.catalogue.ParameterUnit
@@ -74,16 +75,37 @@ internal fun EffectCardContent(
             for (index in rowIds.indices) {
                 val id = rowIds[index]
                 val row = rows[id.index]
-                CardParameterRow(
-                    row = row,
-                    value = valueOf(id),
-                    resting = resting[index],
-                    outputOf = { outputOf(id) },
-                    glyphs = glyphs,
-                    onValueChange = { onSetParameter(id, it) },
-                    shown = shown,
-                    uiLog = uiLog,
-                )
+                when (row.key) {
+                    // The Input Volume's two rows are one range slider, drawn where its min row stands.
+                    ParameterCatalogue.KEY_INPUT_VOLUME_MAX -> Unit
+                    ParameterCatalogue.KEY_INPUT_VOLUME_MIN -> {
+                        val maxId = checkNotNull(ParameterCatalogue.find(rows, ParameterCatalogue.KEY_INPUT_VOLUME_MAX))
+                        VolumeRangeRow(
+                            minRow = row,
+                            maxRow = rows[maxId.index],
+                            minDb = valueOf(id),
+                            maxDb = valueOf(maxId),
+                            glyphs = glyphs,
+                            onRangeChange = { minDb, maxDb ->
+                                onSetParameter(id, minDb.toFloat())
+                                onSetParameter(maxId, maxDb.toFloat())
+                            },
+                            shown = shown,
+                            uiLog = uiLog,
+                        )
+                    }
+                    else ->
+                        CardParameterRow(
+                            row = row,
+                            value = valueOf(id),
+                            resting = resting[index],
+                            outputOf = { outputOf(id) },
+                            glyphs = glyphs,
+                            onValueChange = { onSetParameter(id, it) },
+                            shown = shown,
+                            uiLog = uiLog,
+                        )
+                }
             }
         }
         // The hint line.

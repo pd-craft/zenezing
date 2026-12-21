@@ -21,7 +21,6 @@ import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.State
-import com.pdcraft.zenezing.services.state.api.activeEffectCount
 import com.pdcraft.zenezing.services.state.api.cardsFor
 import com.pdcraft.zenezing.services.state.api.isEffectOn
 import kotlin.test.Test
@@ -62,11 +61,14 @@ class FxCardModelTests {
     }
 
     @Test
-    fun CardsFor_Returns13CardsInSignalPathOrderWithSeparateEqs() {
+    fun CardsFor_ReturnsHeadItemsThen13CardsInSignalPathOrderWithSeparateEqs() {
         val store = testStore(ParameterCatalogue.rows)
         val cards = cardsFor(ParameterCatalogue.rows, store.state.value)
         assertEquals(
             listOf(
+                FxCardId.Instrument,
+                FxCardId.Shape,
+                FxCardId.Gestures,
                 FxCardId.Pitch,
                 FxCardId.Input,
                 FxCardId.Filter,
@@ -83,7 +85,7 @@ class FxCardModelTests {
             ),
             cards.map { it.id },
         )
-        assertEquals(13, cards.size)
+        assertEquals(16, cards.size)
 
         val byId = cards.associateBy { it.id }
         assertFalse(byId.getValue(FxCardId.Pitch).hasSwitch)
@@ -102,11 +104,9 @@ class FxCardModelTests {
     }
 
     @Test
-    fun CardsFor_StartStateShowsCount1OutputEqOnAndInputOutputVisible() {
+    fun CardsFor_StartStateShowsOutputEqOnAndInputOutputVisible() {
         val store = testStore(ParameterCatalogue.rows)
         val cards = cardsFor(ParameterCatalogue.rows, store.state.value)
-        assertEquals(1, activeEffectCount(store.state.value))
-
         val visibleIds = cards.filter { it.visible }.map { it.id }.toSet()
         assertEquals(FxCardId.DEFAULT_VISIBLE, visibleIds)
         assertEquals(setOf(FxCardId.Input, FxCardId.Output), visibleIds)
@@ -116,30 +116,19 @@ class FxCardModelTests {
     }
 
     @Test
-    fun ActiveCount_ExcludesOutputPitchInputAndZeroCompressor() {
+    fun HeadItems_HiddenAtStartAndShownByTheirEyeLikeACard() {
         val store = testStore(ParameterCatalogue.rows)
-        // Turn off Output EQ -> count becomes 0.
-        store.dispatch(SetEffect(Effect.OutputEq, on = false, source = ActionSource.User))
-        assertEquals(0, activeEffectCount(store.state.value))
+        val head = cardsFor(ParameterCatalogue.rows, store.state.value).filter { it.id in FxCardId.HEAD_ITEMS }
+        assertEquals(listOf(FxCardId.Instrument, FxCardId.Shape, FxCardId.Gestures), head.map { it.id })
+        // Quick stays as before the head items had an eye: none shows as a tab until its eye is set.
+        assertTrue(head.none { it.visible || it.on || it.hasSwitch || it.sounding || it.rowIds.isNotEmpty() })
 
-        // Turning Input Damping on does not increment the active count (Input has no switch).
-        val dampingId = ParameterCatalogue.find(ParameterCatalogue.rows, "input.damping")!!
-        store.dispatch(SetParameter(dampingId, 1f, ActionSource.User))
-        assertTrue(cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Input }.on)
-        assertEquals(0, activeEffectCount(store.state.value))
+        store.dispatch(SetFxTabVisible(FxCardId.Gestures, visible = true, source = ActionSource.User))
+        assertEquals(setOf(FxCardId.Input, FxCardId.Gestures, FxCardId.Output), store.state.value.visibleFxTabs)
+        assertTrue(cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Gestures }.visible)
 
-        // Changing Output Volume does not increment the active count.
-        val volumeId = ParameterCatalogue.find(ParameterCatalogue.rows, "master.volume")!!
-        store.dispatch(SetParameter(volumeId, -10f, ActionSource.User))
-        assertEquals(0, activeEffectCount(store.state.value))
-
-        // Compressor at Amount 0 is not counted; switching it on sets 50 % and counts 1.
-        val compAmountId = ParameterCatalogue.find(ParameterCatalogue.rows, "compressor.amount")!!
-        store.dispatch(SetParameter(compAmountId, 0f, ActionSource.User))
-        assertEquals(0, activeEffectCount(store.state.value))
-        store.dispatch(SetEffect(Effect.Compressor, on = true, source = ActionSource.User))
-        assertEquals(50f, store.state.value.base(compAmountId))
-        assertEquals(1, activeEffectCount(store.state.value))
+        store.dispatch(SetFxTabVisible(FxCardId.Gestures, visible = false, source = ActionSource.User))
+        assertEquals(setOf(FxCardId.Input, FxCardId.Output), store.state.value.visibleFxTabs)
     }
 
     @Test
