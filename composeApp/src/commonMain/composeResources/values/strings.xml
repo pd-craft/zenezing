@@ -276,6 +276,9 @@
     <string name="about_signature_name">— Peti</string>
     <string name="about_licences_heading">Zenezing licence</string>
     <string name="about_app_licence">Zenezing is free: a little musical gift for everyone. Its source code is available under the PolyForm Noncommercial License 1.0.0: you may use, study, change and share it for non-commercial purposes; selling it or making money with it is not allowed. Every graphic in the app, the SVG pad forms and icons included, is original work made for Zenezing. The name Zenezing and its icon are not covered by this licence. Music you make with Zenezing is yours.</string>
+    <string name="about_privacy_heading">Privacy</string>
+    <string name="about_privacy_body">Zenezing collects no data and needs no internet connection.</string>
+    <string name="about_privacy_link">Privacy policy</string>
     <string name="about_sounds_heading">Sounds</string>
     <string name="about_sounds_body">The sounds come from two free collections by Versilian Studios / Sam Gossner, both CC0 1.0 (public domain).\nVSCO 2 Community Edition: https://github.com/sgossner/VSCO-2-CE (homepage: https://versilian-studios.com/vsco-community/)\nVersilian Community Sample Library (VCSL): https://github.com/sgossner/VCSL</string>
     <string name="about_third_party_title">Third-party licences</string>

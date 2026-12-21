@@ -10,11 +10,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import com.pdcraft.zenezing.ui.components.AppText
 import com.pdcraft.zenezing.ui.components.ButtonStyle
 import com.pdcraft.zenezing.ui.components.Divider
 import com.pdcraft.zenezing.ui.components.Page
 import com.pdcraft.zenezing.ui.components.PadGridMark
+import com.pdcraft.zenezing.ui.components.PageActionButton
 import com.pdcraft.zenezing.ui.components.TextRole
 import com.pdcraft.zenezing.ui.markers.UiLog
 import com.pdcraft.zenezing.ui.markers.rememberUiLineWriter
@@ -23,6 +25,9 @@ import com.pdcraft.zenezing.ui.resources.Res
 import com.pdcraft.zenezing.ui.resources.about_app_licence
 import com.pdcraft.zenezing.ui.resources.about_dedication
 import com.pdcraft.zenezing.ui.resources.about_licences_heading
+import com.pdcraft.zenezing.ui.resources.about_privacy_body
+import com.pdcraft.zenezing.ui.resources.about_privacy_heading
+import com.pdcraft.zenezing.ui.resources.about_privacy_link
 import com.pdcraft.zenezing.ui.resources.about_signature_greeting
 import com.pdcraft.zenezing.ui.resources.about_signature_name
 import com.pdcraft.zenezing.ui.resources.about_sounds_body
@@ -41,7 +46,10 @@ import org.jetbrains.compose.resources.stringResource
 /** The full third-party software licence texts (Compose resource file; the app ships no other copy). */
 private const val THIRD_PARTY_NOTICES_PATH = "files/licences.txt"
 
-/** About screen: pad mark, name, version, dedication, the app's licence, then the third-party licences; Back returns. */
+/** The privacy policy page (GitHub Pages of the public repo, `docs/privacy/index.html`). */
+private const val PRIVACY_POLICY_URL = "https://pd-craft.github.io/zenezing/privacy/"
+
+/** About screen: pad mark, name, version, dedication, the app's licence, privacy, then the third-party licences; Back returns. */
 @Composable
 fun AboutScreen(
     appInfo: AppInfo,
@@ -88,6 +96,8 @@ fun AboutScreen(
                 AppText(shown(stringResource(Res.string.about_app_licence)), TextRole.Body)
             }
             Divider()
+            AboutPrivacy(uiLog = uiLog, shown = shown)
+            Divider()
             AppText(shown(stringResource(Res.string.about_third_party_title)), TextRole.Title)
             Column(verticalArrangement = Arrangement.spacedBy(spacing.small)) {
                 AppText(shown(stringResource(Res.string.about_sounds_heading)), TextRole.Heading)
@@ -117,3 +127,25 @@ private fun AboutAppInfo(appInfo: AppInfo, shown: (String) -> String) {
     }
 }
 
+@Composable
+private fun AboutPrivacy(uiLog: UiLog?, shown: (String) -> String) {
+    val spacing = AppTheme.values.spacing
+    val uriHandler = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.small)) {
+        AppText(shown(stringResource(Res.string.about_privacy_heading)), TextRole.Heading)
+        AppText(shown(stringResource(Res.string.about_privacy_body)), TextRole.Body)
+        PageActionButton(
+            text = shown(stringResource(Res.string.about_privacy_link)),
+            onClick = {
+                // The Android handler throws this when no app opens web links; the tap then does nothing.
+                try {
+                    uriHandler.openUri(PRIVACY_POLICY_URL)
+                } catch (_: IllegalArgumentException) {
+                    uiLog?.write("aboutPrivacy: no app opens the link")
+                }
+            },
+            modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "aboutPrivacy"),
+            style = ButtonStyle.Secondary,
+        )
+    }
+}
