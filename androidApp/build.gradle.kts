@@ -101,7 +101,7 @@ android {
         applicationId = "com.pdcraft.zenezing"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 1
+        versionCode = 2
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
         // Start extras, the action log and (from the trace step) the trace: debug and measure builds only.
