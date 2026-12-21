@@ -31,7 +31,6 @@ class PadFormsTests {
             val radii = PadForms.radii(form)
             val width = extent(radii, PadForms::rayX)
             val height = extent(radii, PadForms::rayY)
-            // The bell's hanger pokes 2 % of the half side past the unit cell, as drawn in the mock-ups.
             assertTrue(maxOf(width, height) <= PadForms.FORM_SIZE + SPAN_TOLERANCE, "$form $width × $height")
             assertEquals(PadForms.FORM_SIZE, maxOf(width, height), SPAN_TOLERANCE, "$form $width × $height")
             assertTrue(minOf(width, height) >= MIN_SPAN, "$form $width × $height")
@@ -81,17 +80,24 @@ class PadFormsTests {
     }
 
     @Test
-    fun FormsByPitchClass_AsTheMockUps_SharpsTakeTheNaturalBelow() {
+    fun FormsByPitchClass_OnePerPitchClass_AsTheOwnerPicked() {
         val expected =
             listOf(
-                PadForm.Bauble, PadForm.Bauble, PadForm.Gingerbread, PadForm.Gingerbread, PadForm.Star, PadForm.Tree, PadForm.Tree,
-                PadForm.Snowflake, PadForm.Snowflake, PadForm.Bell, PadForm.Bell, PadForm.Gift,
+                PadForm.Snowman, PadForm.Bow, PadForm.Gingerbread, PadForm.Candle, PadForm.Star, PadForm.Tree, PadForm.Pinecone,
+                PadForm.Snowflake, PadForm.Reindeer, PadForm.Bell, PadForm.Heart, PadForm.House,
             )
         assertEquals(expected, (0 until 12).map(PadForms::formOf))
-        assertEquals(PadForm.Bauble, PadForms.formOf(12))
+        assertEquals(PadForm.Snowman, PadForms.formOf(12))
+        assertEquals(PadForm.House, PadForms.formOf(-1))
     }
 
-    // The star and the bauble differ (no form is a copy of another).
+    // The art is star-shaped: casting at a tenth of a degree finds one crossing per ray (castRadii checks it).
+    @Test
+    fun EveryForm_EveryFineRay_CrossesItsOutlineOnce() {
+        for (form in PadForm.entries) assertEquals(FINE_RAYS, PadForms.unitRadii(form, FINE_RAYS).size, "$form")
+    }
+
+    // No form is a copy of another.
     @Test
     fun TheForms_AreDistinct() {
         val forms = PadForm.entries.map { PadForms.radii(it).toList() }
@@ -110,8 +116,9 @@ class PadFormsTests {
         // The samples miss a form's extreme point by up to a few per cent of the half side.
         const val SPAN_TOLERANCE = 0.06f
         const val SQRT2 = 1.4142135f
-        // The narrowest form side (the bauble's width, 0.9 of the cell before scaling).
-        const val MIN_SPAN = 0.6f
+        const val FINE_RAYS = 3600
+        // The narrowest form side: the candle's width, about 0.39 of the pad.
+        const val MIN_SPAN = 0.35f
         // In parts of the pad's half side: 0.005 is a quarter of a per cent of the pad.
         const val CENTRE_TOLERANCE = 0.005f
     }

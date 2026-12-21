@@ -20,7 +20,7 @@ class FilePresetStoreTests {
     private val rows = ParameterCatalogue.rows
 
     @Test
-    fun FirstStart_WithoutFile_WritesFactoryLibraryWithMidHandpanActive() = runTest {
+    fun FirstStart_WithoutFile_WritesFactoryLibraryWithRecorderActive() = runTest {
         val fs = InMemoryPresetFileSystem()
         val logs = ArrayList<String>()
         val store = FilePresetStore(fs, rows, log = logs::add)
@@ -28,7 +28,7 @@ class FilePresetStoreTests {
         val result = store.load()
         assertEquals(PresetLoadSource.Factory, result.source)
         assertEquals(FactoryPresets.defaultLibrary().presets.size, result.library.presets.size)
-        assertEquals(FactoryPresets.ID_MID_HANDPAN, result.library.activeId)
+        assertEquals(FactoryPresets.ID_RECORDER, result.library.activeId)
         assertTrue(result.library.presets.all { it.pinned })
         assertTrue(fs.exists(FilePresetStore.FILE_NAME))
         assertTrue(logs.any { it.startsWith("ZENEZING presets: loaded source=factory") })
@@ -41,8 +41,8 @@ class FilePresetStoreTests {
         val initial = store.load().library
         val edited =
             initial.copy(
-                activeId = FactoryPresets.ID_SAPE,
-                presets = initial.presets.map { if (it.id == FactoryPresets.ID_SAPE) it.copy(rows = mapOf("delay.mix" to 35f)) else it },
+                activeId = FactoryPresets.ID_CELLO,
+                presets = initial.presets.map { if (it.id == FactoryPresets.ID_CELLO) it.copy(rows = mapOf("delay.mix" to 35f)) else it },
             )
         assertTrue(store.save(edited, sequence = 1L))
 
@@ -55,7 +55,7 @@ class FilePresetStoreTests {
     fun NewerSchema_UntouchedOnSave() = runTest {
         val fs = InMemoryPresetFileSystem()
         val rawNewer =
-            """{"schemaVersion":2,"activeId":"factory-mid-handpan","presets":[{"id":"factory-mid-handpan","nameKind":"factory","nameBank":"mid-handpan","pinned":true,"bank":"mid-handpan"}]}"""
+            """{"schemaVersion":2,"activeId":"factory-recorder","presets":[{"id":"factory-recorder","nameKind":"factory","nameBank":"recorder","pinned":true,"bank":"recorder"}]}"""
         fs.files[FilePresetStore.FILE_NAME] = rawNewer
         val store = FilePresetStore(fs, rows)
 

@@ -50,11 +50,11 @@ class GestureMathTests {
     }
 
     @Test
-    fun GestureSpan_DefaultLong_WireKeysRoundTrip_UnknownReadsDefault() {
-        assertEquals(GestureSpan.Long, GestureSpan.DEFAULT)
+    fun GestureSpan_DefaultMedium_WireKeysRoundTrip_UnknownReadsDefault() {
+        assertEquals(GestureSpan.Medium, GestureSpan.DEFAULT)
         for (span in GestureSpan.entries) assertEquals(span, GestureSpan.fromWireKey(span.wireKey))
-        assertEquals(GestureSpan.Long, GestureSpan.fromWireKey(null))
-        assertEquals(GestureSpan.Long, GestureSpan.fromWireKey("normal"))
+        assertEquals(GestureSpan.Medium, GestureSpan.fromWireKey(null))
+        assertEquals(GestureSpan.Medium, GestureSpan.fromWireKey("normal"))
     }
 
     @Test

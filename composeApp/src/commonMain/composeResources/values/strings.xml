@@ -2,9 +2,19 @@
     <string name="no_samples">No samples in this build</string>
     <string name="bank_loading">Loading sounds…</string>
     <string name="bank_failed">These sounds did not load</string>
-    <string name="bank_mid_handpan">Mid Handpan</string>
-    <string name="bank_sape">Sape</string>
-    <string name="bank_electro_flute">Electro Flute</string>
+    <string name="bank_piano">Grand Piano</string>
+    <string name="bank_xylophone">Xylophone</string>
+    <string name="bank_tubular_bells">Tubular Bells</string>
+    <string name="bank_hand_chimes">Hand Chimes</string>
+    <string name="bank_tubular_glockenspiel">Tubular Glockenspiel</string>
+    <string name="bank_kit_bells">Jingle Kit</string>
+    <string name="bank_recorder">Recorders</string>
+    <string name="bank_harmonica">Harmonica</string>
+    <string name="bank_saxello">Saxello</string>
+    <string name="bank_dan_tranh">Dan Tranh</string>
+    <string name="bank_cello">Cello Section</string>
+    <string name="bank_trombone">Old Trombone</string>
+    <string name="bank_kit_fun">Fun Kit</string>
     <string name="preset_default_name">Preset %1$s</string>
     <string name="fx_pitch_title">Pitch</string>
     <string name="fx_delay_title">Delay</string>
@@ -250,7 +260,7 @@
     <string name="settings_cpu_readout_label">CPU readout</string>
     <string name="instrument_cpu_readout">CPU %1$s % · audio %2$s %</string>
     <string name="settings_about_label">About</string>
-    <string name="settings_about_caption">Version and open-source licences</string>
+    <string name="settings_about_caption">Version and licences</string>
     <string name="settings_reset_current_label">Reset this Sound</string>
     <string name="settings_reset_current_title">Reset this Sound?</string>
     <string name="settings_reset_current_text">The playing Sound goes back to its factory values.</string>
@@ -261,6 +271,13 @@
     <string name="settings_import_state_label">Import state</string>
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s (%2$s)</string>
-    <string name="about_licences_heading">Open-source licences</string>
-    <string name="about_licences_body">Oboe — Apache License 2.0\nKotlin &amp; Compose Multiplatform — Apache License 2.0\nAndroidX Activity &amp; DataStore — Apache License 2.0\nOkio — Apache License 2.0</string>
+    <string name="about_dedication">Zenezing is a Christmas present, wrapped with love for my family, my friends and everyone who loves music, and most of all for my wife: a thank-you for her patience and support.\nThere are no ads and no costs, and nothing ever leaves your phone. All you need is your phone and a little holiday spirit.\nHappy playing!</string>
+    <string name="about_signature_greeting">Boldog karácsonyt!</string>
+    <string name="about_signature_name">— Peti</string>
+    <string name="about_licences_heading">Zenezing licence</string>
+    <string name="about_app_licence">Zenezing is free: a little musical gift for everyone. Its source code is available under the PolyForm Noncommercial License 1.0.0: you may use, study, change and share it for non-commercial purposes; selling it or making money with it is not allowed. Every graphic in the app, the SVG pad forms and icons included, is original work made for Zenezing. The name Zenezing and its icon are not covered by this licence. Music you make with Zenezing is yours.</string>
+    <string name="about_sounds_heading">Sounds</string>
+    <string name="about_sounds_body">The sounds come from two free collections by Versilian Studios / Sam Gossner, both CC0 1.0 (public domain).\nVSCO 2 Community Edition: https://github.com/sgossner/VSCO-2-CE (homepage: https://versilian-studios.com/vsco-community/)\nVersilian Community Sample Library (VCSL): https://github.com/sgossner/VCSL</string>
+    <string name="about_third_party_title">Third-party licences</string>
+    <string name="about_third_party_heading">Software</string>
 </resources>

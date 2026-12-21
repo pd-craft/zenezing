@@ -18,7 +18,7 @@ class BankSpinnerTests {
     private val other = PresetId("other")
 
     private fun favourite(id: PresetId): PresetDocument =
-        PresetDocument(id = id, name = PresetName.Typed("Sape"), pinned = true, bank = kit)
+        PresetDocument(id = id, name = PresetName.Typed("Cello"), pinned = true, bank = kit)
 
     @Test
     fun Loading_IsEveryBankStateBeforeItsReadyOrFailedResult() {

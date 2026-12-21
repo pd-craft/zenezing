@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "activeId": "factory-mid-handpan",
+  "activeId": "factory-recorder",
   "presets": [
     {
-      "id": "factory-mid-handpan",
+      "id": "factory-recorder",
       "nameKind": "factory",
-      "nameBank": "mid-handpan",
+      "nameBank": "recorder",
       "pinned": true,
-      "bank": "mid-handpan",
+      "bank": "recorder",
       "rows": {},
       "visibleFxTabs": ["input", "output"],
       "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
@@ -21,11 +21,11 @@
       "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
     },
     {
-      "id": "factory-sape",
+      "id": "factory-cello",
       "nameKind": "factory",
-      "nameBank": "sape",
+      "nameBank": "cello",
       "pinned": true,
-      "bank": "sape",
+      "bank": "cello",
       "rows": {},
       "visibleFxTabs": ["input", "output"],
       "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
@@ -39,11 +39,11 @@
       "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
     },
     {
-      "id": "factory-electro-flute",
+      "id": "factory-hand-chimes",
       "nameKind": "factory",
-      "nameBank": "electro-flute",
+      "nameBank": "hand-chimes",
       "pinned": true,
-      "bank": "electro-flute",
+      "bank": "hand-chimes",
       "rows": {},
       "visibleFxTabs": ["input", "output"],
       "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
@@ -57,11 +57,11 @@
       "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
     },
     {
-      "id": "factory-mid-handpan-shimmer",
+      "id": "factory-tubular-glockenspiel-shimmer",
       "nameKind": "factory",
-      "nameBank": "mid-handpan",
+      "nameBank": "tubular-glockenspiel",
       "pinned": true,
-      "bank": "mid-handpan",
+      "bank": "tubular-glockenspiel",
       "rows": { "shimmer.amount": 70, "reverb.mix": 60 },
       "visibleFxTabs": ["input", "shimmer", "reverb", "output"],
       "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },

@@ -7,7 +7,7 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.ui.resources.Res
-import com.pdcraft.zenezing.ui.resources.bank_electro_flute
+import com.pdcraft.zenezing.ui.resources.bank_tubular_glockenspiel
 import com.pdcraft.zenezing.ui.theme.AppTheme
 import com.pdcraft.zenezing.ui.theme.atHeadroom
 import org.jetbrains.compose.resources.stringResource
@@ -40,7 +40,7 @@ private fun FxListProHeadroomPreview() {
             dispatch = {},
             view = PlayView.Pro,
             shown = ::atHeadroom,
-            currentBankName = stringResource(Res.string.bank_electro_flute),
+            currentBankName = stringResource(Res.string.bank_tubular_glockenspiel),
             onOpenInstrument = {},
             uiLog = null,
             modifier = Modifier,

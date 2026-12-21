@@ -2,6 +2,7 @@ package com.pdcraft.zenezing.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 
@@ -32,6 +33,8 @@ class AppTextStyles(
     val caption: TextStyle,
     /** A one-character symbol on a control (the stepper's − and +, a row's open arrow). */
     val symbol: TextStyle,
+    /** A personal sign-off, such as the greeting and name under About's dedication. */
+    val signature: TextStyle,
 )
 
 internal fun textStylesFor(type: AppTypeScale, colors: AppColors, readoutColor: Color, readoutWeight: FontWeight): AppTextStyles {
@@ -50,5 +53,6 @@ internal fun textStylesFor(type: AppTypeScale, colors: AppColors, readoutColor: 
         hint = style(type.caption, colors.muted),
         caption = style(type.caption, colors.text),
         symbol = style(type.title, colors.text),
+        signature = style(type.control, colors.text).copy(fontStyle = FontStyle.Italic),
     )
 }

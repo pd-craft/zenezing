@@ -92,10 +92,10 @@ class GestureStateTests {
     }
 
     @Test
-    fun Moves_DefaultLong_EachGestureLengthScalesTheSpan() {
+    fun Moves_DefaultMedium_EachGestureLengthScalesTheSpan() {
         val oneSpan = ZONE_DP + SPAN_DP
-        assertEquals(GestureSpan.Long, factory().settings.gestureSpan)
-        assertEquals(0.5f, factory().down().move(dx = oneSpan, dy = 0f).gesture.x, 1e-6f)
+        assertEquals(GestureSpan.Medium, factory().settings.gestureSpan)
+        assertEquals(1f / 1.5f, factory().down().move(dx = oneSpan, dy = 0f).gesture.x, 1e-6f)
         val short = factory().then(SetGestureSpan(GestureSpan.Short, user)).down().move(dx = oneSpan, dy = 0f)
         assertEquals(1f, short.gesture.x, 1e-6f)
         val extraLong = factory().then(SetGestureSpan(GestureSpan.ExtraLong, user)).down().move(dx = oneSpan, dy = 0f)
@@ -182,7 +182,7 @@ class GestureStateTests {
     @Test
     fun PresetAppliedWithAFingerDown_GetsNoLaneWriteFromTheOldDrag() {
         val sliding = factory().down().move(dx = full, dy = 0f)
-        val switched = applied(sliding, SelectPreset(FactoryPresets.ID_SAPE, user))
+        val switched = applied(sliding, SelectPreset(FactoryPresets.ID_CELLO, user))
         assertIs<GestureState.Released>(switched.gesture)
         assertEquals(0f, switched.gesture.x)
         assertSame(Result.NoChange, reduce(switched, GestureMoved(1L, 400f, 100f, user)))

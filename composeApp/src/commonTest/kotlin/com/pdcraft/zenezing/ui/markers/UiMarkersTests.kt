@@ -16,8 +16,8 @@ class UiMarkersTests {
     @Test
     fun Marker_TargetLine() {
         assertEquals(
-            "ZENEZING ui: target name=bankRow.sape x=120.5 y=600.0 w=300 h=96",
-            targetMarker(name = "bankRow.sape", screenX = 120.5f, screenY = 600f, width = 300, height = 96),
+            "ZENEZING ui: target name=bankRow.cello x=120.5 y=600.0 w=300 h=96",
+            targetMarker(name = "bankRow.cello", screenX = 120.5f, screenY = 600f, width = 300, height = 96),
         )
     }
 }

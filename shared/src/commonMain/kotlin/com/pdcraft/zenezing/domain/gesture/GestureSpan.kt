@@ -16,8 +16,8 @@ enum class GestureSpan(val wireKey: String, multiplier: Float) {
     val spanDp: Float = GestureMath.SPAN_DP * multiplier
 
     companion object {
-        /** The length a fresh install and a missing or unknown stored value get (owner 2026-12-17). */
-        val DEFAULT = Long
+        /** The length a fresh install and a missing or unknown stored value get (owner 2026-12-21). */
+        val DEFAULT = Medium
 
         /** The length persisted as [wireKey]; [DEFAULT] for a missing or unknown key. */
         fun fromWireKey(wireKey: String?): GestureSpan = entries.firstOrNull { it.wireKey == wireKey } ?: DEFAULT

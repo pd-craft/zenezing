@@ -38,7 +38,7 @@ class PresetDocumentTests {
                             id = PresetId("p2"),
                             name = PresetName.Default(2),
                             pinned = true,
-                            bank = BankId("sape"),
+                            bank = BankId("cello"),
                             rows = mapOf("chorus.mix" to 55f),
                             visibleFxTabs = setOf(FxCardId.Input),
                             pitch = PitchState(transpose = 2, octave = -1, fineTuneCents = -25),
@@ -47,7 +47,7 @@ class PresetDocumentTests {
                             id = PresetId("p3"),
                             name = PresetName.Typed("Warm Space"),
                             pinned = false,
-                            bank = BankId("electro-flute"),
+                            bank = BankId("hand-chimes"),
                             rows = mapOf("master.volume" to -6.5f),
                             visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                             pitch = PitchState(),
@@ -57,7 +57,7 @@ class PresetDocumentTests {
         val encoded = PresetCodec.encodeLibrary(lib)
         // Factory and Default names are stored as keys only, never English display text.
         assertFalse(encoded.contains("Preset 2"))
-        assertFalse(encoded.contains("Mid Handpan"))
+        assertFalse(encoded.contains("Recorders"))
         assertTrue(encoded.contains(""""nameKind":"factory""""))
         assertTrue(encoded.contains(""""nameKind":"default""""))
         assertTrue(encoded.contains(""""nameText":"Warm Space""""))
@@ -100,7 +100,7 @@ class PresetDocumentTests {
                   "nameKind": "typed",
                   "nameText": "Future",
                   "pinned": true,
-                  "bank": "mid-handpan",
+                  "bank": "recorder",
                   "rows": { "delay.mix": 25, "future.param": 0.75 },
                   "visibleFxTabs": ["input", "future_card", "output"],
                   "pitch": { "transpose": 1, "octave": 0, "fineTuneCents": -5 },
@@ -135,9 +135,9 @@ class PresetDocumentTests {
                 {
                   "id": "p1",
                   "nameKind": "factory",
-                  "nameBank": "mid-handpan",
+                  "nameBank": "recorder",
                   "pinned": true,
-                  "bank": "mid-handpan",
+                  "bank": "recorder",
                   "rows": {
                     "output.lowcut": 1,
                     "output.limiter": 0,
@@ -169,7 +169,7 @@ class PresetDocumentTests {
                   "nameKind": "default",
                   "nameNumber": 1,
                   "pinned": true,
-                  "bank": "mid-handpan"
+                  "bank": "recorder"
                 }
               ]
             }
@@ -186,8 +186,8 @@ class PresetDocumentTests {
         assertIs<PresetDecodeResult.Invalid>(PresetCodec.decodeLibrary("""{"schemaVersion":1,"presets":[]}""", rows))
         val dupIds =
             """{"schemaVersion":1,"activeId":"a","presets":[
-              {"id":"a","nameKind":"default","nameNumber":1,"pinned":true,"bank":"mid-handpan"},
-              {"id":"a","nameKind":"default","nameNumber":2,"pinned":false,"bank":"sape"}
+              {"id":"a","nameKind":"default","nameNumber":1,"pinned":true,"bank":"recorder"},
+              {"id":"a","nameKind":"default","nameNumber":2,"pinned":false,"bank":"cello"}
             ]}"""
         assertIs<PresetDecodeResult.Invalid>(PresetCodec.decodeLibrary(dupIds, rows))
         val oversized = " ".repeat(PresetLibrary.MAX_FILE_BYTES + 1)
@@ -207,7 +207,7 @@ class PresetDocumentTests {
                   "nameKind": "default",
                   "nameNumber": 1,
                   "pinned": true,
-                  "bank": "mid-handpan",
+                  "bank": "recorder",
                   "rows": { "delay.mix": 999, "delay.feedback": -10 },
                   "pitch": { "transpose": 99, "octave": -9, "fineTuneCents": 200 }
                 }

@@ -20,17 +20,17 @@ class FactoryPresetsTests {
 
     @Test
     fun FillUp_PreC9FileWithThreeFavourites_AppendsTheFourthAfterOwnSounds() {
-        val file = PresetLibrary(activeId = FactoryPresets.ID_MID_HANDPAN, presets = factory.presets.take(3) + own)
+        val file = PresetLibrary(activeId = FactoryPresets.ID_RECORDER, presets = factory.presets.take(3) + own)
 
         val filled = FactoryPresets.fillUpFavourites(file, factory)
 
         val expectedIds =
             listOf(
-                FactoryPresets.ID_MID_HANDPAN,
-                FactoryPresets.ID_SAPE,
-                FactoryPresets.ID_ELECTRO_FLUTE,
+                FactoryPresets.ID_RECORDER,
+                FactoryPresets.ID_CELLO,
+                FactoryPresets.ID_HAND_CHIMES,
                 own.id,
-                FactoryPresets.ID_MID_HANDPAN_SHIMMER,
+                FactoryPresets.ID_TUBULAR_GLOCKENSPIEL_SHIMMER,
             )
         assertEquals(expectedIds, filled.presets.map { it.id })
         assertEquals(factory.presets.map { it.id }, filled.pinnedPresets().map { it.id })
@@ -41,7 +41,7 @@ class FactoryPresetsTests {
     fun FillUp_UnpinnedFactoryFavourite_IsPinnedInPlace() {
         val file =
             PresetLibrary(
-                activeId = FactoryPresets.ID_MID_HANDPAN,
+                activeId = FactoryPresets.ID_RECORDER,
                 presets =
                     listOf(
                         factory.presets[0],

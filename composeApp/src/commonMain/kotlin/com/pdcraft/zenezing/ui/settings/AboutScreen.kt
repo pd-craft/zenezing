@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.ui.components.AppText
@@ -19,15 +20,28 @@ import com.pdcraft.zenezing.ui.markers.UiLog
 import com.pdcraft.zenezing.ui.markers.rememberUiLineWriter
 import com.pdcraft.zenezing.ui.markers.uiTarget
 import com.pdcraft.zenezing.ui.resources.Res
-import com.pdcraft.zenezing.ui.resources.about_licences_body
+import com.pdcraft.zenezing.ui.resources.about_app_licence
+import com.pdcraft.zenezing.ui.resources.about_dedication
 import com.pdcraft.zenezing.ui.resources.about_licences_heading
+import com.pdcraft.zenezing.ui.resources.about_signature_greeting
+import com.pdcraft.zenezing.ui.resources.about_signature_name
+import com.pdcraft.zenezing.ui.resources.about_sounds_body
+import com.pdcraft.zenezing.ui.resources.about_sounds_heading
+import com.pdcraft.zenezing.ui.resources.about_third_party_heading
+import com.pdcraft.zenezing.ui.resources.about_third_party_title
 import com.pdcraft.zenezing.ui.resources.about_title
 import com.pdcraft.zenezing.ui.resources.about_version
 import com.pdcraft.zenezing.ui.resources.common_back
 import com.pdcraft.zenezing.ui.theme.AppTheme
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
-/** About screen: placeholder geometric 3×3 pad mark, app name, version, and open-source notices; Back returns to Settings. */
+/** The full third-party software licence texts (Compose resource file; the app ships no other copy). */
+private const val THIRD_PARTY_NOTICES_PATH = "files/licences.txt"
+
+/** About screen: pad mark, name, version, dedication, the app's licence, then the third-party licences; Back returns. */
 @Composable
 fun AboutScreen(
     appInfo: AppInfo,
@@ -52,19 +66,47 @@ fun AboutScreen(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(spacing.large),
-            verticalArrangement = Arrangement.spacedBy(spacing.medium),
+            verticalArrangement = Arrangement.spacedBy(spacing.large),
             horizontalAlignment = Alignment.Start,
         ) {
             PadGridMark()
             AboutAppInfo(appInfo = appInfo, shown = shown)
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.medium)) {
+                AppText(shown(stringResource(Res.string.about_dedication)), TextRole.Body)
+                Column(
+                    modifier = Modifier.align(Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(spacing.labelGap),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    AppText(shown(stringResource(Res.string.about_signature_greeting)), TextRole.Signature)
+                    AppText(shown(stringResource(Res.string.about_signature_name)), TextRole.Signature)
+                }
+            }
             Divider()
             Column(verticalArrangement = Arrangement.spacedBy(spacing.small)) {
                 AppText(shown(stringResource(Res.string.about_licences_heading)), TextRole.Heading)
-                AppText(shown(stringResource(Res.string.about_licences_body)), TextRole.Body)
+                AppText(shown(stringResource(Res.string.about_app_licence)), TextRole.Body)
+            }
+            Divider()
+            AppText(shown(stringResource(Res.string.about_third_party_title)), TextRole.Title)
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.small)) {
+                AppText(shown(stringResource(Res.string.about_sounds_heading)), TextRole.Heading)
+                AppText(shown(stringResource(Res.string.about_sounds_body)), TextRole.Body)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.small)) {
+                AppText(shown(stringResource(Res.string.about_third_party_heading)), TextRole.Heading)
+                rememberThirdPartyNotices()?.let { AppText(it, TextRole.Hint) }
             }
         }
     }
 }
+
+/** The notices file, read on [ioDispatcher] (the resource reader reads on its caller's thread); null until read. */
+@Composable
+private fun rememberThirdPartyNotices(ioDispatcher: CoroutineDispatcher = Dispatchers.IO): String? =
+    produceState<String?>(initialValue = null) {
+        value = withContext(ioDispatcher) { Res.readBytes(THIRD_PARTY_NOTICES_PATH).decodeToString() }
+    }.value
 
 @Composable
 private fun AboutAppInfo(appInfo: AppInfo, shown: (String) -> String) {

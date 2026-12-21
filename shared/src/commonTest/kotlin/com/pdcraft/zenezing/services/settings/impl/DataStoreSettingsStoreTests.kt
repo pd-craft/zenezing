@@ -134,18 +134,18 @@ class DataStoreSettingsStoreTests {
             assertEquals(PadLayoutMode.Grid3x3, result.stored.settings.padLayout)
             // A missing key reads as off (owner 2026-12-17, P11 phone test).
             assertFalse(result.stored.settings.showNoteLabels)
-            assertEquals(GestureSpan.Long, result.stored.settings.gestureSpan)
+            assertEquals(GestureSpan.Medium, result.stored.settings.gestureSpan)
         }
 
-    // A file saved before the gesture length existed has no key, one saved by the two-step build may hold "normal": both read as Long.
+    // A file saved before the gesture length existed has no key, one saved by the two-step build may hold "normal": both read as Medium.
     @Test
-    fun MissingOrOldGestureSpan_ReadsAsLong() =
+    fun MissingOrOldGestureSpan_ReadsAsMedium() =
         runTest {
             val missing =
                 InMemoryPreferencesDataStore(
                     mutablePreferencesOf(KEY_SCHEMA_VERSION to DataStoreSettingsStore.SCHEMA_VERSION),
                 )
-            assertEquals(GestureSpan.Long, DataStoreSettingsStore(missing).load().stored.settings.gestureSpan)
+            assertEquals(GestureSpan.Medium, DataStoreSettingsStore(missing).load().stored.settings.gestureSpan)
             val old =
                 InMemoryPreferencesDataStore(
                     mutablePreferencesOf(
@@ -153,7 +153,7 @@ class DataStoreSettingsStoreTests {
                         KEY_GESTURE_SPAN to "normal",
                     ),
                 )
-            assertEquals(GestureSpan.Long, DataStoreSettingsStore(old).load().stored.settings.gestureSpan)
+            assertEquals(GestureSpan.Medium, DataStoreSettingsStore(old).load().stored.settings.gestureSpan)
         }
 
     // Each of the four steps survives a save and load under its own stored value.

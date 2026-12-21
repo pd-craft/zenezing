@@ -5,18 +5,38 @@ package com.pdcraft.zenezing.ui.instrument
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.pdcraft.zenezing.domain.bank.BANK_ELECTRO_FLUTE
-import com.pdcraft.zenezing.domain.bank.BANK_SAPE
+import com.pdcraft.zenezing.domain.bank.BANK_CELLO
+import com.pdcraft.zenezing.domain.bank.BANK_DAN_TRANH
+import com.pdcraft.zenezing.domain.bank.BANK_HAND_CHIMES
+import com.pdcraft.zenezing.domain.bank.BANK_HARMONICA
+import com.pdcraft.zenezing.domain.bank.BANK_KIT_BELLS
+import com.pdcraft.zenezing.domain.bank.BANK_KIT_FUN
+import com.pdcraft.zenezing.domain.bank.BANK_PIANO
+import com.pdcraft.zenezing.domain.bank.BANK_RECORDER
+import com.pdcraft.zenezing.domain.bank.BANK_SAXELLO
+import com.pdcraft.zenezing.domain.bank.BANK_TROMBONE
+import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_BELLS
+import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_GLOCKENSPIEL
+import com.pdcraft.zenezing.domain.bank.BANK_XYLOPHONE
 import com.pdcraft.zenezing.domain.bank.BankId
-import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.ui.components.RadioList
 import com.pdcraft.zenezing.ui.markers.UiLog
 import com.pdcraft.zenezing.ui.markers.rememberUiLineWriter
 import com.pdcraft.zenezing.ui.markers.uiTarget
 import com.pdcraft.zenezing.ui.resources.Res
-import com.pdcraft.zenezing.ui.resources.bank_electro_flute
-import com.pdcraft.zenezing.ui.resources.bank_mid_handpan
-import com.pdcraft.zenezing.ui.resources.bank_sape
+import com.pdcraft.zenezing.ui.resources.bank_cello
+import com.pdcraft.zenezing.ui.resources.bank_dan_tranh
+import com.pdcraft.zenezing.ui.resources.bank_hand_chimes
+import com.pdcraft.zenezing.ui.resources.bank_harmonica
+import com.pdcraft.zenezing.ui.resources.bank_kit_bells
+import com.pdcraft.zenezing.ui.resources.bank_kit_fun
+import com.pdcraft.zenezing.ui.resources.bank_piano
+import com.pdcraft.zenezing.ui.resources.bank_recorder
+import com.pdcraft.zenezing.ui.resources.bank_saxello
+import com.pdcraft.zenezing.ui.resources.bank_trombone
+import com.pdcraft.zenezing.ui.resources.bank_tubular_bells
+import com.pdcraft.zenezing.ui.resources.bank_tubular_glockenspiel
+import com.pdcraft.zenezing.ui.resources.bank_xylophone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -26,9 +46,19 @@ class BankChoice(val id: BankId, val name: StringResource)
 /** The banks in picker order; ids are the sample manifest's bank keys until presets list banks. */
 val BANK_CHOICES =
     listOf(
-        BankChoice(FIRST_BANK, Res.string.bank_mid_handpan),
-        BankChoice(BANK_SAPE, Res.string.bank_sape),
-        BankChoice(BANK_ELECTRO_FLUTE, Res.string.bank_electro_flute),
+        BankChoice(BANK_PIANO, Res.string.bank_piano),
+        BankChoice(BANK_XYLOPHONE, Res.string.bank_xylophone),
+        BankChoice(BANK_TUBULAR_BELLS, Res.string.bank_tubular_bells),
+        BankChoice(BANK_HAND_CHIMES, Res.string.bank_hand_chimes),
+        BankChoice(BANK_TUBULAR_GLOCKENSPIEL, Res.string.bank_tubular_glockenspiel),
+        BankChoice(BANK_KIT_BELLS, Res.string.bank_kit_bells),
+        BankChoice(BANK_RECORDER, Res.string.bank_recorder),
+        BankChoice(BANK_HARMONICA, Res.string.bank_harmonica),
+        BankChoice(BANK_SAXELLO, Res.string.bank_saxello),
+        BankChoice(BANK_DAN_TRANH, Res.string.bank_dan_tranh),
+        BankChoice(BANK_CELLO, Res.string.bank_cello),
+        BankChoice(BANK_TROMBONE, Res.string.bank_trombone),
+        BankChoice(BANK_KIT_FUN, Res.string.bank_kit_fun),
     )
 
 /** The name of the bank [current] as the picker shows it; null when no bank is chosen. */

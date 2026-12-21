@@ -7,15 +7,15 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A pad's Christmas form, by its pitch class: C bauble, D gingerbread man, E star, F tree, G snowflake, A bell, B gift. */
-enum class PadForm { Bauble, Gingerbread, Star, Tree, Snowflake, Bell, Gift }
+/** A pad's Christmas form, one per pitch class in this order from C to B (owner 2026-12-20). */
+enum class PadForm { Snowman, Bow, Gingerbread, Candle, Star, Tree, Pinecone, Snowflake, Reindeer, Bell, Heart, House }
 
 /**
  * Pad outlines as radii: every outline is star-shaped seen from the pad centre, so it is stored once as [RADII] radii at the fixed
  * angles 2π·i / [RADII] (y down), in parts of the pad's half width (x) and half height (y). A morph blends two outlines radius by
- * radius. Each outline is built once from convex parts (polygons, circles) or a superellipse: a ray's radius chains the parts' ray
- * intervals from the centre outward, so a part the centre cannot see drops out. Each form is centred in the pad by its outline's bounding
- * box (owner 2026-12-17, P13). Cold path except [morph].
+ * radius. Each form's outline is cast once from its art's path ([padFormArt]), which every ray from the centre crosses once; the square
+ * is built from convex parts (polygons, circles): a ray's radius chains the parts' ray intervals from the centre outward. Each form is
+ * centred in the pad by its outline's bounding box (owner 2026-12-17, P13). Cold path except [morph].
  */
 object PadForms {
     /** Outline samples per form (design: about 72), drawn as short curves through their midpoints (owner 2026-12-17, P18). */
@@ -23,13 +23,6 @@ object PadForms {
 
     /** A Christmas form spans this part of the pad's width and height (owner 2026-12-17); the square fills the pad. */
     const val FORM_SIZE = 0.7f
-
-    // Pitch class → form: the accidentals take the form of the natural below (their pads are a darker shade of it).
-    private val FORM_OF_PITCH_CLASS =
-        listOf(
-            PadForm.Bauble, PadForm.Bauble, PadForm.Gingerbread, PadForm.Gingerbread, PadForm.Star, PadForm.Tree, PadForm.Tree,
-            PadForm.Snowflake, PadForm.Snowflake, PadForm.Bell, PadForm.Bell, PadForm.Gift,
-        )
 
     // A ray that starts inside a part may touch the next one within this distance and still chain into it.
     private const val CHAIN_SLACK = 1e-6f
@@ -40,6 +33,15 @@ object PadForms {
     // Centring rounds: each samples the form again around the last bounding box's centre, which moves the samples a little.
     private const val CENTRING_ROUNDS = 3
 
+    // The art's viewBox is 0..100 on both axes: its centre and half side map to the unit cell's.
+    private const val VIEW_HALF = 50f
+
+    // Lines per cubic curve of the art when it is flattened.
+    private const val CURVE_STEPS = 16
+
+    // A path command letter or a number.
+    private val PATH_TOKEN = Regex("""[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?""")
+
     // The unit rays.
     private val RAY_X = FloatArray(RADII) { unitRayX(it, RADII) }
     private val RAY_Y = FloatArray(RADII) { unitRayY(it, RADII) }
@@ -47,7 +49,7 @@ object PadForms {
     private val UNIT_FORMS: Map<PadForm, FloatArray> = PadForm.entries.associateWith { unitRadii(it, RADII) }
 
     /** [pitchClass]'s form (0 = C … 11 = B). */
-    fun formOf(pitchClass: Int): PadForm = FORM_OF_PITCH_CLASS[pitchClass.mod(FORM_OF_PITCH_CLASS.size)]
+    fun formOf(pitchClass: Int): PadForm = PadForm.entries[pitchClass.mod(PadForm.entries.size)]
 
     /** [form]'s outline at [FORM_SIZE] of the pad: a new array the caller keeps. */
     fun radii(form: PadForm): FloatArray = UNIT_FORMS.getValue(form).let { unit -> FloatArray(RADII) { unit[it] * FORM_SIZE } }
@@ -73,20 +75,22 @@ object PadForms {
     /** The y part (down) of the unit ray at angle index [i]. */
     fun rayY(i: Int): Float = RAY_Y[i]
 
-    /** [form]'s unscaled outline at [count] angles 2π·i / count, centred by its own samples. */
+    /** [form]'s outline at [count] angles 2π·i / count, centred by its own samples, its larger side filling the unit cell. */
     internal fun unitRadii(form: PadForm, count: Int): FloatArray {
-        var centred = partsOf(form)
-        var radii = radiiOf(centred, count)
+        val polygon = polygonOf(padFormArt(form).path)
+        var cx = 0f
+        var cy = 0f
+        var radii = castRadii(polygon, cx, cy, count)
         repeat(CENTRING_ROUNDS) { _ ->
             val sampled = radii
             val xs = FloatArray(count) { unitRayX(it, count) * sampled[it] }
             val ys = FloatArray(count) { unitRayY(it, count) * sampled[it] }
-            val dx = -(xs.min() + xs.max()) / 2f
-            val dy = -(ys.min() + ys.max()) / 2f
-            centred = centred.map { part -> part.shifted(dx, dy) }
-            radii = radiiOf(centred, count)
+            cx += (xs.min() + xs.max()) / 2f
+            cy += (ys.min() + ys.max()) / 2f
+            radii = castRadii(polygon, cx, cy, count)
         }
-        return radii
+        val half = (0 until count).maxOf { max(abs(unitRayX(it, count) * radii[it]), abs(unitRayY(it, count) * radii[it])) }
+        return FloatArray(count) { radii[it] / half }
     }
 
     private fun unitRayX(i: Int, count: Int): Float = cos(2.0 * PI * i / count).toFloat()
@@ -101,82 +105,78 @@ object PadForms {
             r
         }
 
-    // The forms of the round 2 pictures, in the unit cell [-1, 1]² (y down).
-    @Suppress("MagicNumber") // The art's own proportions, in parts of the half side.
-    private fun partsOf(form: PadForm): List<Part> =
-        when (form) {
-            PadForm.Bauble -> listOf(Circle(0f, 0.1f, 0.9f), rect(-0.22f, -1f, 0.22f, -0.7f))
-            PadForm.Gingerbread -> {
-                val right =
-                    listOf(
-                        Polygon(floatArrayOf(0.2f, -0.34f, 0.8f, -0.32f, 0.8f, -0.02f, 0.2f, 0.08f)),
-                        Circle(0.8f, -0.17f, 0.165f),
-                        Polygon(floatArrayOf(0.02f, 0.3f, 0.42f, 0.26f, 0.68f, 0.78f, 0.3f, 0.9f)),
-                        Circle(0.5f, 0.81f, 0.18f),
-                    )
-                val body = listOf(Circle(0f, -0.64f, 0.32f), rect(-0.36f, -0.36f, 0.36f, 0.42f), Circle(0f, 0.1f, 0.44f))
-                body + right + right.map { it.mirrored() }
-            }
-            PadForm.Star -> starParts()
-            PadForm.Tree ->
-                listOf(
-                    Polygon(floatArrayOf(0f, -1f, 0.6f, -0.3f, -0.6f, -0.3f)),
-                    Polygon(floatArrayOf(0f, -0.6f, 0.84f, 0.25f, -0.84f, 0.25f)),
-                    Polygon(floatArrayOf(0f, -0.2f, 1f, 0.8f, -1f, 0.8f)),
-                    rect(-0.24f, 0.76f, 0.24f, 1f),
-                )
-            PadForm.Snowflake -> {
-                val parts = mutableListOf<Part>(Circle(0f, 0f, 0.36f))
-                for (k in 0 until 6) {
-                    val a = -PI / 2 + k * PI / 3
-                    parts += rect(0f, -0.1f, 0.84f, 0.1f).turned(a)
-                    parts += Circle((0.84 * cos(a)).toFloat(), (0.84 * sin(a)).toFloat(), 0.15f)
-                    parts += rect(0f, -0.075f, 0.52f, 0.075f).turned(a + PI / 6)
+    // The art's path as a closed polygon (x, y pairs) in the unit cell [-1, 1]² (y down), each cubic flattened to CURVE_STEPS lines.
+    private fun polygonOf(path: String): FloatArray {
+        val tokens = PATH_TOKEN.findAll(path).map { it.value }.toList()
+        val xy = ArrayList<Float>()
+        var next = 0
+        fun coordinate(): Float = (tokens[next++].toFloat() - VIEW_HALF) / VIEW_HALF
+        while (next < tokens.size) {
+            when (val command = tokens[next++]) {
+                "M", "L" -> {
+                    xy += coordinate()
+                    xy += coordinate()
                 }
-                parts
+                "C" -> {
+                    val x0 = xy[xy.size - 2]
+                    val y0 = xy[xy.size - 1]
+                    val x1 = coordinate()
+                    val y1 = coordinate()
+                    val x2 = coordinate()
+                    val y2 = coordinate()
+                    val x3 = coordinate()
+                    val y3 = coordinate()
+                    for (step in 1..CURVE_STEPS) {
+                        val t = step.toFloat() / CURVE_STEPS
+                        xy += cubic(x0, x1, x2, x3, t)
+                        xy += cubic(y0, y1, y2, y3, t)
+                    }
+                }
+                "Z" -> Unit
+                else -> error("unsupported path command $command")
             }
-            PadForm.Bell ->
-                listOf(
-                    Circle(0f, -0.28f, 0.62f),
-                    Polygon(floatArrayOf(-0.62f, -0.28f, 0.62f, -0.28f, 0.96f, 0.6f, -0.96f, 0.6f)),
-                    rect(-1f, 0.54f, 1f, 0.8f),
-                    Circle(0f, 0.86f, 0.14f),
-                    Circle(0f, -0.92f, 0.1f),
-                )
-            PadForm.Gift ->
-                listOf(
-                    rect(-0.78f, -0.3f, 0.78f, 0.92f),
-                    rect(-0.9f, -0.5f, 0.9f, -0.24f),
-                    Circle(-0.24f, -0.68f, 0.26f),
-                    Circle(0.24f, -0.68f, 0.26f),
-                    Circle(0f, -0.56f, 0.12f),
-                )
         }
-
-    // A fat five-point star stretched to fill the cell: a pentagon core and five tip triangles.
-    @Suppress("MagicNumber") // The star's own proportions.
-    private fun starParts(): List<Part> {
-        val inner = 0.64
-        val sx = 0.98 / cos(PI / 10)
-        val sy = 1.96 / (1 + cos(PI / 5))
-        val oy = sy - 0.98
-        fun x(r: Double, deg: Double) = (r * cos(deg * PI / 180) * sx).toFloat()
-        fun y(r: Double, deg: Double) = (r * sin(deg * PI / 180) * sy + oy).toFloat()
-        val tips = (0 until 5).map { k -> floatArrayOf(x(1.0, -90.0 + 72 * k), y(1.0, -90.0 + 72 * k)) }
-        val ins = (0 until 5).map { k -> floatArrayOf(x(inner, -54.0 + 72 * k), y(inner, -54.0 + 72 * k)) }
-        val core = Polygon(FloatArray(10) { ins[it / 2][it % 2] })
-        return listOf(core) + (0 until 5).map { k -> Polygon(ins[(k + 4) % 5] + tips[k] + ins[k]) }
+        return xy.toFloatArray()
     }
+
+    @Suppress("MagicNumber") // The cubic Bernstein weights.
+    private fun cubic(p0: Float, p1: Float, p2: Float, p3: Float, t: Float): Float {
+        val u = 1f - t
+        return u * u * u * p0 + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * p3
+    }
+
+    // Each unit ray's distance from (cx, cy) to the closed [polygon]; a ray must cross it exactly once (the art is star-shaped).
+    private fun castRadii(polygon: FloatArray, cx: Float, cy: Float, count: Int): FloatArray =
+        FloatArray(count) { i ->
+            val dx = cos(2.0 * PI * i / count)
+            val dy = sin(2.0 * PI * i / count)
+            val corners = polygon.size / 2
+            var hits = 0
+            var r = 0.0
+            for (k in 0 until corners) {
+                val ax = (polygon[2 * k] - cx).toDouble()
+                val ay = (polygon[2 * k + 1] - cy).toDouble()
+                val ex = polygon[2 * ((k + 1) % corners)] - cx - ax
+                val ey = polygon[2 * ((k + 1) % corners) + 1] - cy - ay
+                val denominator = dx * ey - dy * ex
+                if (abs(denominator) < PARALLEL) continue
+                // Along the ray (t) and along the edge (u), the edge's end belonging to the next edge.
+                val t = (ax * ey - ay * ex) / denominator
+                val u = (ax * dy - ay * dx) / denominator
+                if (t > 0.0 && u >= 0.0 && u < 1.0) {
+                    hits++
+                    r = t
+                }
+            }
+            check(hits == 1) { "ray $i of $count crosses the outline $hits times" }
+            r.toFloat()
+        }
 
     private fun rect(x0: Float, y0: Float, x1: Float, y1: Float) = Polygon(floatArrayOf(x0, y0, x1, y0, x1, y1, x0, y1))
 
     /** A convex part of an outline: the stretch of the unit ray ([dx], [dy]) inside it as (near, far), or null when it misses. */
     private sealed interface Part {
         fun interval(dx: Float, dy: Float): Pair<Float, Float>?
-
-        fun mirrored(): Part
-
-        fun shifted(dx: Float, dy: Float): Part
     }
 
     private class Circle(val cx: Float, val cy: Float, val r: Float) : Part {
@@ -187,10 +187,6 @@ object PadForms {
             val s = sqrt(disc)
             return if (b + s <= 0f) null else Pair(max(0f, b - s), b + s)
         }
-
-        override fun mirrored(): Part = Circle(-cx, cy, r)
-
-        override fun shifted(dx: Float, dy: Float): Part = Circle(cx + dx, cy + dy, r)
     }
 
     /** A convex polygon, its corners as x, y pairs. */
@@ -226,16 +222,6 @@ object PadForms {
                 if (nd > 0f) far = minOf(far, na / nd) else near = max(near, na / nd)
             }
             return if (near <= far) Pair(near, far) else null
-        }
-
-        override fun mirrored(): Part = Polygon(FloatArray(xy.size) { if (it % 2 == 0) -xy[it] else xy[it] })
-
-        override fun shifted(dx: Float, dy: Float): Part = Polygon(FloatArray(xy.size) { xy[it] + if (it % 2 == 0) dx else dy })
-
-        fun turned(angle: Double): Polygon {
-            val c = cos(angle).toFloat()
-            val s = sin(angle).toFloat()
-            return Polygon(FloatArray(xy.size) { if (it % 2 == 0) xy[it] * c - xy[it + 1] * s else xy[it - 1] * s + xy[it] * c })
         }
     }
 }

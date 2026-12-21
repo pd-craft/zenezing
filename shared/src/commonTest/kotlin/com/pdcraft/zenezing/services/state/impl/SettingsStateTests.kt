@@ -187,8 +187,8 @@ class SettingsStateTests {
     @Test
     fun GestureSpan_SetAndLoad() {
         val initial = State.initial(ParameterCatalogue.rows)
-        assertEquals(GestureSpan.Long, initial.settings.gestureSpan)
-        assertSame(Result.NoChange, reduce(initial, SetGestureSpan(GestureSpan.Long, ActionSource.User)))
+        assertEquals(GestureSpan.Medium, initial.settings.gestureSpan)
+        assertSame(Result.NoChange, reduce(initial, SetGestureSpan(GestureSpan.Medium, ActionSource.User)))
         val extraLong = assertIs<Result.Applied>(reduce(initial, SetGestureSpan(GestureSpan.ExtraLong, ActionSource.User))).state
         assertEquals(GestureSpan.ExtraLong, extraLong.settings.gestureSpan)
         assertSame(Result.NoChange, reduce(extraLong, SetGestureSpan(GestureSpan.ExtraLong, ActionSource.User)))

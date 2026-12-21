@@ -4,7 +4,20 @@ package com.pdcraft.zenezing.domain.bank
 @JvmInline
 value class BankId(val value: String)
 
-/** The POC sample bank keys; [FIRST_BANK] is active on first start. */
-val FIRST_BANK = BankId("mid-handpan")
-val BANK_SAPE = BankId("sape")
-val BANK_ELECTRO_FLUTE = BankId("electro-flute")
+/** The sample bank keys (VSCO 2 CE and VCSL); [FIRST_BANK] is active on first start. */
+val BANK_PIANO = BankId("piano")
+val BANK_XYLOPHONE = BankId("xylophone")
+val BANK_TUBULAR_BELLS = BankId("tubular-bells")
+val BANK_HAND_CHIMES = BankId("hand-chimes")
+val BANK_TUBULAR_GLOCKENSPIEL = BankId("tubular-glockenspiel")
+val BANK_KIT_BELLS = BankId("kit-bells")
+val BANK_RECORDER = BankId("recorder")
+val BANK_HARMONICA = BankId("harmonica")
+val BANK_SAXELLO = BankId("saxello")
+val BANK_DAN_TRANH = BankId("dan-tranh")
+val BANK_CELLO = BankId("cello")
+val BANK_TROMBONE = BankId("trombone")
+val BANK_KIT_FUN = BankId("kit-fun")
+
+// Declared after the bank it names: top-level vals initialise in file order.
+val FIRST_BANK = BANK_RECORDER

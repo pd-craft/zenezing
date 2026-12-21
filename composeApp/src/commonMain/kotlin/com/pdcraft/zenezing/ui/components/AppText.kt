@@ -25,5 +25,6 @@ private fun styleOf(role: TextRole): TextStyle {
         TextRole.Body -> text.body
         TextRole.Hint -> text.hint
         TextRole.Caption -> text.caption
+        TextRole.Signature -> text.signature
     }
 }

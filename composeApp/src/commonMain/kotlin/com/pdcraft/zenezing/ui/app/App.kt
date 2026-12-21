@@ -27,10 +27,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import com.pdcraft.zenezing.domain.cpu.CpuLoad
 import com.pdcraft.zenezing.domain.festive.padShapeStyle
@@ -61,6 +64,7 @@ import com.pdcraft.zenezing.ui.components.DividerAxis
 import com.pdcraft.zenezing.ui.fx.DEFAULT_PITCH_PREVIEW_STRENGTH
 import com.pdcraft.zenezing.ui.fx.FxListScreen
 import com.pdcraft.zenezing.ui.instrument.BankPickerOverlay
+import com.pdcraft.zenezing.ui.instrument.StageBackdrop
 import com.pdcraft.zenezing.ui.instrument.bankName
 import com.pdcraft.zenezing.ui.instrument.StageScene
 import com.pdcraft.zenezing.ui.instrument.CpuReadout
@@ -134,6 +138,9 @@ fun App(
                 }
             }
             var rootPosition by remember { mutableStateOf(Offset.Zero) }
+            // The Stage backdrop's bounds in the root while the window-wide snow falls in front of it (null: no Stage scene shows).
+            var stageBackdropBounds by remember { mutableStateOf<Rect?>(null) }
+            val onStageBackdropPlace = remember { { bounds: Rect? -> stageBackdropBounds = bounds } }
             // Last played hit strength for Pitch preview (never updated by preview itself); starts at medium layer full level.
             val lastHitStrength = remember { mutableIntStateOf(DEFAULT_PITCH_PREVIEW_STRENGTH) }
             // A new list only when the bank or the layout changes, so the pad canvas rebuilds its drawing only then.
@@ -206,7 +213,10 @@ fun App(
                     }
                 }
             // Drawn first, so behind the window's content: above the page background, below every control. A sibling of the safe-area
-            // root below, so it covers the whole window.
+            // root below, so it covers the whole window. The Stage backdrop comes first: the snow falls in front of it (owner 2026-12-20).
+            if (stageLook != null && stageShown && state.settings.fullScreenSnow) {
+                StageBackdrop(stageLook, Modifier.placedAt { stageBackdropBounds })
+            }
             if (snowLayer != null && uncovered && state.settings.fullScreenSnow) snowLayer()
             BoxWithConstraints(
                 Modifier
@@ -303,6 +313,7 @@ fun App(
                                             celebration = state.celebration,
                                             animationRate = state.settings.animationRate,
                                             snow = if (state.settings.fullScreenSnow) null else snowLayer,
+                                            onBackdropPlace = if (state.settings.fullScreenSnow) onStageBackdropPlace else null,
                                         )
                                     }
                                 PlayView.Quick ->
@@ -496,3 +507,18 @@ private fun SettingsOverlay(
 private fun previewCentrePad(notes: NoteSender, layout: PadLayoutMode, strength: Int) {
     val _ = notes.noteOn(layout.centrePad, HitStrength.layer(strength), HitStrength.gain(strength), eventTimeNanos = 0L)
 }
+
+// Lays the node out at [bounds] in the root (null: nothing), read at layout so a move re-lays it out without recomposing the app.
+// The node is the root's direct child, so the root's coordinates are its parent's.
+private fun Modifier.placedAt(bounds: () -> Rect?): Modifier =
+    layout { measurable, _ ->
+        val at = bounds()
+        if (at == null) {
+            layout(0, 0) {}
+        } else {
+            val widthPx = at.width.roundToInt()
+            val heightPx = at.height.roundToInt()
+            val placeable = measurable.measure(Constraints.fixed(widthPx, heightPx))
+            layout(widthPx, heightPx) { placeable.place(at.left.roundToInt(), at.top.roundToInt()) }
+        }
+    }

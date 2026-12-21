@@ -77,6 +77,18 @@ android {
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
     }
 
+    // Upload signing from the environment: the keystore and its passwords stay outside both repos.
+    // Without the variables the release bundle comes out unsigned.
+    signingConfigs {
+        create("upload") {
+            storeFile = providers.environmentVariable("ZENEZING_UPLOAD_STORE_FILE").orNull?.let { file(it) }
+            storeType = "PKCS12"
+            storePassword = providers.environmentVariable("ZENEZING_UPLOAD_STORE_PASSWORD").orNull
+            keyAlias = providers.environmentVariable("ZENEZING_UPLOAD_KEY_ALIAS").orNull
+            keyPassword = providers.environmentVariable("ZENEZING_UPLOAD_KEY_PASSWORD").orNull
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -88,6 +100,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("upload")
+            // Native symbols go into the bundle, so Play's crash stacks are symbolicated (AGP 4.1+).
+            ndk { debugSymbolLevel = "FULL" }
         }
         // Release-like build for measurements: not debuggable, R8 on, debug-signed so it installs
         // without the release key.

@@ -87,7 +87,7 @@ class BankDefinitionTests {
 
     @Test
     fun Shift_IsSoundingMinusRecordedNote() {
-        // The Mid Handpan's C4 pad plays its A3 recording, A4 its G4 recording (bank export).
+        // The test bank's C4 pad plays its A3 recording, A4 its G4 recording (bank export).
         assertEquals(3, shiftSemitones(soundingMidi = 60, recordedMidi = 57))
         assertEquals(2, shiftSemitones(soundingMidi = 69, recordedMidi = 67))
         assertEquals(0, shiftSemitones(soundingMidi = 50, recordedMidi = 50))

@@ -1,6 +1,6 @@
 package com.pdcraft.zenezing.services.state.impl
 
-import com.pdcraft.zenezing.domain.bank.BANK_SAPE
+import com.pdcraft.zenezing.domain.bank.BANK_CELLO
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.catalogue.Effect
@@ -56,24 +56,24 @@ class PresetReducerTests {
     @Test
     fun SelectPreset_ActiveIsNoOp_SwitchCapturesEditsAndAppliesTarget() {
         var state = loadedState()
-        assertSame(Result.NoChange, reduce(state, SelectPreset(FactoryPresets.ID_MID_HANDPAN, ActionSource.User)))
+        assertSame(Result.NoChange, reduce(state, SelectPreset(FactoryPresets.ID_RECORDER, ActionSource.User)))
 
-        // Edit active preset (Mid Handpan): delay mix + transpose + bank change.
+        // Edit active preset (Recorders): delay mix + transpose + bank change.
         state = assertIs<Result.Applied>(reduce(state, SetParameter(id("delay.mix"), 45f, ActionSource.User))).state
         state = assertIs<Result.Applied>(reduce(state, SetTranspose(3, ActionSource.User))).state
         state = assertIs<Result.Applied>(reduce(state, SetFxTabVisible(FxCardId.Delay, visible = true, source = ActionSource.User))).state
         assertTrue(state.presets.dirtyRevision > 0L)
 
-        // Switch to Sape -> resets delay.mix to default (0), pitch to 0, requests sape bank.
-        state = assertIs<Result.Applied>(reduce(state, SelectPreset(FactoryPresets.ID_SAPE, ActionSource.User))).state
-        assertEquals(FactoryPresets.ID_SAPE, state.presets.library?.activeId)
+        // Switch to Cello -> resets delay.mix to default (0), pitch to 0, requests cello bank.
+        state = assertIs<Result.Applied>(reduce(state, SelectPreset(FactoryPresets.ID_CELLO, ActionSource.User))).state
+        assertEquals(FactoryPresets.ID_CELLO, state.presets.library?.activeId)
         assertEquals(0f, state.base(id("delay.mix")))
         assertEquals(PitchState(), state.pitch)
         assertEquals(FxCardId.DEFAULT_VISIBLE, state.visibleFxTabs)
-        assertEquals(BankId("sape"), assertIs<BankState.Loading>(state.bank).bank)
+        assertEquals(BankId("cello"), assertIs<BankState.Loading>(state.bank).bank)
 
-        // Switch back to Mid Handpan -> previous edits survived!
-        state = assertIs<Result.Applied>(reduce(state, SelectPreset(FactoryPresets.ID_MID_HANDPAN, ActionSource.User))).state
+        // Switch back to Recorders -> previous edits survived!
+        state = assertIs<Result.Applied>(reduce(state, SelectPreset(FactoryPresets.ID_RECORDER, ActionSource.User))).state
         assertEquals(45f, state.base(id("delay.mix")))
         assertEquals(PitchState(transpose = 3), state.pitch)
         assertTrue(FxCardId.Delay in state.visibleFxTabs)
@@ -101,7 +101,7 @@ class PresetReducerTests {
                 id = PresetId("custom"),
                 name = PresetName.Default(1),
                 pinned = true,
-                bank = BankId("sape"),
+                bank = BankId("cello"),
                 rows =
                     mapOf(
                         "delay.mix" to 250f, // out of range -> clamped to 100
@@ -131,7 +131,7 @@ class PresetReducerTests {
     fun PadBuses_MissingKeyLoadsDefault_SavedChoiceLoads() {
         val padBuses = id("input.pad_buses")
         var state = assertIs<Result.Applied>(reduce(State.initial(rows), SetParameter(padBuses, 2f, ActionSource.User))).state
-        val old = PresetDocument(id = PresetId("old"), name = PresetName.Default(1), pinned = true, bank = BankId("sape"))
+        val old = PresetDocument(id = PresetId("old"), name = PresetName.Default(1), pinned = true, bank = BankId("cello"))
         state =
             assertIs<Result.Applied>(
                 reduce(state, PresetsLoaded(PresetLibrary(activeId = old.id, presets = listOf(old)), FactoryPresets.defaultLibrary())),
@@ -154,7 +154,7 @@ class PresetReducerTests {
         assertEquals(60f, state.lastOn(id("delay.mix")))
 
         // Switch preset -> lastOn cleared!
-        state = assertIs<Result.Applied>(reduce(state, SelectPreset(FactoryPresets.ID_SAPE, ActionSource.User))).state
+        state = assertIs<Result.Applied>(reduce(state, SelectPreset(FactoryPresets.ID_CELLO, ActionSource.User))).state
         assertTrue(state.lastOn(id("delay.mix")).isNaN())
 
         // Turning Delay on now uses firstOn (30%), NOT the forgotten 60%.
@@ -168,10 +168,10 @@ class PresetReducerTests {
         val bundledCount = FactoryPresets.defaultLibrary().presets.size
         state =
             assertIs<Result.Applied>(
-                reduce(state, DuplicatePreset(FactoryPresets.ID_MID_HANDPAN, PresetId("u1"), ActionSource.User)),
+                reduce(state, DuplicatePreset(FactoryPresets.ID_RECORDER, PresetId("u1"), ActionSource.User)),
             ).state
         assertEquals(bundledCount + 1, state.presets.library!!.presets.size)
-        assertEquals(FactoryPresets.ID_MID_HANDPAN, state.presets.library.activeId)
+        assertEquals(FactoryPresets.ID_RECORDER, state.presets.library.activeId)
 
         // Rename u1 (trimmed & clamped to 12 code points without splitting surrogate pair).
         assertSame(Result.NoChange, reduce(state, RenamePreset(PresetId("u1"), "   ", ActionSource.User)))
@@ -192,9 +192,9 @@ class PresetReducerTests {
         // Delete down to 1 preset; the last preset cannot be deleted.
         val toDelete =
             listOf(
-                FactoryPresets.ID_SAPE,
-                FactoryPresets.ID_ELECTRO_FLUTE,
-                FactoryPresets.ID_MID_HANDPAN_SHIMMER,
+                FactoryPresets.ID_CELLO,
+                FactoryPresets.ID_HAND_CHIMES,
+                FactoryPresets.ID_TUBULAR_GLOCKENSPIEL_SHIMMER,
                 PresetId("u1"),
                 PresetId("u2"),
             )
@@ -203,8 +203,8 @@ class PresetReducerTests {
         }
         lib = state.presets.library!!
         assertEquals(1, lib.presets.size)
-        assertEquals(FactoryPresets.ID_MID_HANDPAN, lib.activeId)
-        assertSame(Result.NoChange, reduce(state, DeletePreset(FactoryPresets.ID_MID_HANDPAN, ActionSource.User)))
+        assertEquals(FactoryPresets.ID_RECORDER, lib.activeId)
+        assertSame(Result.NoChange, reduce(state, DeletePreset(FactoryPresets.ID_RECORDER, ActionSource.User)))
     }
 
     @Test
@@ -243,22 +243,22 @@ class PresetReducerTests {
         state = assertIs<Result.Applied>(reduce(state, SetFxTabVisible(FxCardId.Reverb, visible = true, source = ActionSource.User))).state
         assertEquals(5L, state.presets.dirtyRevision)
         // Bank change in header picker edits the active preset; a factory-kind name follows the new bank.
-        state = assertIs<Result.Applied>(reduce(state, SelectBank(BANK_SAPE, ActionSource.User))).state
+        state = assertIs<Result.Applied>(reduce(state, SelectBank(BANK_CELLO, ActionSource.User))).state
         assertEquals(6L, state.presets.dirtyRevision)
-        assertEquals(PresetName.Factory(BANK_SAPE), state.presets.library!!.activePreset().name)
+        assertEquals(PresetName.Factory(BANK_CELLO), state.presets.library!!.activePreset().name)
     }
 
     @Test
     fun SelectBank_FactorySoundName_FollowsTheInstrument() {
-        val state = assertIs<Result.Applied>(reduce(loadedState(), SelectBank(BANK_SAPE, ActionSource.User))).state
-        assertEquals(PresetName.Factory(BANK_SAPE), state.presets.library!!.activePreset().name)
+        val state = assertIs<Result.Applied>(reduce(loadedState(), SelectBank(BANK_CELLO, ActionSource.User))).state
+        assertEquals(PresetName.Factory(BANK_CELLO), state.presets.library!!.activePreset().name)
     }
 
     @Test
     fun SelectBank_TypedName_IsKept() {
         var state = loadedState()
-        state = assertIs<Result.Applied>(reduce(state, RenamePreset(FactoryPresets.ID_MID_HANDPAN, "Mine", ActionSource.User))).state
-        state = assertIs<Result.Applied>(reduce(state, SelectBank(BANK_SAPE, ActionSource.User))).state
+        state = assertIs<Result.Applied>(reduce(state, RenamePreset(FactoryPresets.ID_RECORDER, "Mine", ActionSource.User))).state
+        state = assertIs<Result.Applied>(reduce(state, SelectBank(BANK_CELLO, ActionSource.User))).state
         assertEquals(PresetName.Typed("Mine"), state.presets.library!!.activePreset().name)
     }
 
@@ -266,11 +266,11 @@ class PresetReducerTests {
     fun SwitchDuringBankLoad_NewestPresetBankRequestWins() {
         val initial = loadedState()
         val firstLoading = assertIs<BankState.Loading>(initial.bank)
-        assertEquals(BankId("mid-handpan"), firstLoading.bank)
+        assertEquals(BankId("recorder"), firstLoading.bank)
 
-        val switched = assertIs<Result.Applied>(reduce(initial, SelectPreset(FactoryPresets.ID_ELECTRO_FLUTE, ActionSource.User))).state
+        val switched = assertIs<Result.Applied>(reduce(initial, SelectPreset(FactoryPresets.ID_HAND_CHIMES, ActionSource.User))).state
         val secondLoading = assertIs<BankState.Loading>(switched.bank)
-        assertEquals(BankId("electro-flute"), secondLoading.bank)
+        assertEquals(BankId("hand-chimes"), secondLoading.bank)
         assertTrue(secondLoading.request.value > firstLoading.request.value)
     }
 
@@ -290,7 +290,7 @@ class PresetReducerTests {
     fun ResonatorSetOutsideAPreset_BackToOff_OnASoundSwitch() {
         val amount = id("resonator.amount")
         val set = assertIs<Result.Applied>(reduce(loadedState(), SetParameter(amount, 30f, ActionSource.Settings))).state
-        val switched = assertIs<Result.Applied>(reduce(set, SelectPreset(FactoryPresets.ID_ELECTRO_FLUTE, ActionSource.User)))
+        val switched = assertIs<Result.Applied>(reduce(set, SelectPreset(FactoryPresets.ID_HAND_CHIMES, ActionSource.User)))
         assertEquals(0f, switched.state.base(amount))
         assertFalse(isEffectOn(switched.state, Effect.Resonator))
     }
@@ -304,7 +304,7 @@ class PresetReducerTests {
         assertEquals(PitchState(transpose = 4, octave = -1, fineTuneCents = 25), state.pitch)
 
         val noPitchJson =
-            """{"schemaVersion":1,"activeId":"p1","presets":[{"id":"p1","nameKind":"default","nameNumber":1,"pinned":true,"bank":"sape"}]}"""
+            """{"schemaVersion":1,"activeId":"p1","presets":[{"id":"p1","nameKind":"default","nameNumber":1,"pinned":true,"bank":"cello"}]}"""
         val lib = assertIs<PresetDecodeResult.Valid>(PresetCodec.decodeLibrary(noPitchJson, rows)).library
         assertEquals(PitchState(0, 0, 0), lib.activePreset().pitch)
 

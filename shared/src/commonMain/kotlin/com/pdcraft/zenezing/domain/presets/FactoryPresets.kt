@@ -1,21 +1,22 @@
 package com.pdcraft.zenezing.domain.presets
 
-import com.pdcraft.zenezing.domain.bank.BANK_ELECTRO_FLUTE
-import com.pdcraft.zenezing.domain.bank.BANK_SAPE
+import com.pdcraft.zenezing.domain.bank.BANK_CELLO
+import com.pdcraft.zenezing.domain.bank.BANK_HAND_CHIMES
+import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_GLOCKENSPIEL
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.gesture.GestureSlots
 import com.pdcraft.zenezing.domain.pitch.PitchState
 
-/** Bundled factory library: four pinned favourites (one per POC bank, plus a Mid Handpan Sound with Shimmer and Reverb). */
+/** Bundled factory library: four pinned favourites, one bank each, the fourth with Shimmer and Reverb. */
 object FactoryPresets {
     const val ASSET_PATH = "presets/factory.v1.json"
 
-    val ID_MID_HANDPAN = PresetId("factory-mid-handpan")
-    val ID_SAPE = PresetId("factory-sape")
-    val ID_ELECTRO_FLUTE = PresetId("factory-electro-flute")
-    val ID_MID_HANDPAN_SHIMMER = PresetId("factory-mid-handpan-shimmer")
+    val ID_RECORDER = PresetId("factory-recorder")
+    val ID_CELLO = PresetId("factory-cello")
+    val ID_HAND_CHIMES = PresetId("factory-hand-chimes")
+    val ID_TUBULAR_GLOCKENSPIEL_SHIMMER = PresetId("factory-tubular-glockenspiel-shimmer")
 
     private const val FAVOURITE_SHIMMER_AMOUNT = 70f
     private const val FAVOURITE_REVERB_MIX = 60f
@@ -55,11 +56,11 @@ object FactoryPresets {
     fun defaultLibrary(): PresetLibrary =
         PresetLibrary(
             schemaVersion = PresetLibrary.CURRENT_SCHEMA_VERSION,
-            activeId = ID_MID_HANDPAN,
+            activeId = ID_RECORDER,
             presets =
                 listOf(
                     PresetDocument(
-                        id = ID_MID_HANDPAN,
+                        id = ID_RECORDER,
                         name = PresetName.Factory(FIRST_BANK),
                         pinned = true,
                         bank = FIRST_BANK,
@@ -69,30 +70,30 @@ object FactoryPresets {
                         gestures = GestureSlots.FACTORY,
                     ),
                     PresetDocument(
-                        id = ID_SAPE,
-                        name = PresetName.Factory(BANK_SAPE),
+                        id = ID_CELLO,
+                        name = PresetName.Factory(BANK_CELLO),
                         pinned = true,
-                        bank = BANK_SAPE,
+                        bank = BANK_CELLO,
                         rows = emptyMap(),
                         visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                         pitch = PitchState(),
                         gestures = GestureSlots.FACTORY,
                     ),
                     PresetDocument(
-                        id = ID_ELECTRO_FLUTE,
-                        name = PresetName.Factory(BANK_ELECTRO_FLUTE),
+                        id = ID_HAND_CHIMES,
+                        name = PresetName.Factory(BANK_HAND_CHIMES),
                         pinned = true,
-                        bank = BANK_ELECTRO_FLUTE,
+                        bank = BANK_HAND_CHIMES,
                         rows = emptyMap(),
                         visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                         pitch = PitchState(),
                         gestures = GestureSlots.FACTORY,
                     ),
                     PresetDocument(
-                        id = ID_MID_HANDPAN_SHIMMER,
-                        name = PresetName.Factory(FIRST_BANK),
+                        id = ID_TUBULAR_GLOCKENSPIEL_SHIMMER,
+                        name = PresetName.Factory(BANK_TUBULAR_GLOCKENSPIEL),
                         pinned = true,
-                        bank = FIRST_BANK,
+                        bank = BANK_TUBULAR_GLOCKENSPIEL,
                         rows = mapOf("shimmer.amount" to FAVOURITE_SHIMMER_AMOUNT, "reverb.mix" to FAVOURITE_REVERB_MIX),
                         visibleFxTabs = setOf(FxCardId.Input, FxCardId.Shimmer, FxCardId.Reverb, FxCardId.Output),
                         pitch = PitchState(),

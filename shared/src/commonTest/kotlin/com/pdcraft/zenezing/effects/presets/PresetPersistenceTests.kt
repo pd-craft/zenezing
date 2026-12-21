@@ -82,18 +82,18 @@ class PresetPersistenceTests {
         val loaded = persistence.loadInitial()
         persistence.onPresetsChanged(stateWith(loaded.library, dirtyRev = 0L))
 
-        // Bank change dirties active preset (Mid Handpan).
-        val editedBank = BankState.Loading(BankId("electro-flute"), RequestId(2))
+        // Bank change dirties active preset (Recorders).
+        val editedBank = BankState.Loading(BankId("hand-chimes"), RequestId(2))
         persistence.onPresetsChanged(stateWith(loaded.library, dirtyRev = 1L, bank = editedBank))
         assertTrue(persistence.hasPendingWork())
 
         // Preset switch before 2 s debounce flushes immediately.
         val switchedLib =
             loaded.library.copy(
-                activeId = FactoryPresets.ID_SAPE,
+                activeId = FactoryPresets.ID_CELLO,
                 presets =
                     loaded.library.presets.map {
-                        if (it.id == FactoryPresets.ID_MID_HANDPAN) it.copy(bank = BankId("electro-flute")) else it
+                        if (it.id == FactoryPresets.ID_RECORDER) it.copy(bank = BankId("hand-chimes")) else it
                     },
             )
         persistence.onPresetsChanged(stateWith(switchedLib, dirtyRev = 1L, switchRev = 1L))
@@ -101,8 +101,8 @@ class PresetPersistenceTests {
 
         assertEquals(1, fakeStore.writes.size)
         val savedLib = fakeStore.writes.single().first
-        assertEquals(FactoryPresets.ID_SAPE, savedLib.activeId)
-        assertEquals(BankId("electro-flute"), savedLib.presets.first { it.id == FactoryPresets.ID_MID_HANDPAN }.bank)
+        assertEquals(FactoryPresets.ID_CELLO, savedLib.activeId)
+        assertEquals(BankId("hand-chimes"), savedLib.presets.first { it.id == FactoryPresets.ID_RECORDER }.bank)
     }
 
     @Test

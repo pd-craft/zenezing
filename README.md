@@ -29,7 +29,12 @@ zenezing.samplesDir=/path/to/samples   # optional: sample banks copied into the 
 
 Build types: `debug` (`com.pdcraft.zenezing.debug`), `measure` (`com.pdcraft.zenezing.measure`, not debuggable, R8 on, debug-signed) and `release` (`com.pdcraft.zenezing`).
 
-Sample files are not part of this repository.
+Sample files are not part of this repository; the app builds and runs without them.
+
+## Sounds
+The app's sample banks come from two free collections by Versilian Studios / Sam Gossner, both CC0 1.0 (public domain):
+- VSCO 2 Community Edition: https://github.com/sgossner/VSCO-2-CE (homepage: https://versilian-studios.com/vsco-community/)
+- Versilian Community Sample Library (VCSL): https://github.com/sgossner/VCSL
 
 ## Licence
-PolyForm Noncommercial License 1.0.0: see `LICENSE`. Noncommercial use only.
+PolyForm Noncommercial License 1.0.0: see `LICENSE`. Noncommercial use only. The sample collections keep their own CC0 licence.

@@ -45,7 +45,7 @@ class PresetFavouriteTests {
         state = applied(state, SetTranspose(3, ActionSource.User))
         val switchRevisionBefore = state.presets.switchRevision
 
-        state = applied(state, ResetPreset(FactoryPresets.ID_MID_HANDPAN, ActionSource.User))
+        state = applied(state, ResetPreset(FactoryPresets.ID_RECORDER, ActionSource.User))
 
         assertEquals(rowDefault("delay.mix"), state.base(id("delay.mix")))
         assertEquals(PitchState(), state.pitch)
@@ -56,21 +56,21 @@ class PresetFavouriteTests {
     @Test
     fun ResetPreset_FavouriteWithShimmer_RestoresItsRows() {
         var state = loadedState()
-        state = applied(state, SelectPreset(FactoryPresets.ID_MID_HANDPAN_SHIMMER, ActionSource.User))
+        state = applied(state, SelectPreset(FactoryPresets.ID_TUBULAR_GLOCKENSPIEL_SHIMMER, ActionSource.User))
         state = applied(state, SetParameter(id("shimmer.amount"), 10f, ActionSource.User))
 
-        state = applied(state, ResetPreset(FactoryPresets.ID_MID_HANDPAN_SHIMMER, ActionSource.User))
+        state = applied(state, ResetPreset(FactoryPresets.ID_TUBULAR_GLOCKENSPIEL_SHIMMER, ActionSource.User))
 
-        val bundled = factory.presets.first { it.id == FactoryPresets.ID_MID_HANDPAN_SHIMMER }
+        val bundled = factory.presets.first { it.id == FactoryPresets.ID_TUBULAR_GLOCKENSPIEL_SHIMMER }
         assertEquals(bundled.rows.getValue("shimmer.amount"), state.base(id("shimmer.amount")))
     }
 
     @Test
     fun ResetPreset_OtherIdOrOwnSound_NoChange() {
         var state = loadedState()
-        assertSame(Result.NoChange, reduce(state, ResetPreset(FactoryPresets.ID_SAPE, ActionSource.User)))
+        assertSame(Result.NoChange, reduce(state, ResetPreset(FactoryPresets.ID_CELLO, ActionSource.User)))
 
-        state = applied(state, DuplicatePreset(FactoryPresets.ID_MID_HANDPAN, u1, ActionSource.User))
+        state = applied(state, DuplicatePreset(FactoryPresets.ID_RECORDER, u1, ActionSource.User))
         state = applied(state, SelectPreset(u1, ActionSource.User))
         assertSame(Result.NoChange, reduce(state, ResetPreset(u1, ActionSource.User)))
     }
@@ -85,7 +85,7 @@ class PresetFavouriteTests {
     @Test
     fun ResetAllPresets_OwnSoundPlaying_FallsBackToTheFirstFavourite() {
         var state = loadedState()
-        state = applied(state, DuplicatePreset(FactoryPresets.ID_MID_HANDPAN, u1, ActionSource.User))
+        state = applied(state, DuplicatePreset(FactoryPresets.ID_RECORDER, u1, ActionSource.User))
         state = applied(state, SelectPreset(u1, ActionSource.User))
 
         state = applied(state, ResetAllPresets(ActionSource.User))
@@ -98,7 +98,7 @@ class PresetFavouriteTests {
     @Test
     fun ResetAllPresets_OtherFactoryFavouritePlaying_FactoryActiveSoundPlays() {
         var state = loadedState()
-        state = applied(state, SelectPreset(FactoryPresets.ID_ELECTRO_FLUTE, ActionSource.User))
+        state = applied(state, SelectPreset(FactoryPresets.ID_HAND_CHIMES, ActionSource.User))
         state = applied(state, SetParameter(id("delay.mix"), 80f, ActionSource.User))
 
         state = applied(state, ResetAllPresets(ActionSource.User))

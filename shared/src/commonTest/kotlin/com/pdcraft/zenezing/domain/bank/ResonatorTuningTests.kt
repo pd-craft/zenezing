@@ -6,7 +6,7 @@ import kotlin.test.assertFailsWith
 
 @Suppress("FunctionName")
 class ResonatorTuningTests {
-    // The Mid Handpan's pads in grid order (F4 A4 G4 / D4 D3 E4 / Bb3 A3 C4): A4 and A3 are exact, the rest equal-tempered.
+    // The test bank's pads in grid order (F4 A4 G4 / D4 D3 E4 / Bb3 A3 C4): A4 and A3 are exact, the rest equal-tempered.
     @Test
     fun ResonatorTuning_FromTheSoundingNotes() {
         val hz = resonatorTuningHz(intArrayOf(65, 69, 67, 62, 50, 64, 58, 57, 60))
