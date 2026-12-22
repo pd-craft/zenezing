@@ -21,6 +21,7 @@ import com.pdcraft.zenezing.domain.gesture.GestureSlots
 import com.pdcraft.zenezing.domain.gesture.GestureTarget
 import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
+import com.pdcraft.zenezing.domain.json.JsonProblem
 import com.pdcraft.zenezing.domain.pitch.PitchMath
 import com.pdcraft.zenezing.domain.pitch.PitchState
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
@@ -33,7 +34,9 @@ import com.pdcraft.zenezing.domain.presets.withinPinLimit
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.statefile.StateFile
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
+import com.pdcraft.zenezing.domain.statefile.StateFileDecode
 import com.pdcraft.zenezing.domain.touch.HitStrength
+import com.pdcraft.zenezing.services.state.api.BankState
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.services.statefile.impl.JvmStateFileSystem
 import com.pdcraft.zenezing.services.statefile.impl.PrivateStateFileStore
@@ -46,6 +49,7 @@ import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
@@ -138,9 +142,90 @@ class RandomStateFileTests {
             }
         }
 
+    // The parser's own cases are StateFileCodecTests'; this is any damage, through the whole app.
+    @Test
+    fun RandomDamage_TheAppStarts_AndAnImportIsTakenWholeOrNotAtAll() =
+        runTest {
+            var taken = 0
+            forEachSeed(DAMAGED) { seed ->
+                val random = Random(seed)
+                val bytes = damaged(StateFileCodec.encode(RandomStates(random, rows, factory).next(), rows, factory), random)
+
+                // As the private file: the app starts, plays, and finds the same after a restart.
+                clearDir()
+                File(dir, FILE_NAME).writeBytes(bytes)
+                val start = AppRun(this, JvmStateFileSystem(dir))
+                assertIs<BankState.Ready>(start.state.bank)
+                start.hit()
+                val started = start.seen()
+                start.close()
+                val restart = AppRun(this, JvmStateFileSystem(dir))
+                assertEquals(started, restart.seen())
+                restart.kill()
+
+                // As an import.
+                clearDir()
+                val run = AppRun(this, JvmStateFileSystem(dir))
+                val before = run.state
+                if (run.import(bytes)) {
+                    taken++
+                    val read = assertIs<StateFileDecode.Valid>(StateFileCodec.decode(bytes, rows, factory))
+                    assertEquals(emptyList(), read.problems.filter { it.kind == JsonProblem.Kind.Damage })
+                    val seen = run.seen()
+                    run.close()
+                    val next = AppRun(this, JvmStateFileSystem(dir))
+                    assertEquals(seen, next.seen())
+                    next.kill()
+                } else {
+                    assertTrue(before === run.state)
+                    run.kill()
+                }
+            }
+            // Both ways out were reached, else the damage is too weak or too strong to prove anything.
+            assertTrue(taken in 1 until DAMAGED, "$taken of $DAMAGED imports taken")
+        }
+
+    private fun clearDir() = dir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+
+    /** [bytes] with one to three random damages: in every other file values replaced, else bytes changed, cut, doubled or put in. */
+    private fun damaged(bytes: ByteArray, random: Random): ByteArray {
+        val replacesValues = random.nextBoolean()
+        return (1..random.nextInt(1, 4)).fold(bytes) { result, _ ->
+            if (replacesValues) withValueReplaced(result.decodeToString(), random).encodeToByteArray() else withBytesDamaged(result, random)
+        }
+    }
+
+    private fun withBytesDamaged(bytes: ByteArray, random: Random): ByteArray {
+        if (bytes.isEmpty()) return bytes
+        val from = random.nextInt(bytes.size)
+        val to = minOf(bytes.size, from + random.nextInt(1, 40))
+        val head = bytes.copyOfRange(0, from)
+        val tail = bytes.copyOfRange(to, bytes.size)
+        return when (random.nextInt(5)) {
+            0 -> head + junk(to - from, random) + tail
+            1 -> head + tail
+            2 -> bytes.copyOfRange(0, to) + bytes.copyOfRange(from, bytes.size)
+            3 -> head + junk(random.nextInt(1, 40), random) + bytes.copyOfRange(from, bytes.size)
+            else -> head
+        }
+    }
+
+    // Any bytes are nearly always refused as no UTF-8; JSON's own characters get past that.
+    private fun junk(size: Int, random: Random): ByteArray =
+        if (random.nextInt(4) == 0) random.nextBytes(size) else ByteArray(size) { JSON_CHARS.random(random).code.toByte() }
+
+    // Still well-formed JSON, but for the deep nesting: the damage reaches the readers behind the parser.
+    private fun withValueReplaced(text: String, random: Random): String {
+        val value = Regex("""(?<=:)(-?[0-9.eE+-]+|true|false|"[^"\\]*")""").findAll(text).toList().randomOrNull(random) ?: return text
+        return text.replaceRange(value.range, VALUES.random(random))
+    }
+
     private companion object {
         const val STATES = 300
         const val IMPORTS = 40
+        const val DAMAGED = 200
+        const val JSON_CHARS = """{}[]:,"\ -+.0123456789eEtrufalsn"""
+        val VALUES = listOf("null", "-1", "0", "1e999", "-1e38", "99999999999", "true", "\"\"", "\"x\"", "[]", "{}", "[".repeat(5_000))
     }
 }
 
