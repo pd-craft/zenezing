@@ -106,7 +106,7 @@ private sealed interface BankParse {
 }
 
 private fun bank(bank: Json.Obj): BankParse {
-    val id = bank.string("id")?.takeIf { it.isNotEmpty() } ?: return BankParse.Bad("a bank without an id")
+    val id = bank.string("id")?.takeIf { it.isNotBlank() } ?: return BankParse.Bad("a bank without an id")
     val pads = (bank.fields["pads"] as? Json.Arr)?.items
     val pitchedField = bank.fields["pitched"]
     val pitched = (pitchedField as? Json.Bool)?.value
@@ -270,7 +270,7 @@ private fun sameFacts(a: SampleClip, b: SampleClip): Boolean =
 
 private fun Json.Obj.string(key: String): String? = (fields[key] as? Json.Str)?.value
 
-private fun Json.Obj.number(key: String): Double? = (fields[key] as? Json.Num)?.value
+private fun Json.Obj.number(key: String): Double? = (fields[key] as? Json.Num)?.value?.takeIf { it.isFinite() }
 
 /** A whole number that fits an Int; null for a fraction or anything else. */
 private fun Json.Obj.int(key: String): Int? {

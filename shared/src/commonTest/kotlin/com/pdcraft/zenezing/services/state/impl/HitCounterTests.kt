@@ -2,6 +2,7 @@ package com.pdcraft.zenezing.services.state.impl
 
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.festive.FestiveRules.HITS_PER_CELEBRATION
+import com.pdcraft.zenezing.domain.touch.PadConfig
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.services.state.api.ActionSource
@@ -30,6 +31,17 @@ class HitCounterTests {
         assertEquals(0, store.hits.count(PadIndex(PAD_C)))
         assertEquals(4L, store.hits.total)
         assertSame(before, store.state.value)
+    }
+
+    @Test
+    fun PadHit_OnNoPad_IsRefused_AndCountsNothing() {
+        val failures = ArrayList<Exception>()
+        val release = testStore(ParameterCatalogue.rows, failures = failures::add, checksState = false)
+        for (pad in listOf(-1, PadConfig.MAX_PAD_COUNT)) release.dispatch(PadHit(PadIndex(pad), ActionSource.User))
+        assertEquals(0L, release.hits.total)
+        assertEquals(1, failures.size)
+        release.dispatch(PadHit(PadIndex(PadConfig.MAX_PAD_COUNT - 1), ActionSource.User))
+        assertEquals(1L, release.hits.total)
     }
 
     @Test

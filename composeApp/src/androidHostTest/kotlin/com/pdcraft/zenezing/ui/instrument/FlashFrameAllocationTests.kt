@@ -35,9 +35,13 @@ class FlashFrameAllocationTests {
     fun HitFrameAndDraws_AllocateNothingAfterWarmUp() {
         threads.currentThreadAllocatedBytes
         repeat(WARM_UP_ROUNDS) { hitsAndDraws() }
-        val before = threads.currentThreadAllocatedBytes
-        hitsAndDraws()
-        val allocatedBytes = threads.currentThreadAllocatedBytes - before
+        // The least over a few rounds, as in HitPathAllocationTests.
+        var allocatedBytes = Long.MAX_VALUE
+        repeat(MEASURED_ROUNDS) {
+            val before = threads.currentThreadAllocatedBytes
+            hitsAndDraws()
+            allocatedBytes = minOf(allocatedBytes, threads.currentThreadAllocatedBytes - before)
+        }
         assertEquals(0L, allocatedBytes)
         assertTrue(written > 0L)
     }
@@ -45,6 +49,7 @@ class FlashFrameAllocationTests {
     private companion object {
         // As in HitPathAllocationTests: short, so no escape analysis hides a box.
         const val WARM_UP_ROUNDS = 3
+        const val MEASURED_ROUNDS = 3
         const val DRAWS_PER_FLASH = 4
     }
 }

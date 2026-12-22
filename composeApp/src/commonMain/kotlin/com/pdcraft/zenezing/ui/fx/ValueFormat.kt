@@ -62,7 +62,7 @@ fun shownValue(row: ParameterRow, value: Float, glyphs: NumberGlyphs): ShownValu
         ParameterUnit.Seconds -> ShownValue.Number(fixed(value, gridDecimals(row.unit), plus = false, glyphs), ShownUnit.Seconds)
         ParameterUnit.Percent -> ShownValue.Number(fixed(value, gridDecimals(row.unit), plus = false, glyphs), ShownUnit.Percent)
         ParameterUnit.Db -> ShownValue.Number(fixed(value, gridDecimals(row.unit), plus = DB_SIGNED, glyphs), ShownUnit.Db)
-        ParameterUnit.Choice -> ShownValue.Option(row.choices[row.clamp(value).toInt()])
+        ParameterUnit.Choice -> ShownValue.Option(row.choices[row.clamp(value).toInt()].wireKey)
     }
 }
 

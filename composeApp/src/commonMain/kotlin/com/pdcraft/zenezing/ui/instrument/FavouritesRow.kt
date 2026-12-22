@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.presets.PresetDocument
 import com.pdcraft.zenezing.domain.presets.PresetId
 import com.pdcraft.zenezing.domain.presets.PresetName
@@ -61,7 +62,7 @@ fun FavouritesRow(
                 for (index in rowStart until rowEnd) {
                     val preset = pinnedPresets[index]
                     val number = (index + 1).toString()
-                    val label = shown(resolvePresetName(preset.name))
+                    val label = shown(resolvePresetName(preset.name, preset.bank))
                     FavouriteButton(
                         label = label,
                         description = shown(stringResource(Res.string.favourite_desc, number, label)),
@@ -78,14 +79,14 @@ fun FavouritesRow(
     }
 }
 
-/** Resolves a [PresetName] key to display text in the current UI language. */
+/** The display text, in the current UI language, of the name of a Sound that plays [bank]. */
 @Composable
-fun resolvePresetName(name: PresetName): String =
+fun resolvePresetName(name: PresetName, bank: BankId): String =
     when (name) {
         is PresetName.Typed -> name.text
         is PresetName.Default -> stringResource(Res.string.preset_default_name, name.number.toString())
-        is PresetName.Factory -> {
-            val choice = BANK_CHOICES.firstOrNull { it.id == name.bank }
-            if (choice != null) stringResource(choice.name) else name.bank.value
+        PresetName.Factory -> {
+            val choice = BANK_CHOICES.firstOrNull { it.id == bank }
+            if (choice != null) stringResource(choice.name) else bank.value
         }
     }

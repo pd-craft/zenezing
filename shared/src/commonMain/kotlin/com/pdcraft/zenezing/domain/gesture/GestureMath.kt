@@ -28,6 +28,9 @@ object GestureMath {
 
     const val PERCENT = 100f
 
+    /** The most a lane moves either way. */
+    const val FULL_TRAVEL = 1f
+
     private const val NS_PER_MS = 1_000_000L
 
     /**
@@ -37,8 +40,9 @@ object GestureMath {
     fun travel(along: Float, across: Float, spanDp: Float): Float {
         val dead = max(ZONE_DP, WIDENING * abs(across))
         val t = (abs(along) - dead) / spanDp
-        if (t <= 0f) return 0f
-        val clamped = if (t > 1f) 1f else t
+        // Negated, so NaN is 0 too: the offsets of two finite points far apart can both be infinite.
+        if (!(t > 0f)) return 0f
+        val clamped = if (t > FULL_TRAVEL) FULL_TRAVEL else t
         return if (along < 0f) -clamped else clamped
     }
 
@@ -52,18 +56,15 @@ object GestureMath {
         }
     }
 
-    /** [slot] with its Amount clamped to its target's range and its Release to Off, 10–600 ms or Hold. */
-    fun clamp(slot: GestureSlot): GestureSlot {
-        val top = if (slot.target is GestureTarget.PitchBend) PITCH_BEND_MAX_SEMITONES else PERCENT
-        val amount = if (slot.amount.isNaN() || slot.amount < 0f) 0f else if (slot.amount > top) top else slot.amount
-        val release =
-            when (val r = slot.release) {
-                GestureRelease.Off, GestureRelease.Hold -> r
-                is GestureRelease.Glide ->
-                    if (r.ms < GLIDE_MIN_MS) GestureRelease.Off else GestureRelease.Glide(r.ms.coerceAtMost(GLIDE_MAX_MS))
-            }
-        return if (amount == slot.amount && release == slot.release) slot else slot.copy(amount = amount, release = release)
-    }
+    /** The most a slot's Amount may be: semitones for pitch bend, else percent. */
+    fun amountTop(target: GestureTarget): Float = if (target is GestureTarget.PitchBend) PITCH_BEND_MAX_SEMITONES else PERCENT
+
+    /** [amount] within 0..[amountTop]; the caller refuses NaN and infinities first. */
+    fun clampAmount(target: GestureTarget, amount: Float): Float = amount.coerceIn(0f, amountTop(target))
+
+    /** The Release [ms] stands for: Off below [GLIDE_MIN_MS], else a glide of at most [GLIDE_MAX_MS]. */
+    fun releaseOf(ms: Int): GestureRelease =
+        if (ms < GLIDE_MIN_MS) GestureRelease.Off else GestureRelease.Glide(ms.coerceAtMost(GLIDE_MAX_MS))
 
     /** The Amount a new target starts with when [target] changes kind (macro ↔ pitch bend); else [current]. */
     fun amountFor(previous: GestureTarget, target: GestureTarget, current: Float): Float {

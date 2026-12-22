@@ -26,6 +26,9 @@ import com.pdcraft.zenezing.ui.theme.WindowLook
 class MainActivity : ComponentActivity() {
     private lateinit var holder: EngineHolder
 
+    // Takes back what still waits for the start-up loads.
+    private var stopWaiting: () -> Unit = {}
+
     // Settings' Export state and Import state (debug and measure builds): the system pickers here, the file IO in the holder.
     private val exportState =
         registerForActivityResult(ActivityResultContracts.CreateDocument(STATE_FILE_MIME)) { uri ->
@@ -70,30 +73,31 @@ class MainActivity : ComponentActivity() {
                 null
             }
         // Wait for SettingsLoaded + PresetsLoaded before setContent so the first frame follows saved theme and preset.
-        holder.whenInitialStateLoaded {
-            if (isDestroyed || isFinishing) return@whenInitialStateLoaded
-            setContent {
-                // An instrument must not click on every tap; this silences the system click of Compose clickables app-wide.
-                SoundEffectOnInteraction(enabled = false) {
-                    val state by holder.store.state.collectForViews()
-                    App(
-                        state = state,
-                        dispatch = holder.store::dispatch,
-                        notes = holder.notes,
-                        appInfo = appInfo,
-                        uiLog = uiLog,
-                        traceScreen = holder::traceScreen,
-                        traceFlash = holder.traceFlash,
-                        backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
-                        hits = holder.store.hits,
-                        windowLook = windowLook,
-                        cpuLoad = holder.cpuSampler?.readouts,
-                        stateFile = stateFile,
-                        stageImages = holder.stageImages,
-                    )
+        stopWaiting =
+            holder.whenInitialStateLoaded {
+                if (isDestroyed || isFinishing) return@whenInitialStateLoaded
+                setContent {
+                    // An instrument must not click on every tap; this silences the system click of Compose clickables app-wide.
+                    SoundEffectOnInteraction(enabled = false) {
+                        val state by holder.store.state.collectForViews()
+                        App(
+                            state = state,
+                            dispatch = holder.store::dispatch,
+                            notes = holder.notes,
+                            appInfo = appInfo,
+                            uiLog = uiLog,
+                            traceScreen = holder::traceScreen,
+                            traceFlash = holder.traceFlash,
+                            backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+                            hits = holder.store.hits,
+                            windowLook = windowLook,
+                            cpuLoad = holder.cpuSampler?.readouts,
+                            stateFile = stateFile,
+                            stageImages = holder.stageImages,
+                        )
+                    }
                 }
             }
-        }
     }
 
     private fun applyWindowLook(isDark: Boolean, pageColor: Color) {
@@ -136,6 +140,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        stopWaiting()
         // A configuration change keeps the holder for the next Activity; the last finish ends it.
         holder.release(finishing = isFinishing)
         super.onDestroy()

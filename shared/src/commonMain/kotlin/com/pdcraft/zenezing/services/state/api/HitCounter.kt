@@ -2,7 +2,7 @@ package com.pdcraft.zenezing.services.state.api
 
 import com.pdcraft.zenezing.domain.touch.PadIndex
 
-/** Hits played this session, per pad and in total; only the store counts, views read it in draw lambdas and frame loops only. */
+/** Hits played this session, per pad and in total; only the store counts. Read in draw and frame code and by StateFilePersistence. */
 // main thread only. Beside State, not in it: a hit publishes no state (no copy, no reduce, no flush next to the note path).
 class HitCounter internal constructor(padCount: Int) {
     private val counts = IntArray(padCount)

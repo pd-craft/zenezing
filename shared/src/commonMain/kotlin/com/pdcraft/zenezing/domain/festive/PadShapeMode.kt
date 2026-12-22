@@ -1,12 +1,13 @@
 package com.pdcraft.zenezing.domain.festive
 
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.wire.WireKeyed
 
 /**
- * How the festive look shapes a pad (a phone setting; Studio themes draw no shape). [wireKey] is the persisted name (DataStore
- * `pad_shape`) and the start extra's value: never renamed.
+ * How the festive look shapes a pad (a phone setting; Studio themes draw no shape). [wireKey] is the persisted name and the start
+ * extra's value: never renamed.
  */
-enum class PadShapeMode(val wireKey: String) {
+enum class PadShapeMode(override val wireKey: String) : WireKeyed {
     /** No form: the pads keep their outline and show no emblem. */
     Off("off"),
 
@@ -37,8 +38,5 @@ enum class PadShapeMode(val wireKey: String) {
     companion object {
         /** The mode a fresh install and a missing or unknown stored value get (owner 2026-12-17, P11 phone test). */
         val DEFAULT = GlowByHits
-
-        /** The mode persisted as [wireKey]; [DEFAULT] for a missing or unknown key. */
-        fun fromWireKey(wireKey: String?): PadShapeMode = entries.firstOrNull { it.wireKey == wireKey } ?: DEFAULT
     }
 }

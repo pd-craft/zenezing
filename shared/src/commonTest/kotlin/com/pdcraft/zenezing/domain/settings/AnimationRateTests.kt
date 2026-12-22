@@ -15,11 +15,7 @@ class AnimationRateTests {
     }
 
     @Test
-    fun FromHz_EachStepRoundTrips_MissingOrUnknownReadsFortyFive() {
-        for (rate in AnimationRate.entries) assertEquals(rate, AnimationRate.fromHz(rate.hz))
-        assertEquals(AnimationRate.Hz45, AnimationRate.fromHz(null))
-        assertEquals(AnimationRate.Hz45, AnimationRate.fromHz(0))
-        assertEquals(AnimationRate.Hz45, AnimationRate.fromHz(120))
+    fun OfHz_EachStep_ElseNull() {
         assertEquals(null, AnimationRate.ofHz(50))
         assertEquals(AnimationRate.Hz90, AnimationRate.ofHz(90))
     }

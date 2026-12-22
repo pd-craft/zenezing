@@ -202,6 +202,11 @@ class ManifestReaderTests {
     }
 
     @Test
+    fun Manifest_RejectsABlankBankId() {
+        for (id in listOf("", " ")) assertInvalid(manifestJson(TestBank(id, twoLayers = true)))
+    }
+
+    @Test
     fun Manifest_RejectsATwiceUsedBankId() {
         assertInvalid(manifestJson(three, TestBank("three", twoLayers = true)))
     }

@@ -12,6 +12,7 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.catalogue.ParameterUnit
+import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.clamp
 import com.pdcraft.zenezing.domain.catalogue.fromNormalised
 import com.pdcraft.zenezing.domain.catalogue.toNormalised
@@ -135,7 +136,8 @@ private fun CardParameterRow(
     val label = shown(if (macro == null) rowLabel else stringResource(Res.string.fx_row_macro_label, rowLabel, keyedText(macroKey(macro))))
     val sliderLine = rememberUiLineWriter(uiLog)
     when {
-        row.latch ->
+        // Freeze: a live switch, not a saved choice.
+        row.saved == RowSaved.Never ->
             ToggleRow(
                 label = label,
                 stateText = shown(shownText(shownValue(row, value, glyphs))),
@@ -145,7 +147,7 @@ private fun CardParameterRow(
         row.unit == ParameterUnit.Choice ->
             SegmentedRow(
                 label = label,
-                items = row.choices.map { shown(keyedText(optionKey(it))) },
+                items = row.choices.map { shown(keyedText(optionKey(it.wireKey))) },
                 selected = row.clamp(value).toInt(),
                 onSelect = { onValueChange(it.toFloat()) },
             )

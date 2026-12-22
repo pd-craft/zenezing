@@ -21,6 +21,12 @@ data class MacroPositions(
     val crunch: Float = 0f,
     val tone: Float = 0f,
 ) {
+    init {
+        require(space == clamp(space) && magic == clamp(magic) && crunch == clamp(crunch) && tone == clamp(tone)) {
+            "macro position out of range: $this"
+        }
+    }
+
     fun of(macro: Macro): Float =
         when (macro) {
             Macro.Space -> space
@@ -36,4 +42,9 @@ data class MacroPositions(
             Macro.Crunch -> copy(crunch = position)
             Macro.Tone -> copy(tone = position)
         }
+
+    companion object {
+        /** [position] within 0..1; the caller refuses NaN and infinities first. */
+        fun clamp(position: Float): Float = position.coerceIn(0f, 1f)
+    }
 }

@@ -46,13 +46,15 @@ class StateImportedTests {
 
     private val importedSettings = Settings(ThemeMode.Dark, padLayout = PadLayoutMode.WickiFull, animationRate = AnimationRate.Hz30)
 
+    private val importedRows = mapOf("output.lowcut" to 1f, "output.limiter" to 0f)
+
     @Test
     fun StateImported_AppliesSettingsOutputRowsAndLibrary_BumpsBothRevisions() {
         val before = loaded()
-        val after = applied(before, StateImported(importedSettings, lowCut = 1f, limiter = 0f, library = imported))
+        val after = applied(before, StateImported(importedSettings, importedRows, imported))
         assertEquals(importedSettings, after.settings)
-        assertEquals(1f, after.base(id(ParameterCatalogue.KEY_OUTPUT_LOW_CUT)))
-        assertEquals(0f, after.base(id(ParameterCatalogue.KEY_OUTPUT_LIMITER)))
+        assertEquals(1f, after.base(id("output.lowcut")))
+        assertEquals(0f, after.base(id("output.limiter")))
         assertEquals(imported, after.presets.library)
         assertEquals(40f, after.base(id("reverb.mix")))
         assertEquals(before.presets.dirtyRevision + 1L, after.presets.dirtyRevision)
@@ -64,17 +66,17 @@ class StateImportedTests {
     @Test
     fun StateImported_SameContentAsLoaded_IsStillApplied() {
         val before = loaded()
-        val after = applied(before, StateImported(before.settings, lowCut = null, limiter = null, library = factory))
+        val after = applied(before, StateImported(before.settings, emptyMap(), library = factory))
         assertEquals(before.presets.switchRevision + 1L, after.presets.switchRevision)
     }
 
-    // A file without the two output keys reads them as their defaults (the state file format), not as the phone's current values.
+    // A missing phone row is its default, not the phone's current value.
     @Test
     fun StateImported_WithoutOutputRows_SetsTheirCatalogueDefaults() {
-        val lowCut = id(ParameterCatalogue.KEY_OUTPUT_LOW_CUT)
-        val limiter = id(ParameterCatalogue.KEY_OUTPUT_LIMITER)
-        val changed = applied(loaded(), StateImported(importedSettings, lowCut = 1f, limiter = 0f, library = imported))
-        val after = applied(changed, StateImported(importedSettings, lowCut = null, limiter = null, library = imported))
+        val lowCut = id("output.lowcut")
+        val limiter = id("output.limiter")
+        val changed = applied(loaded(), StateImported(importedSettings, importedRows, imported))
+        val after = applied(changed, StateImported(importedSettings, emptyMap(), library = imported))
         assertEquals(rows[lowCut.index].default, after.base(lowCut))
         assertEquals(rows[limiter.index].default, after.base(limiter))
     }
@@ -82,7 +84,7 @@ class StateImportedTests {
     @Test
     fun StateImported_HidingTheViewOnScreen_ReturnsToStage() {
         val onPro = applied(loaded(), ShowView(PlayView.Pro, ActionSource.User))
-        val after = applied(onPro, StateImported(Settings(showPro = false), lowCut = null, limiter = null, library = imported))
+        val after = applied(onPro, StateImported(Settings(showPro = false), emptyMap(), library = imported))
         assertEquals(PlayView.Stage, after.playView)
     }
 }

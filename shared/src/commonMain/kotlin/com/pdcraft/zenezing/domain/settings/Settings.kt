@@ -8,13 +8,18 @@ import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.wire.WireKeyed
 
-/** App theme: Studio Dark, Studio Light, or Christmas (the festive look on the dark base). */
-enum class ThemeMode { Dark, Light, Christmas }
+/** App theme: Studio Dark, Studio Light, or Christmas (the festive look on the dark base). [wireKey] is the persisted name. */
+enum class ThemeMode(override val wireKey: String) : WireKeyed {
+    Dark("dark"),
+    Light("light"),
+    Christmas("christmas"),
+}
 
 /**
- * Phone-local instrument settings owned by the store; Low Cut and Limiter stay catalogue rows (`output.lowcut`, `output.limiter`) and are
- * persisted alongside this slice rather than copied into it.
+ * Phone-local instrument settings owned by the store; Low Cut and Limiter stay catalogue rows (RowSaved.Phone), saved beside this slice.
+ * A saved field has its row in [SettingsCodec].
  */
 data class Settings(
     /** Christmas for a fresh install: the first start shows the stage's scene (owner 2026-12-17). */
@@ -54,8 +59,8 @@ data class Settings(
         require(formInMs == HitEnvelope.clampFormInMs(formInMs)) { "formInMs out of range: $formInMs" }
         require(formOutMs == HitEnvelope.clampFormOutMs(formOutMs)) { "formOutMs out of range: $formOutMs" }
         require(formHits == PadShapeStyle.clampFormHits(formHits)) { "formHits out of range: $formHits" }
-        require(maxVelocity in MIN_MAX_VELOCITY..HitStrength.MAX) { "maxVelocity out of range: $maxVelocity" }
-        require(minVelocity in HitStrength.MIN..maxVelocity) { "minVelocity ($minVelocity) out of 1..$maxVelocity" }
+        require(maxVelocity == clampMaxVelocity(maxVelocity)) { "maxVelocity out of range: $maxVelocity" }
+        require(minVelocity == clampMinVelocity(minVelocity, maxVelocity)) { "minVelocity ($minVelocity) out of 1..$maxVelocity" }
         require(mediumFrom == clampMediumFrom(mediumFrom)) { "mediumFrom out of range: $mediumFrom" }
         require(loudFrom == clampLoudFrom(loudFrom, mediumFrom)) { "loudFrom ($loudFrom) not above mediumFrom ($mediumFrom)" }
     }
@@ -67,6 +72,11 @@ data class Settings(
         // Sample layers by thirds of the strength range: 1–42 soft, 43–85 medium, 86–127 loud (owner 2026-12-21).
         const val DEFAULT_MEDIUM_FROM = 43
         const val DEFAULT_LOUD_FROM = 86
+
+        fun clampMaxVelocity(maxVelocity: Int): Int = maxVelocity.coerceIn(MIN_MAX_VELOCITY, HitStrength.MAX)
+
+        /** At most [maxVelocity] (already clamped); equal bounds give one fixed strength. */
+        fun clampMinVelocity(minVelocity: Int, maxVelocity: Int): Int = minVelocity.coerceIn(HitStrength.MIN, maxVelocity)
 
         /** The medium layer's start: above [HitStrength.MIN], below [HitStrength.MAX], so soft and medium each keep a strength. */
         fun clampMediumFrom(mediumFrom: Int): Int = mediumFrom.coerceIn(HitStrength.MIN + 1, HitStrength.MAX - 1)

@@ -9,12 +9,12 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.pitch.PitchState
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
-import com.pdcraft.zenezing.domain.presets.PresetCodec
-import com.pdcraft.zenezing.domain.presets.PresetDecodeResult
 import com.pdcraft.zenezing.domain.presets.PresetDocument
 import com.pdcraft.zenezing.domain.presets.PresetId
 import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.domain.presets.PresetName
+import com.pdcraft.zenezing.domain.presets.libraryOf
+import com.pdcraft.zenezing.domain.presets.soundWith
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.BankState
@@ -26,8 +26,6 @@ import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SelectPreset
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.SetFineTuneCents
-import com.pdcraft.zenezing.services.state.api.captureActivePreset
-import com.pdcraft.zenezing.services.state.api.isEffectOn
 import com.pdcraft.zenezing.services.state.api.SetFxTabVisible
 import com.pdcraft.zenezing.services.state.api.SetOctave
 import com.pdcraft.zenezing.services.state.api.SetParameter
@@ -36,6 +34,9 @@ import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
 import com.pdcraft.zenezing.services.state.api.State
+import com.pdcraft.zenezing.services.state.api.StateImported
+import com.pdcraft.zenezing.services.state.api.captureActivePreset
+import com.pdcraft.zenezing.services.state.api.isEffectOn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -81,16 +82,16 @@ class PresetReducerTests {
     }
 
     @Test
-    fun ApplyPreset_DefaultsFirstThenClampedDocumentValues_RejectsNaN_KeepsPhoneSettings_ResetsFreeze() {
+    fun ApplyPreset_DefaultsFirstThenClampedDocumentValues_KeepsPhoneSettings_ResetsFreeze() {
         var state = State.initial(rows)
-        // Set phone-owned settings and Freeze latch before loading preset.
+        // Set phone-owned settings and Freeze before loading preset.
         state =
             assertIs<Result.Applied>(
-                reduce(state, SetParameter(id(ParameterCatalogue.KEY_OUTPUT_LOW_CUT), 1f, ActionSource.User)),
+                reduce(state, SetParameter(id("output.lowcut"), 1f, ActionSource.User)),
             ).state
         state =
             assertIs<Result.Applied>(
-                reduce(state, SetParameter(id(ParameterCatalogue.KEY_OUTPUT_LIMITER), 0f, ActionSource.User)),
+                reduce(state, SetParameter(id("output.limiter"), 0f, ActionSource.User)),
             ).state
         state = assertIs<Result.Applied>(reduce(state, SetParameter(id("reverb.freeze"), 1f, ActionSource.User))).state
         state = assertIs<Result.Applied>(reduce(state, SetVelocityRange(30, 90, ActionSource.User))).state
@@ -105,7 +106,6 @@ class PresetReducerTests {
                 rows =
                     mapOf(
                         "delay.mix" to 250f, // out of range -> clamped to 100
-                        "delay.feedback" to Float.NaN, // non-finite -> default (50)
                         "output.lowcut" to 0f, // phone setting -> ignored
                         "output.limiter" to 2f, // phone setting -> ignored
                     ),
@@ -116,14 +116,27 @@ class PresetReducerTests {
                 reduce(state, PresetsLoaded(PresetLibrary(activeId = doc.id, presets = listOf(doc)), FactoryPresets.defaultLibrary())),
             ).state
         assertEquals(100f, applied.base(id("delay.mix")))
-        assertEquals(50f, applied.base(id("delay.feedback")))
         assertEquals(0f, applied.base(id("reverb.mix"))) // missing from doc -> reset to default
-        assertEquals(0f, applied.base(id("reverb.freeze"))) // latch -> reset to default
+        assertEquals(0f, applied.base(id("reverb.freeze"))) // never saved -> reset to default
         // Phone settings preserved untouched:
-        assertEquals(1f, applied.base(id(ParameterCatalogue.KEY_OUTPUT_LOW_CUT)))
-        assertEquals(0f, applied.base(id(ParameterCatalogue.KEY_OUTPUT_LIMITER)))
+        assertEquals(1f, applied.base(id("output.lowcut")))
+        assertEquals(0f, applied.base(id("output.limiter")))
         assertEquals(30, applied.settings.minVelocity)
         assertEquals(90, applied.settings.maxVelocity)
+    }
+
+    // The file codec gives such a library; an action built any other way is held to the same.
+    @Test
+    fun LoadedAndImportedLibraries_KeepOnlySoundRows_Clamped() {
+        val sound = PresetDocument(id = PresetId("own"), name = PresetName.Factory, pinned = false, bank = FIRST_BANK)
+        val rowValues = mapOf("delay.mix" to 250f, "delay.mode" to 0.7f, "output.limiter" to 1f, "reverb.freeze" to 1f, "gone" to 1f)
+        val library = PresetLibrary(sound.id, listOf(sound.copy(rows = rowValues), sound.copy(id = PresetId("other"), rows = rowValues)))
+        val expected = mapOf("delay.mix" to 100f, "delay.mode" to 1f)
+        val loaded = assertIs<Result.Applied>(reduce(State.initial(rows), PresetsLoaded(library, library))).state
+        val imported = assertIs<Result.Applied>(reduce(loadedState(), StateImported(loaded.settings, emptyMap(), library))).state
+        for (stored in listOf(loaded.presets.library, loaded.presets.factory, imported.presets.library)) {
+            assertEquals(listOf(expected, expected), stored?.presets?.map { it.rows })
+        }
     }
 
     // A preset saved before Pad Buses existed loads at its default (one bus); a saved choice comes back.
@@ -218,11 +231,11 @@ class PresetReducerTests {
         state = assertIs<Result.Applied>(reduce(state, SetShowFxTabs(show = false, source = ActionSource.User))).state
         state =
             assertIs<Result.Applied>(
-                reduce(state, SetParameter(id(ParameterCatalogue.KEY_OUTPUT_LOW_CUT), 1f, ActionSource.User)),
+                reduce(state, SetParameter(id("output.lowcut"), 1f, ActionSource.User)),
             ).state
         state =
             assertIs<Result.Applied>(
-                reduce(state, SetParameter(id(ParameterCatalogue.KEY_OUTPUT_LIMITER), 0f, ActionSource.User)),
+                reduce(state, SetParameter(id("output.limiter"), 0f, ActionSource.User)),
             ).state
         state = assertIs<Result.Applied>(reduce(state, SetParameter(id("reverb.freeze"), 1f, ActionSource.User))).state
         state = assertIs<Result.Applied>(reduce(state, SetParameter(id("delay.mix"), 20f, ActionSource.Settings))).state
@@ -231,7 +244,7 @@ class PresetReducerTests {
         // Equal-value write is NoChange -> does not dirty.
         assertSame(Result.NoChange, reduce(state, SetParameter(id("delay.mix"), 20f, ActionSource.User)))
 
-        // Dirtying actions: User edit of Persist row, pitch, visibleFxTabs, bank change.
+        // Dirtying actions: User edit of a RowSaved.Sound row, pitch, visibleFxTabs, bank change.
         state = assertIs<Result.Applied>(reduce(state, SetParameter(id("delay.mix"), 35f, ActionSource.User))).state
         assertEquals(1L, state.presets.dirtyRevision)
         state = assertIs<Result.Applied>(reduce(state, SetTranspose(1, ActionSource.User))).state
@@ -242,16 +255,16 @@ class PresetReducerTests {
         assertEquals(4L, state.presets.dirtyRevision)
         state = assertIs<Result.Applied>(reduce(state, SetFxTabVisible(FxCardId.Reverb, visible = true, source = ActionSource.User))).state
         assertEquals(5L, state.presets.dirtyRevision)
-        // Bank change in header picker edits the active preset; a factory-kind name follows the new bank.
+        // Bank change in header picker edits the active preset; a name by the bank follows it.
         state = assertIs<Result.Applied>(reduce(state, SelectBank(BANK_CELLO, ActionSource.User))).state
         assertEquals(6L, state.presets.dirtyRevision)
-        assertEquals(PresetName.Factory(BANK_CELLO), state.presets.library!!.activePreset().name)
+        assertEquals(PresetName.Factory to BANK_CELLO, state.presets.library!!.activePreset().let { it.name to it.bank })
     }
 
     @Test
     fun SelectBank_FactorySoundName_FollowsTheInstrument() {
         val state = assertIs<Result.Applied>(reduce(loadedState(), SelectBank(BANK_CELLO, ActionSource.User))).state
-        assertEquals(PresetName.Factory(BANK_CELLO), state.presets.library!!.activePreset().name)
+        assertEquals(PresetName.Factory to BANK_CELLO, state.presets.library!!.activePreset().let { it.name to it.bank })
     }
 
     @Test
@@ -276,11 +289,7 @@ class PresetReducerTests {
 
     @Test
     fun SavedResonator_LoadsOff_AndIsNotSaved() {
-        val json =
-            """{"schemaVersion":1,"activeId":"p","presets":[{"id":"p","nameKind":"default","nameNumber":1,"bank":"b",""" +
-                """"rows":{"resonator.amount":30.0,"resonator.decay":9.0}}]}"""
-        val lib = assertIs<PresetDecodeResult.Valid>(PresetCodec.decodeLibrary(json, rows)).library
-        val state = loadedState(lib)
+        val state = loadedState(libraryOf(soundWith(""","rows":{"resonator.amount":30.0,"resonator.decay":9.0}""")))
         assertEquals(rows[id("resonator.amount").index].default, state.base(id("resonator.amount")))
         assertFalse(isEffectOn(state, Effect.Resonator))
         assertNull(captureActivePreset(state)!!.activePreset().rows["resonator.amount"])
@@ -303,10 +312,7 @@ class PresetReducerTests {
         state = assertIs<Result.Applied>(reduce(state, SetFineTuneCents(25, ActionSource.User))).state
         assertEquals(PitchState(transpose = 4, octave = -1, fineTuneCents = 25), state.pitch)
 
-        val noPitchJson =
-            """{"schemaVersion":1,"activeId":"p1","presets":[{"id":"p1","nameKind":"default","nameNumber":1,"pinned":true,"bank":"cello"}]}"""
-        val lib = assertIs<PresetDecodeResult.Valid>(PresetCodec.decodeLibrary(noPitchJson, rows)).library
-        assertEquals(PitchState(0, 0, 0), lib.activePreset().pitch)
+        val lib = libraryOf(soundWith(""))
 
         val applied = assertIs<Result.Applied>(reduce(state, PresetsLoaded(lib, FactoryPresets.defaultLibrary()))).state
         assertEquals(PitchState(0, 0, 0), applied.pitch)

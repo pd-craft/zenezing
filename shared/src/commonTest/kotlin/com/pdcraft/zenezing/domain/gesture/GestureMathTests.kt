@@ -49,12 +49,20 @@ class GestureMathTests {
         }
     }
 
+    // The offset of two finite far-apart points can be infinite on both axes.
     @Test
-    fun GestureSpan_DefaultMedium_WireKeysRoundTrip_UnknownReadsDefault() {
+    fun Travel_InfiniteOffsets_StayWithinTheRange() {
+        val huge = Float.POSITIVE_INFINITY
+        assertEquals(0f, GestureMath.travel(huge, huge, SPAN_DP))
+        assertEquals(0f, GestureMath.travel(-huge, huge, SPAN_DP))
+        assertEquals(1f, GestureMath.travel(huge, 0f, SPAN_DP))
+        assertEquals(-1f, GestureMath.travel(-huge, 0f, SPAN_DP))
+        assertEquals(0f, GestureMath.travel(0f, huge, SPAN_DP))
+    }
+
+    @Test
+    fun GestureSpan_DefaultMedium() {
         assertEquals(GestureSpan.Medium, GestureSpan.DEFAULT)
-        for (span in GestureSpan.entries) assertEquals(span, GestureSpan.fromWireKey(span.wireKey))
-        assertEquals(GestureSpan.Medium, GestureSpan.fromWireKey(null))
-        assertEquals(GestureSpan.Medium, GestureSpan.fromWireKey("normal"))
     }
 
     @Test
@@ -66,17 +74,17 @@ class GestureMathTests {
     }
 
     @Test
-    fun Clamp_AmountPerTarget_ReleaseOffBelowTenMs() {
+    fun ClampAmount_PerTarget_ReleaseOffBelowTenMs() {
         val space = GestureTarget.MacroTarget(Macro.Space)
         val bend = GestureTarget.PitchBend(reverse = false)
-        assertEquals(100f, GestureMath.clamp(GestureSlot(space, 150f)).amount)
-        assertEquals(12f, GestureMath.clamp(GestureSlot(bend, 30f)).amount)
-        assertEquals(0f, GestureMath.clamp(GestureSlot(space, -5f)).amount)
-        assertEquals(0f, GestureMath.clamp(GestureSlot(space, Float.NaN)).amount)
-        assertEquals(GestureRelease.Off, GestureMath.clamp(GestureSlot(space, release = GestureRelease.Glide(9))).release)
-        assertEquals(GestureRelease.Glide(10), GestureMath.clamp(GestureSlot(space, release = GestureRelease.Glide(10))).release)
-        assertEquals(GestureRelease.Glide(450), GestureMath.clamp(GestureSlot(space, release = GestureRelease.Glide(450))).release)
-        assertEquals(GestureRelease.Glide(600), GestureMath.clamp(GestureSlot(space, release = GestureRelease.Glide(900))).release)
+        assertEquals(100f, GestureMath.clampAmount(space, 150f))
+        assertEquals(12f, GestureMath.clampAmount(bend, 30f))
+        assertEquals(0f, GestureMath.clampAmount(space, -5f))
+        assertEquals(40f, GestureMath.clampAmount(GestureTarget.Off, 40f))
+        assertEquals(GestureRelease.Off, GestureMath.releaseOf(9))
+        assertEquals(GestureRelease.Glide(10), GestureMath.releaseOf(10))
+        assertEquals(GestureRelease.Glide(450), GestureMath.releaseOf(450))
+        assertEquals(GestureRelease.Glide(600), GestureMath.releaseOf(900))
     }
 
     @Test

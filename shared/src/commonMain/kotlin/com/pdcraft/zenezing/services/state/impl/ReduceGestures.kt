@@ -4,8 +4,7 @@ import com.pdcraft.zenezing.domain.gesture.GestureDirection
 import com.pdcraft.zenezing.domain.gesture.GestureMath
 import com.pdcraft.zenezing.domain.gesture.GestureRelease
 import com.pdcraft.zenezing.domain.gesture.GestureSlot
-import com.pdcraft.zenezing.domain.presets.PresetCodec
-import com.pdcraft.zenezing.domain.presets.PresetLibrary
+import com.pdcraft.zenezing.domain.gesture.MacroPositions
 import com.pdcraft.zenezing.services.state.api.GestureEnded
 import com.pdcraft.zenezing.services.state.api.GestureMoved
 import com.pdcraft.zenezing.services.state.api.GestureStarted
@@ -13,7 +12,6 @@ import com.pdcraft.zenezing.services.state.api.GestureState
 import com.pdcraft.zenezing.services.state.api.GestureTick
 import com.pdcraft.zenezing.services.state.api.Lane
 import com.pdcraft.zenezing.services.state.api.LiveGesture
-import com.pdcraft.zenezing.services.state.api.PresetState
 import com.pdcraft.zenezing.services.state.api.SetGestureSlot
 import com.pdcraft.zenezing.services.state.api.SetMacro
 import com.pdcraft.zenezing.services.state.api.SetMacroStrength
@@ -23,29 +21,26 @@ import com.pdcraft.zenezing.services.state.api.ySlot
 
 internal fun reduceGestureSlot(state: State, action: SetGestureSlot): Result {
     val old = state.gestureSlots.of(action.direction)
-    val slot = GestureMath.clamp(action.slot)
+    val slot = action.slot
     if (slot == old) return Result.NoChange
     val gesture = if (slot.target == old.target) state.gesture else clearAxis(state.gesture, action.direction)
     return Result.Applied(
         state.withGestureSlots(
             state.gestureSlots.with(action.direction, slot),
             gesture,
-            ownBlock(dirtyPresetOnUserEdit(state, action.source), PresetCodec::ownGestures),
+            dirtyPresetOnUserEdit(state, action.source),
         ),
     )
 }
 
 internal fun reduceMacro(state: State, action: SetMacro): Result {
-    val position = action.position.coerceIn(0f, 1f)
+    val position = MacroPositions.clamp(action.position)
     return when {
         !action.position.isFinite() -> Result.Rejected
         position == state.macros.of(action.macro) -> Result.NoChange
         else ->
             Result.Applied(
-                state.withMacros(
-                    state.macros.with(action.macro, position),
-                    ownBlock(dirtyPresetOnUserEdit(state, action.source), PresetCodec::ownMacros),
-                ),
+                state.withMacros(state.macros.with(action.macro, position), dirtyPresetOnUserEdit(state, action.source)),
             )
     }
 }
@@ -56,21 +51,13 @@ internal fun reduceMacroStrength(state: State, action: SetMacroStrength): Result
     return if (strengths == state.macroStrengths) {
         Result.NoChange
     } else {
-        Result.Applied(
-            state.withMacroStrengths(strengths, ownBlock(dirtyPresetOnUserEdit(state, action.source), PresetCodec::ownMacroStrengths)),
-        )
+        Result.Applied(state.withMacroStrengths(strengths, dirtyPresetOnUserEdit(state, action.source)))
     }
 }
 
-// Once the Sound sets its own block, another version's block is gone for good: a later clear must not write the old one back.
-private fun ownBlock(presets: PresetState, own: (PresetLibrary) -> PresetLibrary): PresetState {
-    val library = presets.library ?: return presets
-    val next = own(library)
-    return if (next === library) presets else presets.copy(library = next)
-}
-
 internal fun reduceGestureStarted(state: State, action: GestureStarted): Result {
-    if (state.gesture is GestureState.Touching || !action.xDp.isFinite() || !action.yDp.isFinite()) return Result.NoChange
+    val finite = action.xDp.isFinite() && action.yDp.isFinite()
+    if (!finite || state.gesture is GestureState.Touching) return if (finite) Result.NoChange else Result.Rejected
     // The new gesture finger clears held and gliding values: its axes start from 0.
     val finger = LiveGesture(action.pointerId, action.xDp, action.yDp)
     return Result.Applied(state.withGesture(GestureState.Touching(finger, x = 0f, y = 0f)))
@@ -79,7 +66,7 @@ internal fun reduceGestureStarted(state: State, action: GestureStarted): Result 
 internal fun reduceGestureMoved(state: State, action: GestureMoved): Result {
     val live = (state.gesture as? GestureState.Touching)?.finger?.takeIf { it.pointerId == action.pointerId }
     val finite = action.xDp.isFinite() && action.yDp.isFinite()
-    if (live == null || !finite) return Result.NoChange
+    if (live == null || !finite) return if (finite) Result.NoChange else Result.Rejected
     val dx = action.xDp - live.hitXDp
     // Screen y grows downwards; the Y axis is + up.
     val dy = live.hitYDp - action.yDp

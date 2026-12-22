@@ -18,18 +18,18 @@ Needs JDK 21, the Android SDK with platform 37.2, NDK r29 and CMake 3.31. `local
 
 ```
 sdk.dir=/path/to/android-sdk
-zenezing.samplesDir=/path/to/samples   # optional: sample banks copied into the APK
+zenezing.samplesDir=/path/to/samples   # required: the sample banks copied into the APK
 ```
 
 ```
 ./gradlew :androidApp:assembleDebug      # debug build
 ./gradlew :androidApp:assembleMeasure    # release-like build with the latency trace
-./gradlew :shared:testAndroidHostTest    # logic tests on the JVM
+./gradlew :shared:testAndroidHostTest    # logic tests on the JVM (also needs zenezing.samplesDir)
 ```
 
 Build types: `debug` (`com.pdcraft.zenezing.debug`), `measure` (`com.pdcraft.zenezing.measure`, not debuggable, R8 on, debug-signed) and `release` (`com.pdcraft.zenezing`).
 
-Sample files are not part of this repository; the app builds and runs without them.
+Sample files are not part of this repository. Every package task (APK or bundle) runs the JVM tests first and fails without `zenezing.samplesDir`: a directory with `manifest.json` and the WAV files it names.
 
 ## Sounds
 The app's sample banks come from two free collections by Versilian Studios / Sam Gossner, both CC0 1.0 (public domain):

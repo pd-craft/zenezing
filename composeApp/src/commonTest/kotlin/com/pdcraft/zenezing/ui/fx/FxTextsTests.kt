@@ -32,7 +32,7 @@ class FxTextsTests {
         val keys = ArrayList<String>()
         for (row in ParameterCatalogue.rows) {
             keys.add(labelKey(row))
-            for (option in row.choices) keys.add(optionKey(option))
+            for (option in row.choices) keys.add(optionKey(option.wireKey))
         }
         for (card in FxCardId.entries) {
             keys.add(cardTitleKey(card))

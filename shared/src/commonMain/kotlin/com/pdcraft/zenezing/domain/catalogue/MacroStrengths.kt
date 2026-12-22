@@ -8,10 +8,11 @@ class MacroStrengths private constructor(private val percent: FloatArray) {
     /** [effect]'s strength as a fraction 0..1: the scale of its macro sweep. */
     fun scale(effect: Effect): Float = percent[effect.ordinal] / FULL_PERCENT
 
-    /** A copy with [effect] at [percent], clamped to 0..100; the caller rejects NaN and infinities first. */
+    /** A copy with [effect] at [percent], clamped; the caller refuses NaN and infinities first. */
     fun with(effect: Effect, percent: Float): MacroStrengths {
+        require(percent.isFinite()) { "macro strength of $effect is not finite: $percent" }
         val next = this.percent.copyOf()
-        next[effect.ordinal] = percent.coerceIn(0f, FULL_PERCENT)
+        next[effect.ordinal] = clamp(percent)
         return MacroStrengths(next)
     }
 
@@ -27,5 +28,7 @@ class MacroStrengths private constructor(private val percent: FloatArray) {
 
         /** Every effect at [FULL_PERCENT]: a new Sound, or one saved without strengths. */
         val FULL = MacroStrengths(FloatArray(Effect.entries.size) { FULL_PERCENT })
+
+        fun clamp(percent: Float): Float = percent.coerceIn(0f, FULL_PERCENT)
     }
 }

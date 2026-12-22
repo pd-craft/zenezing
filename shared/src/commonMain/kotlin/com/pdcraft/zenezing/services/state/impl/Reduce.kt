@@ -2,6 +2,7 @@
 
 package com.pdcraft.zenezing.services.state.impl
 
+import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
@@ -19,6 +20,7 @@ import com.pdcraft.zenezing.services.state.api.GestureTick
 import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.PadHit
 import com.pdcraft.zenezing.services.state.api.PlayView
+import com.pdcraft.zenezing.services.state.api.PresetState
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RenamePreset
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
@@ -58,16 +60,18 @@ import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.services.state.api.consumesBack
+import com.pdcraft.zenezing.services.state.api.currentBankId
 import com.pdcraft.zenezing.services.state.api.isShownBy
+import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
-import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
+import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.clamp
 import com.pdcraft.zenezing.domain.festive.HitEnvelope
 import com.pdcraft.zenezing.domain.festive.PadShapeStyle
 import com.pdcraft.zenezing.domain.pitch.PitchMath
 import com.pdcraft.zenezing.domain.settings.Settings
-import com.pdcraft.zenezing.domain.touch.HitStrength
+import com.pdcraft.zenezing.domain.touch.PadConfig
 
 /** Outcome of [reduce]; only [Applied] carries a new state, so a no-change or a rejection allocates nothing. */
 sealed interface Result {
@@ -95,7 +99,7 @@ fun reduce(state: State, action: Action): Result =
             }
         is BankLoadFailed -> reduceBankFailed(state, action)
         is BankApplied -> reduceBankApplied(state, action)
-        is PadHit -> Result.NoChange
+        is PadHit -> if (action.pad.value in 0 until PadConfig.MAX_PAD_COUNT) Result.NoChange else Result.Rejected
         is Celebrate ->
             if (action.index <= state.celebration) Result.NoChange else Result.Applied(state.withCelebration(action.index))
         is SetTheme -> reduceTheme(state, action)
@@ -139,10 +143,13 @@ fun reduce(state: State, action: Action): Result =
         is GestureTick -> reduceGestureTick(state, action)
     }
 
-/** A loaded bank for any request but the one loading now: the store frees its clips instead of dispatching it, and [reduce] drops it. */
+/**
+ * A loaded bank for any request or bank but the one loading now: the store frees its clips instead of dispatching it, and [reduce] drops
+ * it.
+ */
 fun isStaleBankResult(state: State, result: BankLoaded): Boolean {
     val bank = state.bank
-    return bank !is BankState.Loading || bank.request != result.request
+    return bank !is BankState.Loading || bank.request != result.request || bank.bank != result.bank.id
 }
 
 /** Returns the next [BankState.Loading] for [target], or null when [target] is already loading, loaded, or ready. */
@@ -164,18 +171,38 @@ private fun reduceSelectBank(state: State, action: SelectBank): Result {
     return Result.Applied(
         state.withBank(
             nextBank,
-            presets = renameFactoryActive(dirtyPresetOnUserEdit(state, action.source), action.bank),
+            presets = withActiveBank(dirtyPresetOnUserEdit(state, action.source), action.bank),
         ),
     )
 }
 
 private fun reduceBankFailed(state: State, action: BankLoadFailed): Result {
     val bank = state.bank
-    val pending = (bank is BankState.Loading || bank is BankState.Loaded) && bank.request == action.request
-    return if (pending) {
-        Result.Applied(state.withBank(BankState.Failed(action.bank, action.reason, action.request)))
-    } else {
-        Result.NoChange
+    val pending = bank is BankState.Loading || bank is BankState.Loaded
+    if (!pending || bank.request != action.request || currentBankId(bank) != action.bank) return Result.NoChange
+    val fallback = if (action.reason == BankFailure.UnknownBank) fallbackBank(state.presets, action.bank) else null
+    val fallbackLoading = fallback?.let { nextBankLoading(bank, it) }
+    return Result.Applied(
+        if (fallback == null || fallbackLoading == null) {
+            state.withBank(BankState.Failed(action.bank, action.reason, action.request))
+        } else {
+            // No user edit, so it starts no save: the Sound is saved with this bank at the next one.
+            state.withBank(fallbackLoading, presets = withActiveBank(state.presets, fallback))
+        },
+    )
+}
+
+/**
+ * The bank the playing Sound takes when the build lacks its bank [unknown]: its factory Sound's, then [FIRST_BANK]. Null when no bank
+ * is left to try ([FIRST_BANK] is always the last, so this ends) or no Sound plays yet.
+ */
+private fun fallbackBank(presets: PresetState, unknown: BankId): BankId? {
+    val playing = presets.library?.activeId
+    val factoryBank = presets.factory?.presets?.firstOrNull { it.id == playing }?.bank
+    return when {
+        playing == null || unknown == FIRST_BANK -> null
+        factoryBank == null || factoryBank == unknown -> FIRST_BANK
+        else -> factoryBank
     }
 }
 
@@ -193,8 +220,8 @@ private fun reduceTheme(state: State, action: SetTheme): Result =
     }
 
 private fun reduceVelocityRange(state: State, action: SetVelocityRange): Result {
-    val max = action.maxVelocity.coerceIn(Settings.MIN_MAX_VELOCITY, HitStrength.MAX)
-    val min = action.minVelocity.coerceIn(HitStrength.MIN, max)
+    val max = Settings.clampMaxVelocity(action.maxVelocity)
+    val min = Settings.clampMinVelocity(action.minVelocity, max)
     return if (min == state.settings.minVelocity && max == state.settings.maxVelocity) {
         Result.NoChange
     } else {
@@ -213,22 +240,35 @@ private fun reduceLayerStarts(state: State, action: SetLayerStarts): Result {
 }
 
 private fun reduceSettingsLoaded(state: State, action: SettingsLoaded): Result {
-    val next = withLoadedSettings(state, action.settings, action.lowCut, action.limiter)
+    if (!areFinite(action.phoneRows)) return Result.Rejected
+    val next = withLoadedSettings(state, action.settings, action.phoneRows)
     return if (next === state) Result.NoChange else Result.Applied(next)
 }
 
-/** [state] with loaded or imported [settings] and the two phone output rows (null keeps a row); the same instance when equal. */
-internal fun withLoadedSettings(state: State, settings: Settings, lowCut: Float?, limiter: Float?): State {
-    val max = settings.maxVelocity.coerceIn(Settings.MIN_MAX_VELOCITY, HitStrength.MAX)
-    val min = settings.minVelocity.coerceIn(HitStrength.MIN, max)
-    val loadedSettings = settings.copy(minVelocity = min, maxVelocity = max)
+/** Whether a load's [phoneRows] may be applied: no file gives a value that is not finite, so one refuses the whole action. */
+internal fun areFinite(phoneRows: Map<String, Float>): Boolean = phoneRows.values.all { it.isFinite() }
+
+/**
+ * [state] with loaded or imported [settings] and [phoneRows] (finite; a missing one: its default); the same instance when equal. A view
+ * they hide gives way to Stage.
+ */
+internal fun withLoadedSettings(state: State, settings: Settings, phoneRows: Map<String, Float>): State {
     var base: FloatArray? = null
-    base = applyOptionalRow(state, base, ParameterCatalogue.KEY_OUTPUT_LOW_CUT, lowCut)
-    base = applyOptionalRow(state, base, ParameterCatalogue.KEY_OUTPUT_LIMITER, limiter)
+    for (index in state.rows.indices) {
+        val row = state.rows[index]
+        if (row.saved != RowSaved.Phone) continue
+        val value = row.clamp(phoneRows[row.key] ?: row.default)
+        if (value != state.base(ParameterId(index))) {
+            val changed = base ?: state.copyBase().also { base = it }
+            changed[index] = value
+        }
+    }
+    val changedBase = base
+    val view = shownView(state, settings)
     return when {
-        loadedSettings == state.settings && base == null -> state
-        base == null -> state.withSettings(loadedSettings)
-        else -> state.withSettingsAndBase(loadedSettings, base)
+        changedBase != null -> state.withSettingsAndBase(settings, changedBase, view)
+        settings != state.settings -> state.withSettings(settings, view)
+        else -> state
     }
 }
 
@@ -253,11 +293,12 @@ private fun reduceShowPro(state: State, action: SetShowPro): Result =
         applyShowSwitch(state, state.settings.copy(showPro = action.show))
     }
 
-// A switch that hides the view on screen returns the Play screen to Stage in the same step.
-private fun applyShowSwitch(state: State, settings: Settings): Result {
-    val view = if (state.playView.isShownBy(settings)) state.playView else PlayView.Stage
-    return Result.Applied(state.withSettings(settings, playView = view))
-}
+private fun applyShowSwitch(state: State, settings: Settings): Result =
+    Result.Applied(state.withSettings(settings, playView = shownView(state, settings)))
+
+// Settings that hide the view on screen return the Play screen to Stage in the same step.
+private fun shownView(state: State, settings: Settings): PlayView =
+    if (state.playView.isShownBy(settings)) state.playView else PlayView.Stage
 
 private fun reduceShowView(state: State, action: ShowView): Result =
     if (action.view == state.playView || !action.view.isShownBy(state.settings)) {
@@ -352,16 +393,6 @@ private fun reduceFineTuneCents(state: State, action: SetFineTuneCents): Result 
     }
 }
 
-private fun applyOptionalRow(state: State, currentBase: FloatArray?, key: String, raw: Float?): FloatArray? {
-    val id = if (raw != null && raw.isFinite()) ParameterCatalogue.find(state.rows, key) else null
-    val clamped = if (id != null && raw != null) state.rows[id.index].clamp(raw) else Float.NaN
-    return if (id == null || clamped == state.base(id)) {
-        currentBase
-    } else {
-        (currentBase ?: state.copyBase()).also { it[id.index] = clamped }
-    }
-}
-
 private fun reduceParameter(state: State, action: SetParameter): Result {
     val index = action.id.index
     if (index < 0 || index >= state.rows.size || !action.value.isFinite()) return Result.Rejected
@@ -373,7 +404,7 @@ private fun reduceParameter(state: State, action: SetParameter): Result {
     } else {
         val base = state.copyBase()
         base[index] = value
-        val presets = if (row.persist) dirtyPresetOnUserEdit(state, action.source) else state.presets
+        val presets = if (row.saved == RowSaved.Sound) dirtyPresetOnUserEdit(state, action.source) else state.presets
         if (clearLastOn) {
             val lastOn = state.copyLastOn()
             lastOn[index] = Float.NaN
@@ -401,7 +432,7 @@ private fun reduceEffect(state: State, action: SetEffect): Result {
                 }
                 val newBase = base ?: state.copyBase().also { base = it }
                 newBase[index] = target
-                if (row.persist) anyPersistChanged = true
+                if (row.saved == RowSaved.Sound) anyPersistChanged = true
             }
         }
     }

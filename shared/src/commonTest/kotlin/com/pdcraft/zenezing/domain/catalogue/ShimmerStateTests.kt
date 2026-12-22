@@ -14,7 +14,7 @@ class ShimmerStateTests {
         assertEquals(ParameterUnit.Percent, row.unit)
         assertEquals(listOf(0f, 0f, 100f), listOf(row.default, row.min, row.max))
         assertEquals(ParameterScope.Master, row.scope)
-        assertEquals(listOf(true, true, false), listOf(row.persist, row.modulatable, row.latch))
+        assertEquals(listOf(RowSaved.Sound, true), listOf(row.saved, row.modulatable))
         assertEquals(Effect.Shimmer, row.effect)
         assertTrue(row.main)
         assertEquals(0f, row.neutral) // the off value

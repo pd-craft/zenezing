@@ -203,7 +203,7 @@ class FxCardModelTests {
         assertFalse(store.state.value.settings.showFxTabs)
 
         val fresh = testStore(ParameterCatalogue.rows)
-        fresh.dispatch(SettingsLoaded(Settings(showFxTabs = false), lowCut = null, limiter = null))
+        fresh.dispatch(SettingsLoaded(Settings(showFxTabs = false), emptyMap()))
         assertFalse(fresh.state.value.settings.showFxTabs)
     }
 

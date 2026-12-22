@@ -210,10 +210,7 @@ class PadShapeStyleTests {
     }
 
     @Test
-    fun WireKeys_ReadBack_UnknownIsTheDefaultGlowByHits() {
-        for (mode in PadShapeMode.entries) assertEquals(mode, PadShapeMode.fromWireKey(mode.wireKey))
-        assertEquals(PadShapeMode.GlowByHits, PadShapeMode.fromWireKey("star"))
-        assertEquals(PadShapeMode.GlowByHits, PadShapeMode.fromWireKey(null))
+    fun DefaultMode_IsGlowByHits() {
         assertEquals(PadShapeMode.GlowByHits, PadShapeMode.DEFAULT)
     }
 

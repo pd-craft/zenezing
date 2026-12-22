@@ -82,6 +82,8 @@ class StoreAllocationTests {
                 actionLogCapacity = ACTION_LOG_CAPACITY,
                 mainThreadCheck = { true },
                 resultReleaser = ResultReleaser {},
+                failures = {}, // each round's NaN is refused
+                checksState = false,
             )
         store.subscribe(counter)
         threads.currentThreadAllocatedBytes
@@ -91,7 +93,7 @@ class StoreAllocationTests {
         }
 
         // The minimum of several takes: on JDK 21 one take of either path now and then shows a few hundred bytes more
-        // (seen 184–888 B, 2026-12-12).
+        // (seen 184–888 B, 2026-12-12), likely the one-off TouchAllocationTests explains.
         var reduceBytes = Long.MAX_VALUE
         var dispatchBytes = Long.MAX_VALUE
         var noChangeBytes = Long.MAX_VALUE
@@ -126,6 +128,8 @@ class StoreAllocationTests {
                 actionLogCapacity = ACTION_LOG_CAPACITY,
                 mainThreadCheck = { true },
                 resultReleaser = ResultReleaser {},
+                failures = { throw it },
+                checksState = false,
             )
         store.subscribe(counter)
         store.dispatch(PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
@@ -180,6 +184,8 @@ class StoreAllocationTests {
                 actionLogCapacity = ACTION_LOG_CAPACITY,
                 mainThreadCheck = { true },
                 resultReleaser = ResultReleaser {},
+                failures = {}, // each round's NaN is refused
+                checksState = false,
             )
         store.subscribe(counter)
         store.subscribe(
@@ -236,6 +242,8 @@ class StoreAllocationTests {
                 actionLogCapacity = ACTION_LOG_CAPACITY,
                 mainThreadCheck = { true },
                 resultReleaser = ResultReleaser {},
+                failures = { throw it },
+                checksState = false,
             )
         val hit = PadHit(PadIndex(0), ActionSource.User)
         threads.currentThreadAllocatedBytes

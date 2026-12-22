@@ -11,6 +11,7 @@ sealed interface Json {
 
     data class Str(val value: String) : Json
 
+    /** [value] may be infinite in a parsed tree (1e999): the consumer checks it. */
     data class Num(val value: Double) : Json
 
     data class Bool(val value: Boolean) : Json
@@ -206,13 +207,10 @@ private class JsonReader(private val text: String) {
     }
 
     private fun appendUnicodeEscape(out: StringBuilder): Boolean {
-        val code =
-            if (at + HEX_DIGITS <= text.length) {
-                text.substring(at, at + HEX_DIGITS).toIntOrNull(HEX_RADIX)
-            } else {
-                null
-            } ?: return false
-        out.append(code.toChar())
+        val hex = text.substring(at, minOf(at + HEX_DIGITS, text.length))
+        // Checked by character: toInt also takes a sign and other scripts' digits.
+        if (hex.length < HEX_DIGITS || !hex.all { it in HEX_CHARS }) return false
+        out.append(hex.toInt(HEX_RADIX).toChar())
         at += HEX_DIGITS
         return true
     }
@@ -222,8 +220,9 @@ private class JsonReader(private val text: String) {
         if (at < text.length && text[at] == '-') at++
         while (at < text.length && (text[at].isDigit() || text[at] in ".eE+-")) at++
         // The grammar's own number rule is stricter (no leading zeros, a digit on both sides of '.'); Double's parse
-        // accepts a superset of it, which is harmless for a file our own tool writes.
-        val value = text.substring(start, at).toDoubleOrNull()?.takeIf { it.isFinite() && text[start] != '+' }
+        // accepts a superset of it, which is harmless for a file our own tool writes. A number beyond Double's range (1e999) stays
+        // in the tree as an infinity: the reader of the value refuses it, and the rest of the file is kept.
+        val value = text.substring(start, at).toDoubleOrNull()?.takeIf { text[start] != '+' }
         return if (value == null) fail("bad number") else Json.Num(value)
     }
 
@@ -231,6 +230,7 @@ private class JsonReader(private val text: String) {
         const val MAX_DEPTH = 64
         const val HEX_DIGITS = 4
         const val HEX_RADIX = 16
+        const val HEX_CHARS = "0123456789abcdefABCDEF"
     }
 }
 
@@ -287,6 +287,13 @@ private fun appendJsonNumber(out: StringBuilder, d: Double) {
     }
 }
 
+private fun isLoneSurrogate(text: String, i: Int): Boolean =
+    when {
+        text[i].isHighSurrogate() -> i + 1 >= text.length || !text[i + 1].isLowSurrogate()
+        text[i].isLowSurrogate() -> i == 0 || !text[i - 1].isHighSurrogate()
+        else -> false
+    }
+
 private fun appendJsonString(out: StringBuilder, text: String) {
     out.append('"')
     for (i in text.indices) {
@@ -300,7 +307,8 @@ private fun appendJsonString(out: StringBuilder, text: String) {
             '\r' -> out.append("\\r")
             '\t' -> out.append("\\t")
             else ->
-                if (c < ' ') {
+                // A lone surrogate has no UTF-8 form: escaped, it survives the file.
+                if (c < ' ' || isLoneSurrogate(text, i)) {
                     out.append("\\u")
                     val hex = c.code.toString(HEX_RADIX_OUT)
                     repeat(HEX_PAD_WIDTH - hex.length) { out.append('0') }

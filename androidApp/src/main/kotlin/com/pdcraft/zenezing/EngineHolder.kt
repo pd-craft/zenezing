@@ -13,23 +13,20 @@ import android.util.Log
 import com.pdcraft.zenezing.domain.catalogue.EffectTestRows
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
-import com.pdcraft.zenezing.domain.statefile.StateFile
+import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
 import com.pdcraft.zenezing.domain.statefile.StateFileDecode
+import com.pdcraft.zenezing.domain.statefile.problemLines
 import com.pdcraft.zenezing.effects.audio.AudioSink
 import com.pdcraft.zenezing.effects.audio.BankLoader
 import com.pdcraft.zenezing.effects.audio.BankLog
-import com.pdcraft.zenezing.effects.presets.PresetPersistence
-import com.pdcraft.zenezing.effects.settings.SettingsPersistence
+import com.pdcraft.zenezing.effects.statefile.StartGate
+import com.pdcraft.zenezing.effects.statefile.StateFilePersistence
 import com.pdcraft.zenezing.services.audio.api.EffectTest
 import com.pdcraft.zenezing.services.audio.api.LoadedBank
 import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.services.audio.api.StartExtras
 import com.pdcraft.zenezing.services.audio.impl.NativeAudioEngine
-import com.pdcraft.zenezing.services.presets.api.PresetLog
-import com.pdcraft.zenezing.services.presets.impl.createFilePresetStore
-import com.pdcraft.zenezing.services.settings.impl.DataStoreSettingsStore
-import com.pdcraft.zenezing.services.settings.impl.SettingsLog
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.Clock
@@ -49,20 +46,21 @@ import com.pdcraft.zenezing.services.state.api.SetSparkles
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
-import com.pdcraft.zenezing.services.state.api.captureActivePreset
+import com.pdcraft.zenezing.services.state.api.StoreFailureHandler
+import com.pdcraft.zenezing.services.state.api.stateFileOf
 import com.pdcraft.zenezing.services.state.impl.ACTION_LOG_CAPACITY
 import com.pdcraft.zenezing.services.state.impl.Store
 import com.pdcraft.zenezing.services.state.impl.actionLogLines
+import com.pdcraft.zenezing.services.statefile.api.StateFileLog
+import com.pdcraft.zenezing.services.statefile.impl.createStateFileStore
 import com.pdcraft.zenezing.ui.instrument.FlashFrameWriter
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import java.util.Base64
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -88,16 +86,9 @@ class EngineHolder private constructor(
     private var startedUsers = 0
     private var streamRunning = false
 
-    // Cancelled by release, so a background result that arrives later is dropped. A throw there is a programmer error (a failed read is
-    // a result): debug builds rethrow it on the main looper, so it crashes the app instead of only ending the work that threw.
+    // Cancelled by release, so a background result that arrives later is dropped.
     private val scope =
-        CoroutineScope(
-            SupervisorJob() + Dispatchers.Main +
-                CoroutineExceptionHandler { _, failure ->
-                    Log.e(TAG, "ZENEZING holder: background work failed", failure)
-                    if (BuildConfig.DEBUG) mainHandler.post { throw failure }
-                },
-        )
+        CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, failure -> onProgrammerError(failure) })
 
     /** The loader: one background thread for file reads and decodes (bank loads). */
     @Suppress("InjectDispatcher") // Composition root: EngineHolder is where dispatchers are created and injected.
@@ -124,40 +115,37 @@ class EngineHolder private constructor(
             actionLogCapacity = if (BuildConfig.DIAGNOSTICS) ACTION_LOG_CAPACITY else 0,
             mainThreadCheck = if (BuildConfig.DEBUG) MainThreadCheck { Looper.getMainLooper().isCurrentThread } else null,
             resultReleaser = ResultReleaser { if (it is BankLoaded) (it.bank as? LoadedBank)?.free(engine) },
+            failures = StoreFailureHandler(::onProgrammerError),
+            checksState = BuildConfig.DEBUG,
         )
 
     /** The pad canvas's way to the engine (the note path); flushes only audio params/pitch, never persistence IO. */
     val notes = NoteSender(store.state, PreNoteFlush { if (store.isAudioDirty) store.flushAudio() }, engine)
 
     private val bankLog = BankLog { Log.i(TAG, it) }
+    private val stateFileLog = StateFileLog { Log.i(TAG, it) }
     private val assetSource = AndroidAssetSource(assets)
 
     /** The owner's Stage images this build carries, decoded on the loader (shared with bank loads, one at a time). */
     internal val stageImages = AndroidStageImages(assetSource, loader, BuildConfig.STAGE_IMAGES)
 
-    private val settingsStore =
-        DataStoreSettingsStore.create(
-            producePath = { File(filesDir, DataStoreSettingsStore.FILE_NAME).absolutePath },
-            // Run DataStore's internal IO actor on the serial loader, never on Dispatchers.Main.
-            scope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + loader),
-            log = SettingsLog { Log.w(TAG, it) },
+    private val persistence =
+        StateFilePersistence(
+            createStateFileStore(
+                directory = filesDir,
+                catalogueRows = store.state.value.rows,
+                assetSource = assetSource,
+                log = stateFileLog,
+            ),
+            scope,
+            stateFileDispatcher,
+            stateFileLog,
+            store.state,
+            store.hits,
         )
 
-    private val settingsPersistence = SettingsPersistence(settingsStore, store.state.value.rows, scope, loader)
-
-    private val presetStore =
-        createFilePresetStore(
-            directory = filesDir,
-            catalogueRows = store.state.value.rows,
-            assetSource = assetSource,
-            log = PresetLog { Log.i(TAG, it) },
-        )
-
-    private val presetPersistence = PresetPersistence(presetStore, scope, loader)
-
-    // Main thread only: flipped once SettingsLoaded and PresetsLoaded have been dispatched and flushed.
-    private var initialStateReady = false
-    private val initialStateReadyCallbacks = ArrayList<() -> Unit>()
+    // Opens once SettingsLoaded and PresetsLoaded have been dispatched and flushed, or the start-up work failed.
+    private val startGate = StartGate()
 
     // Told when the stream starts and stops: its retire collector runs only while the stream plays.
     private val sink =
@@ -171,80 +159,85 @@ class EngineHolder private constructor(
         )
 
     init {
-        // Subscribed before initial loads, so settings, presets, and the active preset's bank reach their handlers.
+        // Subscribed before the initial load, so settings, presets, and the active preset's bank reach their handlers.
         store.subscribe(sink)
-        store.subscribe(settingsPersistence)
-        store.subscribe(presetPersistence)
+        store.subscribe(persistence)
         scope.launch { store.readResults() }
-        // Load settings and preset library on the serial loader before the first frame (and before WAV decoding) so
-        // the saved theme and active preset apply with no flash of the default sound.
-        scope.launch {
-            val loadedSettings = settingsPersistence.loadInitial(store.state.value)
-            val loadedPresets = presetPersistence.loadInitial()
-            val rows = store.state.value.rows
-            val takeState = stateExtra?.let { withContext(loader) { decodeStateExtra(it, rows) } }
-            store.dispatch(SettingsLoaded(loadedSettings.stored.settings, loadedSettings.stored.lowCut, loadedSettings.stored.limiter))
-            store.dispatch(PresetsLoaded(loadedPresets.library, loadedPresets.factory))
-            // After the loads, so the imported state is marked changed and saved; before the other extras, which still apply over it.
-            takeState?.let(::applyStateFile)
-            applyEffectTest(extras.effectTest)
-            extras.padLayout?.let { store.dispatch(SetPadLayout(it, ActionSource.Settings)) }
-            extras.padShape?.let { store.dispatch(SetPadShape(it, ActionSource.Settings)) }
-            extras.animationRate?.let { store.dispatch(SetAnimationRate(it, ActionSource.Settings)) }
-            extras.sparkles?.let { store.dispatch(SetSparkles(it, ActionSource.Settings)) }
-            extras.slideEffect?.let { store.dispatch(SetSlideEffect(it, ActionSource.Settings)) }
-            store.flush()
-            initialStateReady = true
-            for (i in 0 until initialStateReadyCallbacks.size) initialStateReadyCallbacks[i]()
-            initialStateReadyCallbacks.clear()
+        // Load the state file before the first frame (and before WAV decoding) so the saved theme and active preset apply with no
+        // flash of the default sound.
+        scope.launch { startGate.openAfter { loadInitialState() } }
+    }
+
+    private suspend fun loadInitialState() {
+        val (saved, factory) = persistence.loadInitial()
+        val rows = store.state.value.rows
+        val takeState = stateExtra?.let { withContext(loader) { decodeStateExtra(it, rows, factory) } }
+        store.dispatch(SettingsLoaded(saved.settings, saved.phoneRows))
+        store.dispatch(PresetsLoaded(saved.library, factory))
+        // After the load, so the imported state is marked changed and saved; before the other extras, which still apply over it.
+        takeState?.let(::applyStateFile)
+        applyEffectTest(extras.effectTest)
+        extras.padLayout?.let { store.dispatch(SetPadLayout(it, ActionSource.Settings)) }
+        extras.padShape?.let { store.dispatch(SetPadShape(it, ActionSource.Settings)) }
+        extras.animationRate?.let { store.dispatch(SetAnimationRate(it, ActionSource.Settings)) }
+        extras.sparkles?.let { store.dispatch(SetSparkles(it, ActionSource.Settings)) }
+        extras.slideEffect?.let { store.dispatch(SetSlideEffect(it, ActionSource.Settings)) }
+        store.flush()
+    }
+
+    // A failed read is a result; what is thrown is a programmer error. The app goes on without the work that threw; a debug build
+    // crashes on it. Posted, because the store may report from the note path, where nothing may log.
+    private fun onProgrammerError(failure: Throwable) {
+        mainHandler.post {
+            Log.e(TAG, "ZENEZING holder: work failed", failure)
+            if (BuildConfig.DEBUG) throw failure
         }
     }
 
-    /** Invokes [callback] on the main thread once initial settings and presets are loaded (immediately if already loaded). */
-    fun whenInitialStateLoaded(callback: () -> Unit) {
-        if (initialStateReady) {
-            callback()
-        } else {
-            initialStateReadyCallbacks.add(callback)
-        }
-    }
+    /**
+     * Invokes [callback] on the main thread once the start-up loads ended (immediately if they have). An Activity destroyed before that
+     * calls what this returns, so nothing keeps it.
+     */
+    fun whenInitialStateLoaded(callback: () -> Unit): () -> Unit = startGate.whenOpen(callback)
 
-    /** Synchronously flushes any dirty pending settings or preset write; no-op when clean. Main thread only (`onPause`, `onStop`). */
+    /** Synchronously writes what the state file still lacks; no-op when clean. Main thread only (`onPause`, `onStop`). */
     fun flushPersistenceSync() {
         if (store.isDirty) store.flush()
-        if (settingsPersistence.hasPendingWork()) {
-            runBlocking { settingsPersistence.flushPending() }
-        }
-        if (presetPersistence.hasPendingWork()) {
+        if (persistence.hasPendingWork()) {
             val startNs = clock.nowNs()
-            runBlocking { presetPersistence.flushPending() }
+            runBlocking { persistence.flushPending() }
             if (BuildConfig.DIAGNOSTICS) {
                 val elapsedMs = (clock.nowNs() - startNs) / NS_PER_MS
-                Log.i(TAG, "ZENEZING presets: flushSyncMs=$elapsedMs")
+                Log.i(TAG, "ZENEZING statefile: flushSyncMs=$elapsedMs")
             }
         }
     }
 
     /**
-     * Settings' Export state: the persisted state (the playing Sound with its live edits, the settings, Low Cut and Limiter) written to
-     * [uri] on the loader; [done] gets true once it is written, on the main thread.
+     * Settings' Export state: what the private state file holds, the playing Sound's live edits included, written to [uri] on the
+     * loader; [done] gets true once it is written, on the main thread.
      */
     fun exportState(resolver: ContentResolver, uri: Uri, done: (Boolean) -> Unit) {
         val state = store.state.value
-        val library = captureActivePreset(state)?.takeUnless { it.readOnlyNewerSchema }
-        if (library == null) {
+        val file = stateFileOf(state)
+        val factory = state.presets.factory
+        if (file == null || factory == null) {
             done(false)
             return
         }
-        val file = StateFile(settingsPersistence.snapshotOf(state), library)
-        scope.launch { done(withContext(loader) { writeStateFile(resolver, uri, StateFileCodec.encode(file)) }) }
+        scope.launch { done(withContext(loader) { writeStateFile(resolver, uri, StateFileCodec.encode(file, state.rows, factory)) }) }
     }
 
     /** Settings' Import state: reads and decodes [uri] on the loader, then applies it on the main thread; [done] gets true when applied. */
     fun importState(resolver: ContentResolver, uri: Uri, done: (Boolean) -> Unit) {
         val rows = store.state.value.rows
+        val factory = store.state.value.presets.factory
+        if (factory == null) {
+            done(false)
+            return
+        }
         scope.launch {
-            val decoded = withContext(loader) { readStateFile(resolver, uri, rows) }
+            val decoded = withContext(loader) { readStateFile(resolver, uri, rows, factory) }
             done(applyStateFile(decoded))
         }
     }
@@ -254,17 +247,26 @@ class EngineHolder private constructor(
     private fun applyStateFile(decoded: StateFileDecode): Boolean =
         when (decoded) {
             is StateFileDecode.Valid -> {
-                val stored = decoded.file.settings
-                store.dispatch(StateImported(stored.settings, stored.lowCut, stored.limiter, decoded.file.library))
-                val library = checkNotNull(store.state.value.presets.library) { "StateImported installs a library" }
-                Log.i(TAG, "ZENEZING state: imported presets=${library.presets.size} active=${library.activeId.value}")
-                true
+                val (settings, phoneRows, library) = decoded.file
+                val before = store.state.value
+                store.dispatch(StateImported(settings, phoneRows, library))
+                for (line in problemLines("import", decoded.problems)) Log.i(TAG, line)
+                // An import always makes a new state, unless the store refused it.
+                if (store.state.value === before) {
+                    refuseStateFile("by the store")
+                } else {
+                    Log.i(TAG, "ZENEZING state: imported presets=${library.presets.size} active=${library.activeId.value}")
+                    true
+                }
             }
-            is StateFileDecode.Refused -> {
-                Log.i(TAG, "ZENEZING state: refused ${decoded.reason}")
-                false
-            }
+            is StateFileDecode.Newer -> refuseStateFile("version ${decoded.version} is newer than ${StateFileCodec.VERSION}")
+            is StateFileDecode.Refused -> refuseStateFile(decoded.reason)
         }
+
+    private fun refuseStateFile(reason: String): Boolean {
+        Log.i(TAG, "ZENEZING state: refused $reason")
+        return false
+    }
 
     /** Stop and focus loss end a live slide as its lift would (each lane follows its Release); no lane moves without a finger. */
     fun endGesture() {
@@ -377,6 +379,11 @@ class EngineHolder private constructor(
         /** -1 when the runtime does not give the statistic. */
         private fun runtimeStat(name: String): Long = Debug.getRuntimeStat(name)?.toLongOrNull() ?: -1L
 
+        // The state file's own thread, so a flush never waits for a bank decode. One per process: a finished holder's last write ends
+        // before the next holder reads the file, and the two never share a temp file.
+        @Suppress("InjectDispatcher") // Composition root: EngineHolder is where dispatchers are created and injected.
+        private val stateFileDispatcher = Dispatchers.IO.limitedParallelism(1, "state-file")
+
         // main thread only
         private var instance: EngineHolder? = null
 
@@ -400,25 +407,35 @@ class EngineHolder private constructor(
         }
 
         // Loader thread only (the three below).
-        private fun decodeStateExtra(base64: String, rows: List<ParameterRow>): StateFileDecode =
+        private fun decodeStateExtra(base64: String, rows: List<ParameterRow>, factory: PresetLibrary): StateFileDecode =
             when {
                 base64.isEmpty() -> StateFileDecode.Refused("state extra is empty or not a text")
                 base64.length > MAX_STATE_BASE64_CHARS -> StateFileDecode.Refused("state extra too long")
                 else ->
                     try {
-                        StateFileCodec.decode(Base64.getDecoder().decode(base64).decodeToString(), rows)
+                        StateFileCodec.decodeImport(Base64.getDecoder().decode(base64), rows, factory)
                     } catch (e: IllegalArgumentException) {
                         StateFileDecode.Refused("state extra is not base64: ${e.message ?: "IllegalArgumentException"}")
                     }
             }
 
-        private fun readStateFile(resolver: ContentResolver, uri: Uri, rows: List<ParameterRow>): StateFileDecode =
+        @Suppress("TooGenericExceptionCaught") // A document provider may throw any runtime exception through its binder.
+        private fun readStateFile(
+            resolver: ContentResolver,
+            uri: Uri,
+            rows: List<ParameterRow>,
+            factory: PresetLibrary,
+        ): StateFileDecode =
             try {
                 // One byte over the limit is read, so the codec's size check refuses an oversized file.
                 val bytes = resolver.openInputStream(uri)?.use { it.readAtMost(StateFileCodec.MAX_FILE_BYTES + 1) }
-                if (bytes == null) StateFileDecode.Refused("file not readable") else StateFileCodec.decode(bytes.decodeToString(), rows)
-            } catch (e: IOException) {
-                StateFileDecode.Refused("read failed: ${e.message ?: "IOException"}")
+                if (bytes == null) {
+                    StateFileDecode.Refused("file not readable")
+                } else {
+                    StateFileCodec.decodeImport(bytes, rows, factory)
+                }
+            } catch (e: Exception) {
+                StateFileDecode.Refused("read failed: $e")
             }
 
         private fun InputStream.readAtMost(limit: Int): ByteArray {
@@ -432,11 +449,12 @@ class EngineHolder private constructor(
             return out.toByteArray()
         }
 
-        private fun writeStateFile(resolver: ContentResolver, uri: Uri, text: String): Boolean =
+        @Suppress("TooGenericExceptionCaught") // As readStateFile.
+        private fun writeStateFile(resolver: ContentResolver, uri: Uri, content: ByteArray): Boolean =
             try {
-                resolver.openOutputStream(uri, WRITE_TRUNCATE)?.use { it.write(text.encodeToByteArray()) } != null
-            } catch (e: IOException) {
-                Log.w(TAG, "ZENEZING state: export failed: ${e.message ?: "IOException"}")
+                resolver.openOutputStream(uri, WRITE_TRUNCATE)?.use { it.write(content) } != null
+            } catch (e: Exception) {
+                Log.w(TAG, "ZENEZING state: export failed: $e")
                 false
             }
 

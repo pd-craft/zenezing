@@ -22,7 +22,11 @@ sealed interface GestureRelease {
     data object Off : GestureRelease
 
     /** [ms] within [GestureMath.GLIDE_MIN_MS]..[GestureMath.GLIDE_MAX_MS]. */
-    data class Glide(val ms: Int) : GestureRelease
+    data class Glide(val ms: Int) : GestureRelease {
+        init {
+            require(ms in GestureMath.GLIDE_MIN_MS..GestureMath.GLIDE_MAX_MS) { "glide out of range: $ms ms" }
+        }
+    }
 
     data object Hold : GestureRelease
 }
@@ -33,6 +37,10 @@ data class GestureSlot(
     val amount: Float = GestureMath.MACRO_AMOUNT_DEFAULT_PERCENT,
     val release: GestureRelease = GestureRelease.Hold,
 ) {
+    init {
+        require(amount == GestureMath.clampAmount(target, amount)) { "amount out of range for $target: $amount" }
+    }
+
     /** Full travel's push as a fraction (a macro's level) or in semitones (pitch bend); 0 with no target. */
     val scale: Float
         get() =

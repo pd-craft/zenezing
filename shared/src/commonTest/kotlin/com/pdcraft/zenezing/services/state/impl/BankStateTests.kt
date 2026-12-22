@@ -7,14 +7,20 @@ import com.pdcraft.zenezing.services.state.api.BankLoadFailed
 import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.BankPayload
 import com.pdcraft.zenezing.services.state.api.BankState
+import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.State
+import com.pdcraft.zenezing.services.state.api.captureActivePreset
 import com.pdcraft.zenezing.services.state.api.hitsPlay
+import com.pdcraft.zenezing.domain.bank.BANK_CELLO
 import com.pdcraft.zenezing.domain.bank.BankDefinition
 import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
+import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
+import com.pdcraft.zenezing.domain.presets.FactoryPresets
+import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -60,6 +66,71 @@ class BankStateTests {
         val readyB = applied(loadedB, BankApplied(RequestId(2), ActionSource.Engine))
         assertEquals(BankState.Ready(b, RequestId(2)), readyB.bank)
         assertEquals(b, readyB.engineBank?.id)
+    }
+
+    // The loader never mixes them up; the state must not depend on it.
+    @Test
+    fun Result_ForAnotherBankThanRequested_IsDropped() {
+        val loadingA = applied(start, SelectBank(a, ActionSource.User))
+        val wrong = BankLoaded(loaded("b"), RequestId(1))
+        assertTrue(isStaleBankResult(loadingA, wrong))
+        assertSame(Result.NoChange, reduce(loadingA, wrong))
+        val wrongFailure = BankLoadFailed(b, BankFailure.InvalidClip, RequestId(1), ActionSource.Loader)
+        assertSame(Result.NoChange, reduce(loadingA, wrongFailure))
+        assertSame(Result.NoChange, reduce(applied(loadingA, BankLoaded(loaded("a"), RequestId(1))), wrongFailure))
+    }
+
+    private fun unknown(state: State, bank: BankId): State =
+        applied(state, BankLoadFailed(bank, BankFailure.UnknownBank, state.bank.request, ActionSource.Loader))
+
+    private fun playingBank(state: State): BankId? = state.presets.library?.activePreset()?.bank
+
+    /** The cello Sound of a library plays with [bank]; its factory Sound has the cello, or is missing. */
+    private fun celloSoundWith(bank: BankId, hasFactorySound: Boolean = true): State {
+        val factory = FactoryPresets.defaultLibrary()
+        val saved = factory.presets.map { if (it.id == FactoryPresets.ID_CELLO) it.copy(bank = bank) else it }
+        val known = if (hasFactorySound) factory else factory.copy(presets = factory.presets.filter { it.id != FactoryPresets.ID_CELLO })
+        return applied(start, PresetsLoaded(PresetLibrary(FactoryPresets.ID_CELLO, saved), known))
+    }
+
+    @Test
+    fun UnknownBank_FallsBackToTheFactorySoundsBank_AndTheSoundKeepsIt() {
+        val missing = celloSoundWith(a)
+        assertEquals(BankState.Loading(a, RequestId(1)), missing.bank)
+        val fallback = unknown(missing, a)
+        assertEquals(BankState.Loading(BANK_CELLO, RequestId(2)), fallback.bank)
+        assertEquals(BANK_CELLO, playingBank(fallback))
+        // Not the user's edit: it starts no save, and the other Sounds stay.
+        assertEquals(missing.presets.dirtyRevision, fallback.presets.dirtyRevision)
+        assertEquals(FactoryPresets.defaultLibrary().presets, fallback.presets.library?.presets)
+        val ready =
+            applied(applied(fallback, BankLoaded(loaded("cello"), RequestId(2))), BankApplied(RequestId(2), ActionSource.Engine))
+        assertEquals(BankState.Ready(BANK_CELLO, RequestId(2)), ready.bank)
+        assertEquals(BANK_CELLO, captureActivePreset(ready)?.activePreset()?.bank)
+    }
+
+    @Test
+    fun UnknownBank_EachFallbackIsTriedOnce_ThenFails() {
+        val last = unknown(unknown(celloSoundWith(a), a), BANK_CELLO)
+        assertEquals(BankState.Loading(FIRST_BANK, RequestId(3)), last.bank)
+        assertEquals(FIRST_BANK, playingBank(last))
+        assertEquals(BankState.Failed(FIRST_BANK, BankFailure.UnknownBank, RequestId(3)), unknown(last, FIRST_BANK).bank)
+    }
+
+    @Test
+    fun UnknownBank_OfASoundWithoutAFactorySound_FallsBackToTheFirstBank() {
+        assertEquals(BankState.Loading(FIRST_BANK, RequestId(2)), unknown(celloSoundWith(a, hasFactorySound = false), a).bank)
+    }
+
+    // Any other failure (no manifest, a damaged file) keeps the Sound's bank.
+    @Test
+    fun OtherFailures_DoNotFallBack() {
+        val missing = celloSoundWith(a)
+        for (reason in BankFailure.entries - BankFailure.UnknownBank) {
+            val failed = applied(missing, BankLoadFailed(a, reason, RequestId(1), ActionSource.Loader))
+            assertEquals(BankState.Failed(a, reason, RequestId(1)), failed.bank)
+            assertEquals(a, playingBank(failed))
+        }
     }
 
     @Test

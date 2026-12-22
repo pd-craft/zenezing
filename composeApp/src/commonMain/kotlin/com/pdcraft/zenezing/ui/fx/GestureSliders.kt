@@ -37,14 +37,12 @@ fun releasePosition(release: GestureRelease, snap: Float): Float =
     }
 
 /** The Amount at slider [position] 0..1: whole percent for a macro, whole semitones 0–12 for pitch bend. */
-fun amountAt(target: GestureTarget, position: Float): Float = (position.coerceIn(0f, 1f) * amountTop(target)).roundToInt().toFloat()
+fun amountAt(target: GestureTarget, position: Float): Float =
+    (position.coerceIn(0f, 1f) * GestureMath.amountTop(target)).roundToInt().toFloat()
 
-fun amountPosition(target: GestureTarget, amount: Float): Float = amount / amountTop(target)
+fun amountPosition(target: GestureTarget, amount: Float): Float = amount / GestureMath.amountTop(target)
 
 /** An effect's macro strength at slider [position] 0..1: whole percent 0–100. */
 fun strengthAt(position: Float): Float = (position.coerceIn(0f, 1f) * MacroStrengths.FULL_PERCENT).roundToInt().toFloat()
 
 fun strengthPosition(percent: Float): Float = percent / MacroStrengths.FULL_PERCENT
-
-private fun amountTop(target: GestureTarget): Float =
-    if (target is GestureTarget.PitchBend) GestureMath.PITCH_BEND_MAX_SEMITONES else GestureMath.PERCENT

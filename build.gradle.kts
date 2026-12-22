@@ -2,6 +2,7 @@ import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.DetektCreateBaselineTask
 import dev.detekt.gradle.extensions.DetektExtension
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication) apply false
@@ -11,6 +12,13 @@ plugins {
     alias(libs.plugins.composeCompiler) apply false
     alias(libs.plugins.detekt) apply false
 }
+
+// `zenezing.samplesDir` of local.properties (git-ignored), read here once: androidApp copies the samples into the app (copySamples) and
+// shared's manifest test reads them. Null when unset; the build fails where it needs the samples.
+extra["zenezingSamplesDir"] = rootProject.file("local.properties")
+    .takeIf { it.isFile }
+    ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
+    ?.getProperty("zenezing.samplesDir")
 
 // One place for every module's Kotlin compilations, androidApp's built-in one included: a warning is an error.
 allprojects {

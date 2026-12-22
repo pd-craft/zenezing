@@ -52,6 +52,9 @@ class State internal constructor(
     /** The value an effect switch-off parked for the row, NaN = none; brought back by the next switch-on. Never persisted. */
     fun lastOn(id: ParameterId): Float = lastOn[id.index]
 
+    /** Whether both states hold the same base and parked values, without comparing them. */
+    internal fun sharesValues(other: State): Boolean = base === other.base && lastOn === other.lastOn
+
     internal fun copyBase(): FloatArray = base.copyOf()
 
     internal fun copyLastOn(): FloatArray = lastOn.copyOf()
@@ -90,7 +93,7 @@ class State internal constructor(
             gesture, celebration, playView,
         )
 
-    internal fun withSettingsAndBase(settings: Settings, base: FloatArray): State =
+    internal fun withSettingsAndBase(settings: Settings, base: FloatArray, playView: PlayView): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
             gesture, celebration, playView,

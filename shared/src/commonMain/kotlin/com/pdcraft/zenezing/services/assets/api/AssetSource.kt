@@ -1,6 +1,6 @@
 package com.pdcraft.zenezing.services.assets.api
 
-/** The app's bundled files (Android assets; a fake in tests). Loader thread. */
+/** The app's bundled files (Android assets; a fake in tests). Loader and state file threads. */
 fun interface AssetSource {
     /** The whole file at [path], relative to the assets root. */
     fun read(path: String): AssetRead

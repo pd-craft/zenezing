@@ -76,8 +76,11 @@ data class SetVelocityRange(val minVelocity: Int, val maxVelocity: Int, override
 /** Sets where the medium and the loud sample layer start (clamped so the soft and the medium layer each keep a strength). */
 data class SetLayerStarts(val mediumFrom: Int, val loudFrom: Int, override val source: ActionSource) : Action
 
-/** Persisted phone-local settings loaded once at start on the loader; applied before the first frame. */
-data class SettingsLoaded(val settings: Settings, val lowCut: Float?, val limiter: Float?) : Action {
+/**
+ * The saved phone settings and RowSaved.Phone rows by row key (a missing one: its default), loaded once before the first frame. Rejected
+ * when a row's value is not finite.
+ */
+data class SettingsLoaded(val settings: Settings, val phoneRows: Map<String, Float>) : Action {
     override val source = ActionSource.Settings
 }
 
@@ -141,17 +144,16 @@ data class SetOctave(val octave: Int, override val source: ActionSource) : Actio
 /** Sets live Fine tune in cents (clamped to −50..+50). */
 data class SetFineTuneCents(val cents: Int, override val source: ActionSource) : Action
 
-/** Loader start-up library: installs [library] with favourites filled up from [factory], applies its active preset. */
+/** Start-up library: installs [library] and the bundled [factory] one, applies the active preset. */
 data class PresetsLoaded(val library: PresetLibrary, val factory: PresetLibrary) : Action {
     override val source = ActionSource.Loader
 }
 
 /**
- * A state file's settings, Low Cut and Limiter, and library (Settings' Import state, the `state` start extra): applied as
- * [SettingsLoaded] and [PresetsLoaded] apply theirs (the factory stays the bundled one; a null Low Cut or Limiter sets its catalogue
- * default), but marked changed so both are saved.
+ * A state file's settings, phone rows and library (Settings' Import state, the `state` start extra): applied as [SettingsLoaded] and
+ * [PresetsLoaded] apply theirs (the factory stays the bundled one), but marked changed so they are saved.
  */
-data class StateImported(val settings: Settings, val lowCut: Float?, val limiter: Float?, val library: PresetLibrary) : Action {
+data class StateImported(val settings: Settings, val phoneRows: Map<String, Float>, val library: PresetLibrary) : Action {
     override val source = ActionSource.Settings
 }
 
@@ -173,7 +175,7 @@ data class DuplicatePreset(val sourceId: PresetId, val newId: PresetId, override
 /** Deletes [id] (refused for the last remaining preset); activates its neighbour when [id] was active. */
 data class DeletePreset(val id: PresetId, override val source: ActionSource) : Action
 
-/** Sets one slide direction of the Sound (Amount and Release clamped); a target change clears that axis's held value. */
+/** Sets one slide direction of the Sound (its type keeps Amount and Release in range); a target change clears that axis's held value. */
 data class SetGestureSlot(val direction: GestureDirection, val slot: GestureSlot, override val source: ActionSource) : Action
 
 /** Sets a macro's saved position in the Sound (clamped to 0..1). */
@@ -184,11 +186,14 @@ data class SetMacroStrength(val effect: Effect, val percent: Float, override val
 
 /**
  * The finger [pointerId] hit a pad at ([xDp], [yDp]) in the pad canvas: with no gesture finger down it becomes the gesture finger and
- * held or gliding values clear; else NoChange (other fingers only play).
+ * held or gliding values clear; else NoChange (other fingers only play). Coordinates that are not finite are rejected.
  */
 data class GestureStarted(val pointerId: Long, val xDp: Float, val yDp: Float, override val source: ActionSource) : Action
 
-/** The finger [pointerId] is at ([xDp], [yDp]): the lanes follow its offset from the hit point; NoChange for any other finger. */
+/**
+ * The finger [pointerId] is at ([xDp], [yDp]): the lanes follow its offset from the hit point; NoChange for any other finger. Coordinates
+ * that are not finite are rejected.
+ */
 data class GestureMoved(val pointerId: Long, val xDp: Float, val yDp: Float, override val source: ActionSource) : Action
 
 /** The finger [pointerId] lifted or was cancelled (null: whichever is live; stop and focus loss): each lane follows its Release. */

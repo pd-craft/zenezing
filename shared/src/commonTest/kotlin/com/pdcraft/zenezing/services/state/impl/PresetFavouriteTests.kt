@@ -7,6 +7,10 @@ import com.pdcraft.zenezing.domain.pitch.PitchState
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.presets.PresetId
 import com.pdcraft.zenezing.domain.presets.PresetLibrary
+import com.pdcraft.zenezing.domain.presets.PresetName
+import com.pdcraft.zenezing.domain.presets.SavedPresets
+import com.pdcraft.zenezing.domain.presets.mergeSaved
+import com.pdcraft.zenezing.domain.presets.savedPresets
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.DuplicatePreset
@@ -65,6 +69,21 @@ class PresetFavouriteTests {
         assertEquals(bundled.rows.getValue("shimmer.amount"), state.base(id("shimmer.amount")))
     }
 
+    // An own Sound took the place of the unpinned Cello; the reset pins it again, one too many.
+    @Test
+    fun ResetPreset_BringsBackAPin_TheLimitHolds_AsAfterARestart() {
+        val cello = factory.presets.first { it.id == FactoryPresets.ID_CELLO }
+        val own = cello.copy(id = u1, name = PresetName.Default(1))
+        val library = mergeSaved(SavedPresets(cello.id, listOf(cello.copy(pinned = false), own)), factory)
+        assertEquals(listOf(false, true), listOf(cello.id, u1).map { id -> library.presets.first { it.id == id }.pinned })
+
+        val reset = applied(loadedState(library), ResetPreset(cello.id, ActionSource.User)).presets.library!!
+
+        assertEquals(factory.presets + own.copy(pinned = false), reset.presets)
+        val restarted = mergeSaved(savedPresets(reset, factory, rows), factory)
+        assertEquals(reset.presets.map { it.id to it.pinned }, restarted.presets.map { it.id to it.pinned })
+    }
+
     @Test
     fun ResetPreset_OtherIdOrOwnSound_NoChange() {
         var state = loadedState()
@@ -73,13 +92,6 @@ class PresetFavouriteTests {
         state = applied(state, DuplicatePreset(FactoryPresets.ID_RECORDER, u1, ActionSource.User))
         state = applied(state, SelectPreset(u1, ActionSource.User))
         assertSame(Result.NoChange, reduce(state, ResetPreset(u1, ActionSource.User)))
-    }
-
-    @Test
-    fun ResetPreset_ReadOnlyNewerSchema_NoChange() {
-        val newer = factory.copy(schemaVersion = PresetLibrary.CURRENT_SCHEMA_VERSION + 1, readOnlyNewerSchema = true)
-        val state = loadedState(newer)
-        assertSame(Result.NoChange, reduce(state, ResetPreset(newer.activeId, ActionSource.User)))
     }
 
     @Test
@@ -108,10 +120,4 @@ class PresetFavouriteTests {
         assertEquals(FIRST_BANK, currentBankId(state.bank))
     }
 
-    @Test
-    fun ResetAllPresets_ReadOnlyNewerSchema_NoChange() {
-        val newer = factory.copy(schemaVersion = PresetLibrary.CURRENT_SCHEMA_VERSION + 1, readOnlyNewerSchema = true)
-        val state = loadedState(newer)
-        assertSame(Result.NoChange, reduce(state, ResetAllPresets(ActionSource.User)))
-    }
 }

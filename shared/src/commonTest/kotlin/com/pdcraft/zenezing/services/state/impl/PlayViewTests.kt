@@ -1,6 +1,7 @@
 package com.pdcraft.zenezing.services.state.impl
 
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
+import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
 import com.pdcraft.zenezing.services.state.api.Layer
@@ -8,6 +9,7 @@ import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetShowPro
+import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.consumesBack
@@ -82,6 +84,18 @@ class PlayViewTests {
         assertEquals(PlayView.Pro, quickOff.playView)
         val proHidden = assertIs<Result.Applied>(reduce(quickOff, SetShowPro(show = false, ActionSource.User))).state
         assertEquals(PlayView.Stage, proHidden.playView)
+    }
+
+    @Test
+    fun LoadedSettingsThatHideTheShownView_ReturnToStage() {
+        val pro = assertIs<Result.Applied>(reduce(initial, ShowView(PlayView.Pro, ActionSource.User))).state
+        // With and without a phone row that changes too: the two take different ways.
+        for (phoneRows in listOf(emptyMap(), mapOf("output.limiter" to 0f))) {
+            val loaded = assertIs<Result.Applied>(reduce(pro, SettingsLoaded(Settings(showPro = false), phoneRows))).state
+            assertEquals(PlayView.Stage, loaded.playView, "$phoneRows")
+            val kept = assertIs<Result.Applied>(reduce(pro, SettingsLoaded(Settings(showFxTabs = false), phoneRows))).state
+            assertEquals(PlayView.Pro, kept.playView, "$phoneRows")
+        }
     }
 
     @Test

@@ -58,6 +58,7 @@ import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
+import com.pdcraft.zenezing.services.state.api.StoreFailureHandler
 import com.pdcraft.zenezing.services.state.api.bendSemitones
 import com.pdcraft.zenezing.services.state.api.isEffectOn
 import com.pdcraft.zenezing.services.state.api.output
@@ -73,6 +74,7 @@ import kotlinx.coroutines.yield
 
 /** The one app store, owned by the process-level holder: [dispatch] → [reduce] → [state]; subscribers hear of changed rows in [flush]. */
 // After warm-up a dispatch and a flush allocate nothing beyond what reduce allocates (test Dispatch_AllocatesNoMoreThanReduce).
+@Suppress("LongParameterList") // The store's seams to its owner, each one hook, wired once.
 class Store(
     initial: State,
     private val flushScheduler: FlushScheduler,
@@ -81,6 +83,13 @@ class Store(
     private val mainThreadCheck: MainThreadCheck?,
     /** Frees resources held by a background result that is never dispatched. */
     private val resultReleaser: ResultReleaser,
+    /** Gets each failure the store caught and goes on after. */
+    private val failures: StoreFailureHandler,
+    /**
+     * Debug builds: every new state is checked ([stateProblems]) before it is published, and a problem or a refused action throws at that
+     * action. Else a refused action leaves the state as it was and is reported once per kind.
+     */
+    private val checksState: Boolean,
 ) {
     private val mutableState = MutableStateFlow(initial)
 
@@ -114,6 +123,8 @@ class Store(
     private var flushPresets = false
     private var flushing = false
 
+    private val reportedRefusals = HashSet<RefusalKind>()
+
     /** A change waits for the next [flush]. */
     val isDirty: Boolean get() = pendingCount > 0 || pendingBank || pendingSettings || pendingPitch || pendingPresets
 
@@ -130,11 +141,22 @@ class Store(
     fun dispatch(action: Action) {
         mainThreadCheck?.let { check(it.isMainThread()) { "ZENEZING store: dispatch off the main thread: $action" } }
         val before = mutableState.value
-        when (val result = reduce(before, action)) {
-            Result.NoChange -> Unit
-            Result.Rejected -> record(action, old = loggedValue(before, action), new = requestedValue(action), applied = false)
+        // Only a limit of a state type (`require`) is caught: a cancellation or any other throw goes on to the caller.
+        val result =
+            try {
+                reduce(before, action)
+            } catch (e: IllegalArgumentException) {
+                return refuse(before, action, e)
+            }
+        when (result) {
+            Result.NoChange -> if (action is PadHit) countHit(action.pad)
+            Result.Rejected -> refuse(before, action, cause = null)
             is Result.Applied -> {
                 val after = result.state
+                if (checksState) {
+                    val problems = stateProblems(after, before)
+                    check(problems.isEmpty()) { "ZENEZING store: ${actionTarget(action, after.rows)} makes an invalid state: $problems" }
+                }
                 mutableState.value = after
                 markChanged(before, after)
                 if (after.settings.padLayout != before.settings.padLayout) hits.resetPads()
@@ -143,7 +165,17 @@ class Store(
                 }
             }
         }
-        if (action is PadHit) countHit(action.pad)
+    }
+
+    // The reducer rejected the action, or a state type refused what it built (cause): the state stays. Reported once per kind, because a
+    // faulty caller may send it on every frame.
+    private fun refuse(state: State, action: Action, cause: IllegalArgumentException?) {
+        val requested = requestedValue(action)
+        record(action, old = loggedValue(state, action), new = requested, applied = false)
+        if (!checksState && !reportedRefusals.add(refusalKind(action))) return
+        val failure = IllegalStateException("ZENEZING store: refused ${actionTarget(action, state.rows)} -> $requested", cause)
+        if (checksState) throw failure
+        failures.onFailure(failure)
     }
 
     // A celebration is the one hit that dispatches: once per FestiveRules.HITS_PER_CELEBRATION hits; the others allocate nothing.
@@ -170,14 +202,14 @@ class Store(
         } finally {
             flushing = false
         }
-        failure?.let { throw it }
+        failure?.let(failures::onFailure)
     }
 
     /**
      * Raises each row changed before this call once, in first-changed order, to every subscriber; their dispatches land in the next pass.
      */
-    // main thread only. A subscriber that throws does not stop the others; the row it threw on is raised again in the next pass and the
-    // first failure is rethrown after this pass.
+    // main thread only. A subscriber that throws does not stop the others and is not told of that change again (it would fail again, pass
+    // after pass); the first failure goes to the failure handler after this pass, the later ones as its suppressed exceptions.
     fun flush() {
         if (flushing) return
         flushing = true
@@ -192,10 +224,10 @@ class Store(
         } finally {
             flushing = false
         }
-        failure?.let { throw it }
+        failure?.let(failures::onFailure)
     }
 
-    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so remaining subscribers still run before rethrowing.
+    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so the other subscribers still run.
     private fun flushParameters(count: Int, initialFailure: Exception?): Exception? {
         var failure = initialFailure
         for (i in 0 until count) {
@@ -203,19 +235,18 @@ class Store(
             flushFlags[index] = false
             val id = ParameterId(index)
             for (s in 0 until subscribers.size) {
-                // Caught only to keep the other subscribers running; rethrown after flush, so a failing subscriber still fails fast.
+                // Caught only to keep the other subscribers running; the failure handler gets it after the pass.
                 try {
                     subscribers[s].onParameterChanged(id, mutableState.value)
                 } catch (e: Exception) {
                     failure = recordFlushFailure(failure, e)
-                    markDirty(index)
                 }
             }
         }
         return failure
     }
 
-    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so remaining subscribers still run before rethrowing.
+    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so the other subscribers still run.
     private fun flushBankChange(initialFailure: Exception?): Exception? {
         var failure = initialFailure
         flushBank = false
@@ -225,13 +256,12 @@ class Store(
                 subscribers[s].onBankChanged(mutableState.value)
             } catch (e: Exception) {
                 failure = recordFlushFailure(failure, e)
-                markBankDirty()
             }
         }
         return failure
     }
 
-    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so remaining subscribers still run before rethrowing.
+    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so the other subscribers still run.
     private fun flushSettingsChange(initialFailure: Exception?): Exception? {
         var failure = initialFailure
         flushSettings = false
@@ -240,13 +270,12 @@ class Store(
                 subscribers[s].onSettingsChanged(mutableState.value)
             } catch (e: Exception) {
                 failure = recordFlushFailure(failure, e)
-                markSettingsDirty()
             }
         }
         return failure
     }
 
-    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so remaining subscribers still run before rethrowing.
+    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so the other subscribers still run.
     private fun flushPitchChange(initialFailure: Exception?): Exception? {
         var failure = initialFailure
         flushPitch = false
@@ -255,13 +284,12 @@ class Store(
                 subscribers[s].onPitchChanged(mutableState.value)
             } catch (e: Exception) {
                 failure = recordFlushFailure(failure, e)
-                markPitchDirty()
             }
         }
         return failure
     }
 
-    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so remaining subscribers still run before rethrowing.
+    @Suppress("TooGenericExceptionCaught") // Isolates subscriber exceptions so the other subscribers still run.
     private fun flushPresetsChange(initialFailure: Exception?): Exception? {
         var failure = initialFailure
         flushPresets = false
@@ -270,7 +298,6 @@ class Store(
                 subscribers[s].onPresetsChanged(mutableState.value)
             } catch (e: Exception) {
                 failure = recordFlushFailure(failure, e)
-                markPresetsDirty()
             }
         }
         return failure
@@ -293,16 +320,25 @@ class Store(
      * then yields, so each gets its own pass. A loaded bank for an older request is freed instead (it never reaches [reduce]).
      */
     // Flushing at once hands a Loaded bank's clips to the sink before any later action (a newer bank pick) can replace that state.
-    // A subscriber's throw ends the reader and reaches the scope's exception handler (the holder's crashes debug builds).
+    // A result that fails goes to the failure handler and the next one is read: without its reader no bank load would ever complete.
     suspend fun readResults() {
         for (action in results) {
+            applyResult(action)
+            yield()
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // One failed result must not end the reader, whatever it threw.
+    private fun applyResult(action: Action) {
+        try {
             if (action is BankLoaded && isStaleBankResult(mutableState.value, action)) {
                 resultReleaser.release(action)
             } else {
                 dispatch(action)
                 flush()
             }
-            yield()
+        } catch (e: Exception) {
+            failures.onFailure(e)
         }
     }
 
@@ -456,7 +492,7 @@ private fun loggedValue(state: State, action: Action): Float =
 
 private const val VELOCITY_LOG_SCALE = 1000
 
-// Only SetParameter, SetMacro and SetMacroStrength can be rejected today; the other branches keep the when exhaustive.
+// The value a rejected action asked for; NaN where it is not one number.
 private fun requestedValue(action: Action): Float =
     when (action) {
         is SetParameter -> action.value
@@ -472,4 +508,20 @@ private fun requestedValue(action: Action): Float =
         -> Float.NaN
         is SetMacro -> action.position
         is SetMacroStrength -> action.percent
+    }
+
+/** What a refusal is reported once per: each action [reduce] can reject, and the others together (a state type refused their value). */
+private enum class RefusalKind { Parameter, Macro, MacroStrength, GestureStart, GestureMove, Hit, Load, Other }
+
+@Suppress("ElseCaseInsteadOfExhaustiveWhen") // An action reduce never rejects has no kind of its own.
+private fun refusalKind(action: Action): RefusalKind =
+    when (action) {
+        is SetParameter -> RefusalKind.Parameter
+        is SetMacro -> RefusalKind.Macro
+        is SetMacroStrength -> RefusalKind.MacroStrength
+        is GestureStarted -> RefusalKind.GestureStart
+        is GestureMoved -> RefusalKind.GestureMove
+        is PadHit -> RefusalKind.Hit
+        is SettingsLoaded, is StateImported -> RefusalKind.Load
+        else -> RefusalKind.Other
     }

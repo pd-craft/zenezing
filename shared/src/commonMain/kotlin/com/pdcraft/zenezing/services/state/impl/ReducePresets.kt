@@ -1,16 +1,16 @@
 package com.pdcraft.zenezing.services.state.impl
 
 import com.pdcraft.zenezing.domain.bank.BankId
-import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
+import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.clamp
-import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.presets.PresetDocument
 import com.pdcraft.zenezing.domain.presets.PresetName
 import com.pdcraft.zenezing.domain.presets.clampPresetName
+import com.pdcraft.zenezing.domain.presets.withinCatalogue
+import com.pdcraft.zenezing.domain.presets.withinPinLimit
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.DeletePreset
 import com.pdcraft.zenezing.services.state.api.DuplicatePreset
-import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.PresetState
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RenamePreset
@@ -20,41 +20,34 @@ import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.services.state.api.canResetAllSounds
 import com.pdcraft.zenezing.services.state.api.captureActivePreset
-import com.pdcraft.zenezing.services.state.api.isShownBy
 import com.pdcraft.zenezing.services.state.api.resettablePlayingSound
 
-/** Increments [PresetState.dirtyRevision] only for writable user edits once a preset library is loaded. */
+/** Increments [PresetState.dirtyRevision] only for user edits once a preset library is loaded. */
 internal fun dirtyPresetOnUserEdit(state: State, source: ActionSource): PresetState {
     val presets = state.presets
-    val lib = presets.library
-    return if (source == ActionSource.User && lib != null && !lib.readOnlyNewerSchema) {
+    return if (source == ActionSource.User && presets.library != null) {
         presets.copy(dirtyRevision = presets.dirtyRevision + 1L)
     } else {
         presets
     }
 }
 
-/** Names the playing Sound after [bank] when its name is a factory name; a typed or default name is kept. */
-internal fun renameFactoryActive(presets: PresetState, bank: BankId): PresetState {
-    val lib = presets.library?.takeUnless { it.readOnlyNewerSchema }
-    if (lib == null || lib.activePreset().name !is PresetName.Factory) return presets
-    return presets.copy(
-        library = lib.copy(presets = lib.presets.map { if (it.id == lib.activeId) it.copy(name = PresetName.Factory(bank)) else it }),
-    )
+/** Puts [bank] into the playing Sound in the library, so a [PresetName.Factory] name follows it at once. */
+internal fun withActiveBank(presets: PresetState, bank: BankId): PresetState {
+    val lib = presets.library ?: return presets
+    return presets.copy(library = lib.copy(presets = lib.presets.map { if (it.id == lib.activeId) it.copy(bank = bank) else it }))
 }
 
 internal fun reducePresetsLoaded(state: State, action: PresetsLoaded): Result {
-    val library = FactoryPresets.fillUpFavourites(action.library, action.factory)
+    val library = withinCatalogue(action.library, state.rows)
     val nextPresets =
-        PresetState(library = library, dirtyRevision = 0L, switchRevision = 0L, factory = action.factory)
+        PresetState(library = library, dirtyRevision = 0L, switchRevision = 0L, factory = withinCatalogue(action.factory, state.rows))
     return Result.Applied(applyPresetDocument(state, library.activePreset(), nextPresets))
 }
 
-// The library gets the start-up load's fill-up, so an import gives the state a restart with the same files would give; both revisions
-// move on, so PresetPersistence saves at once; settings changes reach SettingsPersistence as on any edit. A hidden view goes to Stage.
 internal fun reduceStateImported(state: State, action: StateImported): Result {
-    val factory = state.presets.factory
-    val library = if (factory == null) action.library else FactoryPresets.fillUpFavourites(action.library, factory)
+    if (!areFinite(action.phoneRows)) return Result.Rejected
+    val library = withinCatalogue(action.library, state.rows)
     val nextPresets =
         state.presets.copy(
             library = library,
@@ -62,17 +55,8 @@ internal fun reduceStateImported(state: State, action: StateImported): Result {
             switchRevision = state.presets.switchRevision + 1L,
         )
     val withLibrary = applyPresetDocument(state, library.activePreset(), nextPresets)
-    val lowCut = action.lowCut ?: catalogueDefault(state, ParameterCatalogue.KEY_OUTPUT_LOW_CUT)
-    val limiter = action.limiter ?: catalogueDefault(state, ParameterCatalogue.KEY_OUTPUT_LIMITER)
-    val imported = withLoadedSettings(withLibrary, action.settings, lowCut, limiter)
-    return Result.Applied(
-        if (imported.playView.isShownBy(imported.settings)) imported else imported.withSettings(imported.settings, PlayView.Stage),
-    )
+    return Result.Applied(withLoadedSettings(withLibrary, action.settings, action.phoneRows))
 }
-
-// A state file's missing key reads as its default (the format), unlike a start-up load, where a missing row keeps the phone's value.
-private fun catalogueDefault(state: State, key: String): Float? =
-    ParameterCatalogue.find(state.rows, key)?.let { state.rows[it.index].default }
 
 internal fun reduceSelectPreset(state: State, action: SelectPreset): Result {
     val currentLib = state.presets.library
@@ -95,7 +79,8 @@ internal fun reduceResetPreset(state: State, action: ResetPreset): Result {
     val lib = state.presets.library
     val factoryDoc = state.presets.factory?.presets?.firstOrNull { it.id == action.id }
     if (lib == null || factoryDoc == null || resettablePlayingSound(state)?.id != action.id) return Result.NoChange
-    val nextLib = lib.copy(presets = lib.presets.map { if (it.id == action.id) factoryDoc else it })
+    // The factory Sound may bring a pin back whose place another Sound took.
+    val nextLib = lib.copy(presets = withinPinLimit(lib.presets.map { if (it.id == action.id) factoryDoc else it }))
     val nextPresets =
         state.presets.copy(
             library = nextLib,
@@ -119,7 +104,7 @@ internal fun reduceResetAllPresets(state: State): Result {
 }
 
 internal fun reduceRenamePreset(state: State, action: RenamePreset): Result {
-    val lib = state.presets.library?.takeUnless { it.readOnlyNewerSchema }
+    val lib = state.presets.library
     val target = lib?.presets?.firstOrNull { it.id == action.id }
     val newName = clampPresetName(action.newName).takeIf { it.isNotEmpty() }?.let(PresetName::Typed)
     return if (target == null || newName == null || target.name == newName) {
@@ -138,7 +123,7 @@ internal fun reduceRenamePreset(state: State, action: RenamePreset): Result {
 }
 
 internal fun reduceDuplicatePreset(state: State, action: DuplicatePreset): Result {
-    val capturedLib = captureActivePreset(state)?.takeUnless { it.readOnlyNewerSchema }
+    val capturedLib = captureActivePreset(state)
     val sourceIndex = capturedLib?.presets?.indexOfFirst { it.id == action.sourceId } ?: -1
     return if (capturedLib == null || sourceIndex < 0 || capturedLib.presets.any { it.id == action.newId }) {
         Result.NoChange
@@ -166,7 +151,7 @@ internal fun reduceDuplicatePreset(state: State, action: DuplicatePreset): Resul
 }
 
 internal fun reduceDeletePreset(state: State, action: DeletePreset): Result {
-    val lib = state.presets.library?.takeUnless { it.readOnlyNewerSchema || it.presets.size <= 1 }
+    val lib = state.presets.library?.takeUnless { it.presets.size <= 1 }
     val removeIndex = lib?.presets?.indexOfFirst { it.id == action.id } ?: -1
     return if (lib == null || removeIndex < 0) {
         Result.NoChange
@@ -197,8 +182,8 @@ internal fun reduceDeletePreset(state: State, action: DeletePreset): Result {
 
 /**
  * Applies [doc] in one fixed order:
- * 1. Defaults for every Persist row and every latch row (Reverb Freeze); phone-owned non-persist rows stay untouched.
- * 2. Finite, clamped values from [doc.rows] for Persist rows (so a default can never overwrite a loaded value).
+ * 1. Defaults for every row but the phone's ([RowSaved.Phone]), which stay untouched.
+ * 2. Clamped values from [doc.rows] for [RowSaved.Sound] rows (so a default can never overwrite a loaded value).
  * 3. Clear all `lastOn` entries (`Float.NaN`) and end any live gesture (its finger's later moves change nothing).
  * 4. Apply [doc.visibleFxTabs], [doc.pitch], [doc.gestures], [doc.macros], [doc.macroStrengths], and request [doc.bank] when it
  *    differs from the current bank.
@@ -207,17 +192,14 @@ private fun applyPresetDocument(state: State, doc: PresetDocument, nextPresets: 
     val base = state.copyBase()
     for (i in state.rows.indices) {
         val row = state.rows[i]
-        if (row.persist || row.latch) {
+        if (row.saved != RowSaved.Phone) {
             base[i] = row.clamp(row.default)
         }
     }
     for (i in state.rows.indices) {
         val row = state.rows[i]
-        if (row.persist) {
-            val raw = doc.rows[row.key]
-            if (raw != null && raw.isFinite()) {
-                base[i] = row.clamp(raw)
-            }
+        if (row.saved == RowSaved.Sound) {
+            doc.rows[row.key]?.let { base[i] = row.clamp(it) }
         }
     }
     val clearedLastOn = FloatArray(state.rows.size) { Float.NaN }

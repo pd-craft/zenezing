@@ -1,78 +1,51 @@
 {
-  "schemaVersion": 1,
   "activeId": "factory-recorder",
   "presets": [
     {
       "id": "factory-recorder",
-      "nameKind": "factory",
-      "nameBank": "recorder",
       "pinned": true,
       "bank": "recorder",
-      "rows": {},
-      "visibleFxTabs": ["input", "output"],
-      "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
       "gestures": {
-        "version": 1,
-        "up": { "target": "space", "reverse": false, "amount": 100, "release": "hold" },
-        "down": { "target": "magic", "reverse": false, "amount": 100, "release": "hold" },
-        "left": { "target": "crunch", "reverse": false, "amount": 100, "release": "hold" },
-        "right": { "target": "tone", "reverse": false, "amount": 100, "release": "hold" }
-      },
-      "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
+        "up": { "target": "space" },
+        "down": { "target": "magic" },
+        "left": { "target": "crunch" },
+        "right": { "target": "tone" }
+      }
     },
     {
       "id": "factory-cello",
-      "nameKind": "factory",
-      "nameBank": "cello",
       "pinned": true,
       "bank": "cello",
-      "rows": {},
-      "visibleFxTabs": ["input", "output"],
-      "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
       "gestures": {
-        "version": 1,
-        "up": { "target": "space", "reverse": false, "amount": 100, "release": "hold" },
-        "down": { "target": "magic", "reverse": false, "amount": 100, "release": "hold" },
-        "left": { "target": "crunch", "reverse": false, "amount": 100, "release": "hold" },
-        "right": { "target": "tone", "reverse": false, "amount": 100, "release": "hold" }
-      },
-      "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
+        "up": { "target": "space" },
+        "down": { "target": "magic" },
+        "left": { "target": "crunch" },
+        "right": { "target": "tone" }
+      }
     },
     {
       "id": "factory-hand-chimes",
-      "nameKind": "factory",
-      "nameBank": "hand-chimes",
       "pinned": true,
       "bank": "hand-chimes",
-      "rows": {},
-      "visibleFxTabs": ["input", "output"],
-      "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
       "gestures": {
-        "version": 1,
-        "up": { "target": "space", "reverse": false, "amount": 100, "release": "hold" },
-        "down": { "target": "magic", "reverse": false, "amount": 100, "release": "hold" },
-        "left": { "target": "crunch", "reverse": false, "amount": 100, "release": "hold" },
-        "right": { "target": "tone", "reverse": false, "amount": 100, "release": "hold" }
-      },
-      "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
+        "up": { "target": "space" },
+        "down": { "target": "magic" },
+        "left": { "target": "crunch" },
+        "right": { "target": "tone" }
+      }
     },
     {
       "id": "factory-tubular-glockenspiel-shimmer",
-      "nameKind": "factory",
-      "nameBank": "tubular-glockenspiel",
       "pinned": true,
       "bank": "tubular-glockenspiel",
       "rows": { "shimmer.amount": 70, "reverb.mix": 60 },
       "visibleFxTabs": ["input", "shimmer", "reverb", "output"],
-      "pitch": { "transpose": 0, "octave": 0, "fineTuneCents": 0 },
       "gestures": {
-        "version": 1,
-        "up": { "target": "space", "reverse": false, "amount": 100, "release": "hold" },
-        "down": { "target": "magic", "reverse": false, "amount": 100, "release": "hold" },
-        "left": { "target": "crunch", "reverse": false, "amount": 100, "release": "hold" },
-        "right": { "target": "tone", "reverse": false, "amount": 100, "release": "hold" }
-      },
-      "macros": { "version": 1, "space": 0, "magic": 0, "crunch": 0, "tone": 0 }
+        "up": { "target": "space" },
+        "down": { "target": "magic" },
+        "left": { "target": "crunch" },
+        "right": { "target": "tone" }
+      }
     }
   ]
 }

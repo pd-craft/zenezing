@@ -2,7 +2,11 @@ package com.pdcraft.zenezing.domain.bank
 
 /** A sample bank's manifest id (a key: the UI maps it to its name resource). */
 @JvmInline
-value class BankId(val value: String)
+value class BankId(val value: String) {
+    init {
+        require(value.isNotBlank()) { "BankId must not be blank" }
+    }
+}
 
 /** The sample bank keys (VSCO 2 CE and VCSL); [FIRST_BANK] is active on first start. */
 val BANK_PIANO = BankId("piano")

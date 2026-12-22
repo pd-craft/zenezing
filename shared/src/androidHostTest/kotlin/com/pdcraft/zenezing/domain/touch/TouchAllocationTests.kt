@@ -31,9 +31,15 @@ class TouchAllocationTests {
         var sum = 0f
         threads.currentThreadAllocatedBytes
         repeat(WARM_UP_ROUNDS) { sum += hitBurst() }
-        val before = threads.currentThreadAllocatedBytes
-        sum += hitBurst()
-        val allocatedBytes = threads.currentThreadAllocatedBytes - before
+        // The least over a few rounds. The JVM allocates on this thread too: when a method is hot enough for the optimising compiler, its
+        // caller first makes the String constants of the method's class, once per class (PadIndex: 64 bytes; JDK 21, 2026-12-22). When
+        // that comes depends on the tests before and the load. An allocation per hit shows in every round.
+        var allocatedBytes = Long.MAX_VALUE
+        repeat(MEASURED_ROUNDS) {
+            val before = threads.currentThreadAllocatedBytes
+            sum += hitBurst()
+            allocatedBytes = minOf(allocatedBytes, threads.currentThreadAllocatedBytes - before)
+        }
         assertEquals(0L, allocatedBytes)
         assertTrue(sum > 0f)
     }
@@ -42,6 +48,7 @@ class TouchAllocationTests {
         // Enough to load and initialise the classes; kept short so the measured burst runs interpreted or C1-compiled, which have no
         // escape analysis that could hide a box the phone's runtime would allocate.
         const val WARM_UP_ROUNDS = 3
+        const val MEASURED_ROUNDS = 3
         const val CANVAS = 300f
         const val PAD_SIDE = 80f
         val VOLUME_DB = HitStrength.packDbRange(minDb = -48f, maxDb = 3f)

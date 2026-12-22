@@ -27,6 +27,15 @@ fun interface ResultReleaser {
     fun release(action: Action)
 }
 
+/**
+ * Told of a failure the store caught, a programmer error: a subscriber or a background result that threw, or an action it refused (once
+ * per kind; in a debug build `dispatch` throws that one itself). The store goes on when this returns (release builds log it); a debug
+ * build crashes on it. Main thread, also on the note path.
+ */
+fun interface StoreFailureHandler {
+    fun onFailure(failure: Exception)
+}
+
 /** Hands a background result to the store's main-thread queue. Any thread. */
 fun interface ResultSink {
     fun send(action: Action)
@@ -34,7 +43,7 @@ fun interface ResultSink {
 
 /**
  * An effect handler: told once per pass for each row whose base changed, and once when the bank state changed, with the state current
- * at that moment. Main thread.
+ * at that moment. A call that throws is not repeated ([StoreFailureHandler]). Main thread.
  */
 interface ChangeSubscriber {
     fun onParameterChanged(id: ParameterId, state: State)

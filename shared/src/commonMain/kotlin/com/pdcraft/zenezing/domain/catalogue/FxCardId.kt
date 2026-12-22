@@ -29,7 +29,7 @@ enum class FxCardId(
     ;
 
     companion object {
-        /** Tabs shown on first start before presets (wave 6) persist per-preset visibility. */
+        /** The Quick tabs of a Sound whose saved form does not name any. */
         val DEFAULT_VISIBLE: Set<FxCardId> = setOf(Input, Output)
 
         /** The Pro view's head items: above the cards in Pro, a Quick tab each while visible. */

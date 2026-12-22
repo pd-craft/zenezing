@@ -35,7 +35,17 @@ class AndroidStageImages(
     override suspend fun decode(background: StageBackground, widthPx: Int, heightPx: Int): ImageBitmap? =
         withContext(loader) {
             val cached = last?.takeIf { it.background == background && it.widthPx == widthPx && it.heightPx == heightPx }
-            (cached ?: Decoded(background, widthPx, heightPx, decodeNow(background, widthPx, heightPx)).also { last = it }).bitmap
+            (cached ?: Decoded(background, widthPx, heightPx, decodeOrNull(background, widthPx, heightPx)).also { last = it }).bitmap
+        }
+
+    // loader thread only. Out of memory is a failed decode like an unreadable file: the null is cached, so the same choice and size
+    // logs once and does not retry.
+    private fun decodeOrNull(background: StageBackground, widthPx: Int, heightPx: Int): ImageBitmap? =
+        try {
+            decodeNow(background, widthPx, heightPx)
+        } catch (outOfMemory: OutOfMemoryError) {
+            Log.w(TAG, "ZENEZING stage: image ${fileName(background)} out of memory, the drawn backdrop shows", outOfMemory)
+            null
         }
 
     // loader thread only.

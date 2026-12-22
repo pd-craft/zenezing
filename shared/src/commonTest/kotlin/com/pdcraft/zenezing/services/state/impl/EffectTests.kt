@@ -1,5 +1,7 @@
 package com.pdcraft.zenezing.services.state.impl
 
+import com.pdcraft.zenezing.domain.catalogue.DelayMode
+import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.anyAwayFromOff
@@ -29,30 +31,30 @@ class EffectTests {
     private val rows = listOf(
         ParameterRow(
             key = "delay.mix", default = 0f, min = 0f, max = 100f, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Delay, main = true, persist = true, modulatable = true, neutral = 0f,
+            scope = ParameterScope.Master, effect = Effect.Delay, main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f,
             firstOn = 30f,
         ),
         ParameterRow(
             key = "delay.feedback", default = 0f, min = 0f, max = 100f, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Delay, main = false, persist = true, modulatable = false, neutral = 0f,
+            scope = ParameterScope.Master, effect = Effect.Delay, main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
         ),
         ParameterRow(
             key = "delay.time", default = 300f, min = 10f, max = 2000f, unit = ParameterUnit.Ms, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Delay, main = false, persist = true, modulatable = false,
+            scope = ParameterScope.Master, effect = Effect.Delay, main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "delay.mode", default = 0f, min = 0f, max = 1f, unit = ParameterUnit.Choice, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Delay, main = false, persist = true, modulatable = false,
-            choices = listOf("tape", "ping_pong"),
+            scope = ParameterScope.Master, effect = Effect.Delay, main = false, saved = RowSaved.Sound, modulatable = false,
+            choices = DelayMode.entries,
         ),
         ParameterRow(
             key = "reverb.mix", default = 0f, min = 0f, max = 100f, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Reverb, main = true, persist = true, modulatable = true, neutral = 0f,
+            scope = ParameterScope.Master, effect = Effect.Reverb, main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f,
             firstOn = 25f,
         ),
         ParameterRow(
             key = "filter.cutoff", default = 22000f, min = 400f, max = 22000f, unit = ParameterUnit.Hz, curve = ParameterCurve.Exponential,
-            scope = ParameterScope.Pads, effect = Effect.Filter, main = true, persist = true, modulatable = true, neutral = 22000f,
+            scope = ParameterScope.Pads, effect = Effect.Filter, main = true, saved = RowSaved.Sound, modulatable = true, neutral = 22000f,
             firstOn = 2000f,
         ),
     )
@@ -232,7 +234,7 @@ class EffectTests {
         val cardRows = ParameterCatalogue.rows.indices.filter { ParameterCatalogue.rows[it].effect == Effect.Output }
         assertEquals(listOf(volume, id("output.lowcut"), id("output.limiter")), cardRows)
         val row = ParameterCatalogue.rows[volume]
-        assertTrue(row.main && row.neutral == null && row.persist)
+        assertTrue(row.main && row.neutral == null && row.saved == RowSaved.Sound)
         val production = testStore(ParameterCatalogue.rows)
         production.set(volume, -20f)
         assertFalse(production.on(Effect.Output)) // no off value: never "on", no switch

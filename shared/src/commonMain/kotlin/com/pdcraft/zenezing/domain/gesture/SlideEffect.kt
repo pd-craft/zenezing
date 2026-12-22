@@ -1,10 +1,12 @@
 package com.pdcraft.zenezing.domain.gesture
 
+import com.pdcraft.zenezing.domain.wire.WireKeyed
+
 /**
- * What the pads draw while a finger slides (a phone setting, owner 2026-12-17). [wireKey] is the persisted name (DataStore
- * `slide_effect`) and the `slideEffect` start extra's value: never renamed.
+ * What the pads draw while a finger slides (a phone setting, owner 2026-12-17). [wireKey] is the persisted name and the `slideEffect`
+ * start extra's value: never renamed.
  */
-enum class SlideEffect(val wireKey: String) {
+enum class SlideEffect(override val wireKey: String) : WireKeyed {
     /** Nothing drawn while sliding. */
     Off("off"),
 
@@ -18,8 +20,5 @@ enum class SlideEffect(val wireKey: String) {
     companion object {
         /** The effect a fresh install and a missing or unknown stored value get (owner 2026-12-17). */
         val DEFAULT = MagicTrail
-
-        /** The effect persisted as [wireKey]; [DEFAULT] for a missing or unknown key. */
-        fun fromWireKey(wireKey: String?): SlideEffect = entries.firstOrNull { it.wireKey == wireKey } ?: DEFAULT
     }
 }

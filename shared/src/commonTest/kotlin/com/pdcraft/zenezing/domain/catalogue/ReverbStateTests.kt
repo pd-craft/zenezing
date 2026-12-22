@@ -2,18 +2,10 @@ package com.pdcraft.zenezing.domain.catalogue
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 @Suppress("FunctionName")
 class ReverbStateTests {
     private val rows = ParameterCatalogue.rows
-
-    @Test
-    fun Catalogue_LatchRowsAreNotSaved() {
-        for (row in rows) if (row.latch) assertFalse(row.persist, "${row.key}: a latch is never saved")
-        assertTrue(rows[ParameterCatalogue.find(rows, "reverb.freeze")!!.index].latch)
-    }
 
     @Test
     fun Reverb_EffectTestSelectsMixAndShimmer() {

@@ -101,8 +101,7 @@ class HitPathAllocationTests {
         var hits = 0
         threads.currentThreadAllocatedBytes
         repeat(WARM_UP_ROUNDS) { hits += downs() }
-        // The least over a few rounds: a one-off JVM event (64 bytes in about half of the full-suite runs, 2026-12-15) can land in one
-        // round; an allocation per hit shows in every round.
+        // The least over a few rounds, as in shared TouchAllocationTests: a one-off of the JVM can land in one round.
         var allocatedBytes = Long.MAX_VALUE
         repeat(MEASURED_ROUNDS) {
             val before = threads.currentThreadAllocatedBytes
@@ -187,7 +186,7 @@ class HitPathAllocationTests {
 
     @Test
     fun ScreenListenerToEngineNoteOn_AllocatesNothingAfterWarmUp() {
-        // The debug build's store: action log and main-thread check on; a bank ready, so every hit plays.
+        // The debug build's store: action log, main-thread check and state check on; a bank ready, so every hit plays.
         val rows = ParameterCatalogue.rows
         val store =
             Store(
@@ -197,6 +196,8 @@ class HitPathAllocationTests {
                 ACTION_LOG_CAPACITY,
                 MainThreadCheck { true },
                 com.pdcraft.zenezing.services.state.api.ResultReleaser {},
+                failures = { throw it },
+                checksState = true,
             )
         val bank = BankId("bank")
         store.dispatch(SelectBank(bank, ActionSource.User))
@@ -212,10 +213,15 @@ class HitPathAllocationTests {
             )
         threads.currentThreadAllocatedBytes
         repeat(WARM_UP_ROUNDS) { screenDowns(listener) }
-        noteOnBytes = 0L
         notes = 0
-        screenDowns(listener)
-        assertEquals(0L, noteOnBytes)
+        // The least over a few rounds, as above.
+        var allocatedBytes = Long.MAX_VALUE
+        repeat(MEASURED_ROUNDS) {
+            noteOnBytes = 0L
+            screenDowns(listener)
+            allocatedBytes = minOf(allocatedBytes, noteOnBytes)
+        }
+        assertEquals(0L, allocatedBytes)
         assertTrue(notes > 0)
     }
 

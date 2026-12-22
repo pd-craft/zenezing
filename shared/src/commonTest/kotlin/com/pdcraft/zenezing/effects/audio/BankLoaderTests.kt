@@ -1,6 +1,7 @@
 package com.pdcraft.zenezing.effects.audio
 
 import com.pdcraft.zenezing.services.assets.api.AssetRead
+import com.pdcraft.zenezing.services.assets.api.AssetSource
 import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.services.assets.api.FakeAssets
@@ -16,12 +17,16 @@ import com.pdcraft.zenezing.services.audio.api.LayerClip
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.BankState
+import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.SelectBank
+import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.touch.BANK_LAYOUT_SIZE
 import com.pdcraft.zenezing.domain.touch.PadIndex
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -213,7 +218,7 @@ class BankLoaderTests {
     }
 
     @Test
-    fun BankApplyThatThrowsAfterRegistering_FailsRetiresAndIsNotRepeatedWhenRaisedAgain() =
+    fun BankApplyThatThrowsAfterRegistering_FailsRetiresAndIsNotRepeated() =
         runTest {
             val rig = SinkRig(this, fakeAssets(first))
             rig.dispatchLoaded(first)
@@ -226,7 +231,7 @@ class BankLoaderTests {
             assertEquals(emptyList(), rig.engine.calls.filterIsInstance<Call.FreeClip>())
             assertEquals("ZENEZING bank: failed id=first reason=EngineError clips=$firstClips", rig.log.last())
             rig.engine.setBankFailure = null
-            // The store raises the bank change again; the clips the first pass handed over must not be registered twice.
+            // The change to Failed is raised next; the clips the first pass handed over must not be registered twice.
             rig.store.flush()
             assertEquals(firstClips, rig.engine.calls.count { it is Call.RegisterClip })
         }
@@ -284,6 +289,20 @@ class BankLoaderTests {
                 BankState.Failed(BankId("second"), BankFailure.UnknownBank, RequestId(1)),
                 rig.store.state.value.bank,
             )
+        }
+
+    @Test
+    fun UnknownBankOfThePlayingSound_LoadsItsFactorySoundsBank() =
+        runTest {
+            val rig = SinkRig(this, fakeAssets(first))
+            val factory = FactoryPresets.defaultLibrary()
+
+            fun withBank(id: String) = factory.copy(presets = factory.presets.map { it.copy(bank = BankId(id)) })
+            rig.store.dispatch(PresetsLoaded(withBank("second"), withBank("first")))
+            rig.store.flush()
+            testScheduler.runCurrent()
+            assertEquals(BankState.Ready(BankId("first"), RequestId(2)), rig.store.state.value.bank)
+            assertEquals(1, rig.engine.calls.count { it is Call.SetBank })
         }
 
     @Test
@@ -371,4 +390,86 @@ class BankLoaderTests {
                 rig.store.state.value.bank,
             )
         }
+
+    // The read throws once, on the bank's last sample file: the clips before it are decoded, then freed.
+    private fun TestScope.assertThrowingReadFailsItsRequest(error: Throwable) {
+        val failingPath = "samples/${first.file(8, "soft")}"
+        val thrown = ArrayList<Throwable>()
+        val rig =
+            SinkRig(
+                this,
+                OnceOnRead(fakeAssets(first, second), { it == failingPath }) { throw error },
+                loadErrors = CoroutineExceptionHandler { _, failure -> thrown.add(failure) },
+            )
+        rig.select(first)
+        testScheduler.runCurrent()
+        assertEquals(BankState.Failed(BankId("first"), BankFailure.UnreadableFile, RequestId(1)), rig.store.state.value.bank)
+        assertTrue(rig.log.last().startsWith("ZENEZING bank: failed id=first reason=UnreadableFile"), rig.log.last())
+        assertEquals(rig.decodedTokens(), rig.engine.calls.filterIsInstance<Call.FreeClip>().map { it.token })
+        assertEquals(firstClips - 1, rig.decodedTokens().size)
+        // The throw goes on, so a debug build still crashes on it; the app's handler logs it once.
+        assertEquals(listOf(error), thrown)
+
+        rig.select(second)
+        testScheduler.runCurrent()
+        assertEquals(BankState.Ready(BankId("second"), RequestId(2)), rig.store.state.value.bank)
+        assertEquals(listOf(error), thrown)
+    }
+
+    @Test
+    fun ReadThrowsException_FailsItsRequestAndTheNextBankLoads() =
+        runTest { assertThrowingReadFailsItsRequest(IllegalStateException("ZENEZING test: read failed")) }
+
+    @Test
+    fun ReadThrowsOutOfMemory_FailsItsRequestAndTheNextBankLoads() =
+        runTest { assertThrowingReadFailsItsRequest(OutOfMemoryError("ZENEZING test: out of memory")) }
+
+    @Test
+    fun LoadCancelledWhileReading_ReportsNothingAndTheNewerRequestLoads() =
+        runTest {
+            val thrown = ArrayList<Throwable>()
+            lateinit var rig: SinkRig
+            // The first sample read starts a newer request: the running load is cancelled at its next file.
+            val assets = OnceOnRead(fakeAssets(first, second), { it.endsWith(".wav") }) { rig.select(second) }
+            rig = SinkRig(this, assets, loadErrors = CoroutineExceptionHandler { _, failure -> thrown.add(failure) })
+            rig.select(first)
+            testScheduler.runCurrent()
+            assertEquals(BankState.Ready(BankId("second"), RequestId(2)), rig.store.state.value.bank)
+            assertEquals(emptyList(), rig.log.filter { it.contains("failed") })
+            assertEquals(emptyList(), thrown)
+        }
+
+    // The throw is still a programmer error's, so it goes on; the request it belonged to is over.
+    @Test
+    fun CancelledLoadThatThrows_ReportsNoFailure_AndTheNewerRequestLoads() =
+        runTest {
+            val error = IllegalStateException("ZENEZING test: read failed")
+            val thrown = ArrayList<Throwable>()
+            lateinit var rig: SinkRig
+            val assets =
+                OnceOnRead(fakeAssets(first, second), { it.endsWith(".wav") }) {
+                    rig.select(second)
+                    throw error
+                }
+            rig = SinkRig(this, assets, loadErrors = CoroutineExceptionHandler { _, failure -> thrown.add(failure) })
+            rig.select(first)
+            testScheduler.runCurrent()
+            assertEquals(BankState.Ready(BankId("second"), RequestId(2)), rig.store.state.value.bank)
+            assertEquals(emptyList(), rig.log.filter { it.contains("failed") })
+            assertEquals(listOf<Throwable>(error), thrown)
+        }
+}
+
+/** Reads from [inner]; the first read of a path that [matches] runs [onRead] before it, once. [onRead] may throw. */
+private class OnceOnRead(private val inner: AssetSource, private val matches: (String) -> Boolean, private val onRead: () -> Unit) :
+    AssetSource {
+    private var pending = true
+
+    override fun read(path: String): AssetRead {
+        if (pending && matches(path)) {
+            pending = false
+            onRead()
+        }
+        return inner.read(path)
+    }
 }

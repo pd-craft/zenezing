@@ -1,5 +1,7 @@
 package com.pdcraft.zenezing.domain.touch
 
+import com.pdcraft.zenezing.domain.wire.WireKeyed
+
 /** How a pad layout's pads tile its area. */
 enum class PadTiling {
     /** Rectangular cells in rows. */
@@ -15,10 +17,10 @@ enum class PadTiling {
 /**
  * The pad layouts the player switches between. [lines] holds the pads per line: a line is a row, top to bottom, for [PadTiling.Rect]
  * and [PadTiling.HexPointy], a column, left to right, for [PadTiling.HexFlat]. Pad indices run line by line, a row from its left, a
- * column from its top. [wireKey] is the persisted name (DataStore `pad_layout`): never renamed.
+ * column from its top. [wireKey] is the persisted name: never renamed.
  */
 @Suppress("MagicNumber") // The pads per line are each layout's own definition, named by its entry.
-enum class PadLayoutMode(val wireKey: String, val tiling: PadTiling, val lines: List<Int>) {
+enum class PadLayoutMode(override val wireKey: String, val tiling: PadTiling, val lines: List<Int>) : WireKeyed {
     Grid3x3("grid_3x3", PadTiling.Rect, List(PadConfig.ROWS) { PadConfig.COLUMNS }),
     Major15("major_15", PadTiling.Rect, listOf(5, 5, 5)),
     WickiCompact("wicki_compact", PadTiling.HexPointy, listOf(4, 3, 4, 3, 4)),
@@ -53,10 +55,5 @@ enum class PadLayoutMode(val wireKey: String, val tiling: PadTiling, val lines: 
         var first = 0
         for (line in 0 until lineOf(pad)) first += lines[line]
         return pad - first
-    }
-
-    companion object {
-        /** The layout persisted as [wireKey]; [Grid3x3] for a missing or unknown key. */
-        fun fromWireKey(wireKey: String?): PadLayoutMode = entries.firstOrNull { it.wireKey == wireKey } ?: Grid3x3
     }
 }

@@ -14,10 +14,9 @@ import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.GestureTarget
 import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
-import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
-import com.pdcraft.zenezing.domain.presets.PresetCodec
-import com.pdcraft.zenezing.domain.presets.PresetDecodeResult
+import com.pdcraft.zenezing.domain.presets.savedSounds
+import com.pdcraft.zenezing.domain.presets.soundsText
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.GestureEnded
@@ -42,7 +41,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -58,16 +56,6 @@ class GestureStateTests {
     private fun applied(state: State, action: Action): State = assertIs<Result.Applied>(reduce(state, action)).state
 
     private fun State.then(vararg actions: Action): State = actions.fold(this) { s, a -> applied(s, a) }
-
-    private fun library(text: String) = assertIs<PresetDecodeResult.Valid>(PresetCodec.decodeLibrary(text, rows)).library
-
-    // A Sound saved by a newer build: its gestures and macros blocks are version 2.
-    private val otherVersionJson =
-        """{"schemaVersion":1,"activeId":"p","presets":[{"id":"p","nameKind":"default","nameNumber":1,"bank":"b",""" +
-            """"gestures":{"version":2,"up":{"target":"space","curve":"s"}},"macros":{"version":2,"space":0.5}}]}"""
-    private val otherGestures =
-        Json.Obj(mapOf("version" to Json.Num(2.0), "up" to Json.Obj(mapOf("target" to Json.Str("space"), "curve" to Json.Str("s")))))
-    private val otherMacros = Json.Obj(mapOf("version" to Json.Num(2.0), "space" to Json.Num(0.5)))
 
     private fun factory(): State =
         applied(State.initial(rows), PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
@@ -274,20 +262,42 @@ class GestureStateTests {
     @Test
     fun TargetChange_WhileTouching_ZeroesTheAxisAndKeepsTheFinger() {
         val s = factory().down().move(dx = full, dy = 0f)
-        val changed = withSlot(s, GestureDirection.Right, GestureSlot(GestureTarget.PitchBend(reverse = false), amount = 100f))
+        val changed = withSlot(s, GestureDirection.Right, GestureSlot(GestureTarget.PitchBend(reverse = false), amount = 12f))
         assertEquals(0f, changed.gesture.x)
         assertEquals(1L, assertIs<GestureState.Touching>(changed.gesture).finger.pointerId)
     }
 
     @Test
-    fun TargetChange_ClearsTheHeldValue_AmountResetsByKind() {
+    fun TargetChange_ClearsTheHeldValue() {
         val held = factory().down().move(dx = full, dy = 0f).then(GestureEnded(1L, user))
-        val changed = withSlot(held, GestureDirection.Right, GestureSlot(GestureTarget.PitchBend(reverse = false), amount = 100f))
+        val changed = withSlot(held, GestureDirection.Right, GestureSlot(GestureTarget.PitchBend(reverse = false), amount = 12f))
         assertEquals(0f, changed.gesture.x)
         assertEquals(12f, changed.gestureSlots.right.amount)
         val none = withSlot(held, GestureDirection.Right, GestureSlot(GestureTarget.Off))
         assertEquals(0f, none.gesture.x)
         assertTrue(none.presets.dirtyRevision > held.presets.dirtyRevision)
+    }
+
+    @Test
+    fun Move_BetweenFiniteCoordinatesTooFarApart_TravelStaysFinite() {
+        val max = Float.MAX_VALUE
+        val down = applied(factory(), GestureStarted(1L, -max, -max, user))
+        val moved = (reduce(down, GestureMoved(1L, max, max, user)) as? Result.Applied)?.state ?: down
+        assertEquals(0f, moved.gesture.x)
+        assertEquals(0f, moved.gesture.y)
+    }
+
+    @Test
+    fun CoordinatesThatAreNotFinite_AreRejected_WhateverTheFingerDoes() {
+        val down = factory().down()
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            for ((x, y) in listOf(bad to 0f, 0f to bad)) {
+                assertSame(Result.Rejected, reduce(factory(), GestureStarted(1L, x, y, user)))
+                assertSame(Result.Rejected, reduce(down, GestureStarted(2L, x, y, user)))
+                assertSame(Result.Rejected, reduce(down, GestureMoved(1L, x, y, user)))
+                assertSame(Result.Rejected, reduce(down, GestureMoved(2L, x, y, user)))
+            }
+        }
     }
 
     @Test
@@ -309,11 +319,11 @@ class GestureStateTests {
         var s = factory()
         for (direction in GestureDirection.entries) s = withSlot(s, direction, slots.of(direction))
         for (macro in Macro.entries) if (macros.of(macro) != 0f) s = applied(s, SetMacro(macro, macros.of(macro), user))
-        val library = captureActivePreset(s)!!
-        val decoded = assertIs<PresetDecodeResult.Valid>(PresetCodec.decodeLibrary(PresetCodec.encodeLibrary(library), rows)).library
-        assertEquals(slots, decoded.activePreset().gestures)
-        assertEquals(macros, decoded.activePreset().macros)
-        assertEquals(library, decoded)
+        val sound = captureActivePreset(s)!!.activePreset()
+        val decoded = savedSounds(soundsText(sound)).presets.single()
+        assertEquals(slots, decoded.gestures)
+        assertEquals(macros, decoded.macros)
+        assertEquals(sound, decoded)
     }
 
     @Test
@@ -323,51 +333,6 @@ class GestureStateTests {
         assertEquals(0f, doc.rows.getValue("reverb.mix"))
         assertEquals(0f, doc.macros.space)
         assertEquals(GestureSlots.FACTORY, doc.gestures)
-    }
-
-    @Test
-    fun PresetWithoutGestureBlock_OrUnknownVersion_LoadsAllOff() {
-        fun decode(gestures: String): GestureSlots {
-            val json =
-                """{"schemaVersion":1,"activeId":"p","presets":[{"id":"p","nameKind":"default","nameNumber":1,"bank":"b"$gestures}]}"""
-            return assertIs<PresetDecodeResult.Valid>(PresetCodec.decodeLibrary(json, rows)).library.activePreset().gestures
-        }
-        assertEquals(GestureSlots.OFF, decode(""))
-        assertEquals(GestureSlots.OFF, decode(""","gestures":{"version":2,"up":{"target":"space"}}"""))
-        assertEquals(GestureTarget.MacroTarget(Macro.Space), decode(""","gestures":{"version":1,"up":{"target":"space"}}""").up.target)
-    }
-
-    @Test
-    fun OtherVersionBlocks_SurviveASave_UntilADirectionIsSet() {
-        val loaded = applied(State.initial(rows), PresetsLoaded(library(otherVersionJson), FactoryPresets.defaultLibrary()))
-        val savedText = PresetCodec.encodeLibrary(captureActivePreset(loaded)!!)
-        assertTrue(""""curve":"s"""" in savedText)
-        val saved = library(savedText).activePreset()
-        assertEquals(otherGestures, saved.unknownFields["gestures"])
-        assertEquals(otherMacros, saved.unknownFields["macros"])
-        assertEquals(GestureSlots.OFF, saved.gestures)
-
-        val edited = withSlot(loaded, GestureDirection.Up, GestureSlot(GestureTarget.MacroTarget(Macro.Magic), 100f))
-        val resaved = library(PresetCodec.encodeLibrary(captureActivePreset(edited)!!)).activePreset()
-        assertEquals(GestureTarget.MacroTarget(Macro.Magic), resaved.gestures.up.target)
-        assertNull(resaved.unknownFields["gestures"])
-        assertEquals(otherMacros, resaved.unknownFields["macros"])
-    }
-
-    @Test
-    fun OtherVersionBlocks_StayGone_AfterTheSoundSetsAndClearsItsOwn() {
-        val cleared =
-            applied(State.initial(rows), PresetsLoaded(library(otherVersionJson), FactoryPresets.defaultLibrary())).then(
-                SetGestureSlot(GestureDirection.Up, GestureSlot(GestureTarget.MacroTarget(Macro.Magic), 100f), user),
-                SetGestureSlot(GestureDirection.Up, GestureSlot(), user),
-                SetMacro(Macro.Space, 0.25f, user),
-                SetMacro(Macro.Space, 0f, user),
-            )
-        assertEquals(GestureSlots.OFF, cleared.gestureSlots)
-        assertEquals(MacroPositions(), cleared.macros)
-        val resaved = library(PresetCodec.encodeLibrary(captureActivePreset(cleared)!!)).activePreset()
-        assertNull(resaved.unknownFields["gestures"])
-        assertNull(resaved.unknownFields["macros"])
     }
 
     @Test

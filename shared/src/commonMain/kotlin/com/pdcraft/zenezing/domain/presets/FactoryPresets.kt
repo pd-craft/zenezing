@@ -7,6 +7,11 @@ import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.gesture.GestureSlots
+import com.pdcraft.zenezing.domain.json.Json
+import com.pdcraft.zenezing.domain.json.JsonObjectReader
+import com.pdcraft.zenezing.domain.json.JsonParse
+import com.pdcraft.zenezing.domain.json.JsonProblem
+import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.pitch.PitchState
 
 /** Bundled factory library: four pinned favourites, one bank each, the fourth with Shimmer and Reverb. */
@@ -22,46 +27,33 @@ object FactoryPresets {
     private const val FAVOURITE_REVERB_MIX = 60f
 
     /**
-     * Fills the pinned favourites up to [PresetLibrary.MAX_PINNED_PRESETS] from [factory] by id: an unpinned copy is pinned in
-     * place, a missing one is appended. A read-only newer library and a full pin row come back as the same instance.
+     * The library in the bundled asset [bytes] (the state file's `presets` object alone, values may be left out), or [defaultLibrary]
+     * when it is missing or holds no Sound. What it finds wrong goes into [problems]; a shipped file has nothing but left-out values.
      */
-    fun fillUpFavourites(library: PresetLibrary, factory: PresetLibrary): PresetLibrary {
-        if (library.readOnlyNewerSchema) return library
-        var presets = library.presets
-        var pinned = presets.count { it.pinned }
-        for (favourite in factory.presets.filter { it.pinned }) {
-            if (pinned >= PresetLibrary.MAX_PINNED_PRESETS) break
-            val index = presets.indexOfFirst { it.id == favourite.id }
-            if (index < 0) {
-                presets = presets + favourite
-                pinned++
-            } else if (!presets[index].pinned) {
-                presets = presets.mapIndexed { i, doc -> if (i == index) doc.copy(pinned = true) else doc }
-                pinned++
-            }
+    fun parseOrDefault(bytes: ByteArray?, catalogueRows: List<ParameterRow>, problems: MutableList<JsonProblem>): PresetLibrary {
+        val root = bytes?.let { parseJson(it.decodeToString()) as? JsonParse.Parsed }?.value as? Json.Obj
+        val bundled = root?.let { PresetCodec.decode(JsonObjectReader(it.fields, "", problems), catalogueRows) }
+        val first = bundled?.presets?.firstOrNull()
+        if (first == null) {
+            problems.add(JsonProblem("", JsonProblem.Kind.Damage, "no factory Sound"))
+            return defaultLibrary()
         }
-        return if (presets === library.presets) library else library.copy(presets = presets)
-    }
-
-    /** Parses the bundled JSON asset [bytes] when present and valid, falling back to [defaultLibrary]. */
-    fun parseOrDefault(bytes: ByteArray?, catalogueRows: List<ParameterRow>): PresetLibrary {
-        if (bytes != null) {
-            val decoded = PresetCodec.decodeLibrary(bytes.decodeToString(), catalogueRows)
-            if (decoded is PresetDecodeResult.Valid) return decoded.library
-        }
-        return defaultLibrary()
+        val active = bundled.presets.firstOrNull { it.id == bundled.activeId }
+        if (active == null) problems.add(JsonProblem("activeId", JsonProblem.Kind.Difference, "unknown active Sound"))
+        val presets = withinPinLimit(bundled.presets)
+        if (presets != bundled.presets) problems.add(JsonProblem("presets", JsonProblem.Kind.Difference, "too many pinned Sounds"))
+        return PresetLibrary((active ?: first).id, presets)
     }
 
     /** Pure fallback factory library matching `presets/factory.v1.json`. */
     fun defaultLibrary(): PresetLibrary =
         PresetLibrary(
-            schemaVersion = PresetLibrary.CURRENT_SCHEMA_VERSION,
             activeId = ID_RECORDER,
             presets =
                 listOf(
                     PresetDocument(
                         id = ID_RECORDER,
-                        name = PresetName.Factory(FIRST_BANK),
+                        name = PresetName.Factory,
                         pinned = true,
                         bank = FIRST_BANK,
                         rows = emptyMap(),
@@ -71,7 +63,7 @@ object FactoryPresets {
                     ),
                     PresetDocument(
                         id = ID_CELLO,
-                        name = PresetName.Factory(BANK_CELLO),
+                        name = PresetName.Factory,
                         pinned = true,
                         bank = BANK_CELLO,
                         rows = emptyMap(),
@@ -81,7 +73,7 @@ object FactoryPresets {
                     ),
                     PresetDocument(
                         id = ID_HAND_CHIMES,
-                        name = PresetName.Factory(BANK_HAND_CHIMES),
+                        name = PresetName.Factory,
                         pinned = true,
                         bank = BANK_HAND_CHIMES,
                         rows = emptyMap(),
@@ -91,7 +83,7 @@ object FactoryPresets {
                     ),
                     PresetDocument(
                         id = ID_TUBULAR_GLOCKENSPIEL_SHIMMER,
-                        name = PresetName.Factory(BANK_TUBULAR_GLOCKENSPIEL),
+                        name = PresetName.Factory,
                         pinned = true,
                         bank = BANK_TUBULAR_GLOCKENSPIEL,
                         rows = mapOf("shimmer.amount" to FAVOURITE_SHIMMER_AMOUNT, "reverb.mix" to FAVOURITE_REVERB_MIX),

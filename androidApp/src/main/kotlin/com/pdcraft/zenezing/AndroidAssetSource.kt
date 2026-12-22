@@ -7,7 +7,7 @@ import com.pdcraft.zenezing.services.assets.api.AssetSource
 import java.io.FileNotFoundException
 import java.io.IOException
 
-/** The APK's assets (the bank samples the build copies in). Loader thread. */
+/** The APK's assets (the bank samples and the factory file). Loader and state file threads. */
 class AndroidAssetSource(private val assets: AssetManager) : AssetSource {
     @Suppress("SwallowedException") // Missing optional asset (e.g. a bank's medium layer) maps to AssetRead.Missing.
     override fun read(path: String): AssetRead =

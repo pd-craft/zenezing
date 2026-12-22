@@ -4,13 +4,13 @@ import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.MacroStrengths
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
-import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.GestureMath.ZONE_DP
-import com.pdcraft.zenezing.domain.json.Json
+import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
-import com.pdcraft.zenezing.domain.presets.PresetCodec
-import com.pdcraft.zenezing.domain.presets.PresetDecodeResult
-import com.pdcraft.zenezing.domain.presets.PresetLibrary
+import com.pdcraft.zenezing.domain.presets.libraryOf
+import com.pdcraft.zenezing.domain.presets.savedSounds
+import com.pdcraft.zenezing.domain.presets.soundWith
+import com.pdcraft.zenezing.domain.presets.soundsText
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.GestureMoved
@@ -23,7 +23,6 @@ import com.pdcraft.zenezing.services.state.api.output
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -36,12 +35,6 @@ class MacroStrengthTests {
     private fun id(key: String): ParameterId = ParameterCatalogue.find(rows, key)!!
 
     private fun applied(state: State, action: Action): State = assertIs<Result.Applied>(reduce(state, action)).state
-
-    private fun library(text: String): PresetLibrary =
-        assertIs<PresetDecodeResult.Valid>(PresetCodec.decodeLibrary(text, rows)).library
-
-    private fun preset(block: String): String =
-        """{"schemaVersion":1,"activeId":"p","presets":[{"id":"p","nameKind":"default","nameNumber":1,"bank":"b"$block}]}"""
 
     private fun factory(): State =
         applied(State.initial(rows), PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
@@ -73,48 +66,31 @@ class MacroStrengthTests {
     }
 
     @Test
-    fun Codec_RoundTrip_WritesOnlyTheEffectsBelowFull() {
+    fun Codec_RoundTrip_WritesEveryEffect() {
         val s = applied(applied(factory(), SetMacroStrength(Effect.Delay, 25f, user)), SetMacroStrength(Effect.Filter, 0f, user))
-        val library = captureActivePreset(s)!!
-        val text = PresetCodec.encodeLibrary(library)
-        assertTrue(""""macroStrengths":{"version":1,"filter":0,"delay":25}""" in text, text)
-        val decoded = library(text)
-        assertEquals(s.macroStrengths, decoded.activePreset().macroStrengths)
-        assertEquals(library, decoded)
+        val sound = captureActivePreset(s)!!.activePreset()
+        val text = soundsText(sound)
+        assertTrue(""""filter":0,"input_eq":100,"lofi":100,"distortion":100,"delay":25,""" in text, text)
+        assertEquals(sound, savedSounds(text).presets.single())
     }
 
     @Test
     fun Codec_MissingBlockOrEffect_ReadsFull_OutOfRangeClamped() {
-        assertEquals(MacroStrengths.FULL, library(preset("")).activePreset().macroStrengths)
-        val read = library(preset(""","macroStrengths":{"version":1,"delay":40,"reverb":300,"chorus":"x"}""")).activePreset()
-        assertEquals(40f, read.macroStrengths.percent(Effect.Delay))
-        assertEquals(100f, read.macroStrengths.percent(Effect.Reverb))
-        assertEquals(100f, read.macroStrengths.percent(Effect.Chorus))
-        assertEquals(100f, read.macroStrengths.percent(Effect.Shimmer))
-    }
-
-    @Test
-    fun Codec_OtherVersionBlock_KeptUntilTheSoundSetsAStrength_ThenGone() {
-        val other = Json.Obj(mapOf("version" to Json.Num(2.0), "delay" to Json.Obj(mapOf("cap" to Json.Num(0.5)))))
-        val lib = library(preset(""","macroStrengths":{"version":2,"delay":{"cap":0.5}}"""))
-        val loaded = applied(State.initial(rows), PresetsLoaded(lib, FactoryPresets.defaultLibrary()))
-        assertEquals(MacroStrengths.FULL, loaded.macroStrengths)
-        val saved = library(PresetCodec.encodeLibrary(captureActivePreset(loaded)!!)).activePreset()
-        assertEquals(other, saved.unknownFields["macroStrengths"])
-
-        val reset = applied(applied(loaded, SetMacroStrength(Effect.Delay, 50f, user)), SetMacroStrength(Effect.Delay, 100f, user))
-        val resaved = library(PresetCodec.encodeLibrary(captureActivePreset(reset)!!)).activePreset()
-        assertNull(resaved.unknownFields["macroStrengths"])
-        assertEquals(MacroStrengths.FULL, resaved.macroStrengths)
+        assertEquals(MacroStrengths.FULL, soundWith("").macroStrengths)
+        val read = soundWith(""","macroStrengths":{"delay":40,"reverb":300,"chorus":"x"}""").macroStrengths
+        assertEquals(40f, read.percent(Effect.Delay))
+        assertEquals(100f, read.percent(Effect.Reverb))
+        assertEquals(100f, read.percent(Effect.Chorus))
+        assertEquals(100f, read.percent(Effect.Shimmer))
     }
 
     @Test
     fun PresetApply_SetsTheSoundsStrengths_APresetWithoutTheBlockClearsThem() {
         val set = applied(factory(), SetMacroStrength(Effect.Reverb, 30f, user))
-        val text = PresetCodec.encodeLibrary(captureActivePreset(set)!!)
-        val reloaded = applied(State.initial(rows), PresetsLoaded(library(text), FactoryPresets.defaultLibrary()))
+        val saved = savedSounds(soundsText(captureActivePreset(set)!!.activePreset())).presets.single()
+        val reloaded = applied(State.initial(rows), PresetsLoaded(libraryOf(saved), FactoryPresets.defaultLibrary()))
         assertEquals(30f, reloaded.macroStrengths.percent(Effect.Reverb))
-        val cleared = applied(reloaded, PresetsLoaded(library(preset("")), FactoryPresets.defaultLibrary()))
+        val cleared = applied(reloaded, PresetsLoaded(libraryOf(soundWith("")), FactoryPresets.defaultLibrary()))
         assertEquals(MacroStrengths.FULL, cleared.macroStrengths)
     }
 

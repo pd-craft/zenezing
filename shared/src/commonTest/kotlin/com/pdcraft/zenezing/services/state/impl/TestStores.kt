@@ -8,6 +8,7 @@ import com.pdcraft.zenezing.services.state.api.MainThreadCheck
 import com.pdcraft.zenezing.services.state.api.ResultReleaser
 import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.State
+import com.pdcraft.zenezing.services.state.api.StoreFailureHandler
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 
@@ -41,13 +42,17 @@ class TickingClock : Clock {
     override fun nowNs(): Long = ++nowNs
 }
 
+@Suppress("LongParameterList") // One default per hook, so a test names only the one it is about.
 fun testStore(
     rows: List<ParameterRow>,
     scheduler: FlushScheduler = CountingScheduler(),
     clock: Clock = TickingClock(),
     logCapacity: Int = ACTION_LOG_CAPACITY,
     mainThreadCheck: MainThreadCheck? = null,
-): Store = Store(State.initial(rows), scheduler, clock, logCapacity, mainThreadCheck, ResultReleaser {})
+    failures: StoreFailureHandler = StoreFailureHandler { throw it },
+    checksState: Boolean = true,
+    initial: State = State.initial(rows),
+): Store = Store(initial, scheduler, clock, logCapacity, mainThreadCheck, ResultReleaser {}, failures, checksState)
 
 fun Store.base(id: Int): Float = state.value.base(ParameterId(id))
 

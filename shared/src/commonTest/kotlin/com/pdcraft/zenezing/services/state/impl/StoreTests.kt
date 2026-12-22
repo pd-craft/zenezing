@@ -1,16 +1,22 @@
 package com.pdcraft.zenezing.services.state.impl
 
+import com.pdcraft.zenezing.domain.catalogue.DelayMode
+import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
 import com.pdcraft.zenezing.services.state.api.ChangeSubscriber
 import com.pdcraft.zenezing.services.state.api.Layer
 import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.PadHit
+import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.SetParameter
+import com.pdcraft.zenezing.services.state.api.SetTheme
+import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.output
 import com.pdcraft.zenezing.domain.catalogue.Effect
+import com.pdcraft.zenezing.domain.catalogue.EffectChip
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterCurve
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
@@ -18,7 +24,13 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.catalogue.ParameterScope
 import com.pdcraft.zenezing.domain.catalogue.ParameterUnit
 import com.pdcraft.zenezing.domain.catalogue.fromNormalised
+import com.pdcraft.zenezing.domain.catalogue.isValue
 import com.pdcraft.zenezing.domain.catalogue.toNormalised
+import com.pdcraft.zenezing.domain.gesture.Macro
+import com.pdcraft.zenezing.domain.gesture.MacroLink
+import com.pdcraft.zenezing.domain.gesture.MacroSweep
+import com.pdcraft.zenezing.domain.presets.FactoryPresets
+import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,20 +47,22 @@ class StoreTests {
     private val testRows = listOf(
         ParameterRow(
             key = "test.mix", default = 50f, min = 0f, max = 100f, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Delay, main = true, persist = true, modulatable = true, neutral = 0f,
+            scope = ParameterScope.Master, effect = Effect.Delay, main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f,
             firstOn = 30f,
         ),
         ParameterRow(
             key = "test.fixed", default = 0f, min = -12f, max = 12f, unit = ParameterUnit.Db, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Output, main = false, persist = true, modulatable = false,
+            scope = ParameterScope.Master, effect = Effect.Output, main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "test.cutoff", default = 22000f, min = 400f, max = 22000f, unit = ParameterUnit.Hz, curve = ParameterCurve.Exponential,
-            scope = ParameterScope.Pads, effect = Effect.Filter, main = false, persist = false, modulatable = true,
+            scope = ParameterScope.Pads, effect = Effect.Filter, main = false, saved = RowSaved.Phone, modulatable = true,
         ),
     )
     private val scheduler = CountingScheduler()
-    private val store = testStore(testRows, scheduler)
+
+    // Reacts as a release build: a refused action leaves the state and is no throw (StoreRefusalTests has both reactions).
+    private val store = testStore(testRows, scheduler, failures = {}, checksState = false)
     private val events = Recorder().also { store.subscribe(it) }
 
     @Test
@@ -233,32 +247,59 @@ class StoreTests {
     }
 
     @Test
-    fun Flush_SubscriberThrows_RestRaisedNextPass() {
-        val thrower =
-            object : ChangeSubscriber {
-                val ids = ArrayList<Int>()
-
-                override fun onParameterChanged(id: ParameterId, state: State) {
-                    ids.add(id.index)
-                    if (ids.size == 1) error("subscriber")
-                }
-
-                override fun onBankChanged(state: State) = Unit
-            }
-        store.subscribe(thrower)
+    fun Flush_SubscriberThrows_OthersAreTold_AndNothingIsRaisedAgain() {
+        val failures = ArrayList<Exception>()
+        val store = testStore(ParameterCatalogue.rows, failures = failures::add)
+        val thrower = ThrowingSubscriber().also { store.subscribe(it) }
         val after = Recorder().also { store.subscribe(it) }
-        store.set(CUTOFF, 1000f)
-        store.set(MIX, 10f)
-        store.set(FIXED, 6f)
-        assertFailsWith<IllegalStateException> { store.flush() }
-        // The others got every row; the row the thrower failed on is pending again.
-        assertEquals(listOf(CUTOFF, MIX, FIXED), events.ids)
-        assertEquals(listOf(CUTOFF, MIX, FIXED), after.ids)
-        assertTrue(store.isDirty)
+        store.dispatch(PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
+        store.dispatch(SetTheme(ThemeMode.Dark, ActionSource.User))
+        store.dispatch(SetTranspose(1, ActionSource.User))
+        val volume = ParameterCatalogue.find(ParameterCatalogue.rows, "master.volume")!!
+        store.dispatch(SetParameter(volume, -10f, ActionSource.User))
         store.flush()
-        assertEquals(listOf(CUTOFF, MIX, FIXED, CUTOFF), thrower.ids)
-        assertEquals(listOf(CUTOFF, MIX, FIXED, CUTOFF), events.ids)
+        assertTrue(volume.index in after.ids)
+        assertEquals(1, after.bankChanges)
+        // Every kind of change threw: one report, the later ones suppressed in it.
+        assertEquals("parameter", failures.single().message)
+        val later = failures.single().suppressedExceptions.map { it.message }.toSet()
+        assertEquals(setOf("bank", "settings", "pitch", "presets"), later - "parameter")
         assertFalse(store.isDirty)
+        val calls = thrower.calls
+        store.flush()
+        assertEquals(calls, thrower.calls)
+        assertEquals(1, failures.size)
+    }
+
+    @Test
+    fun FlushAudio_SubscriberThrows_IsReportedAndNotRaisedAgain() {
+        val failures = ArrayList<Exception>()
+        val store = testStore(ParameterCatalogue.rows, failures = failures::add)
+        store.subscribe(ThrowingSubscriber())
+        store.dispatch(SetTranspose(1, ActionSource.User))
+        store.flushAudio()
+        assertEquals(listOf("pitch"), failures.map { it.message })
+        assertFalse(store.isAudioDirty)
+    }
+
+    /** Throws on every call, naming its kind. */
+    private class ThrowingSubscriber : ChangeSubscriber {
+        var calls = 0
+
+        private fun fail(kind: String) {
+            calls++
+            error(kind)
+        }
+
+        override fun onParameterChanged(id: ParameterId, state: State) = fail("parameter")
+
+        override fun onBankChanged(state: State) = fail("bank")
+
+        override fun onSettingsChanged(state: State) = fail("settings")
+
+        override fun onPitchChanged(state: State) = fail("pitch")
+
+        override fun onPresetsChanged(state: State) = fail("presets")
     }
 
     @Test
@@ -295,7 +336,7 @@ class StoreTests {
 
     @Test
     fun Log_ReleaseRecordsNothingAndReadsNoClock() {
-        val release = testStore(testRows, clock = { error("clock read") }, logCapacity = 0)
+        val release = testStore(testRows, clock = { error("clock read") }, logCapacity = 0, failures = {}, checksState = false)
         release.set(MIX, 10f)
         release.set(MIX, Float.NaN)
         assertEquals(0, release.actionLog.count)
@@ -305,7 +346,7 @@ class StoreTests {
     @Test
     fun Log_DumpLinesOldestFirst() {
         var nowNs = 0L
-        val dumped = testStore(testRows, clock = { nowNs }, logCapacity = 2)
+        val dumped = testStore(testRows, clock = { nowNs }, logCapacity = 2, failures = {}, checksState = false)
         nowNs = 1_000_000L
         dumped.set(MIX, 10f)
         nowNs = 2_000_000L
@@ -336,25 +377,48 @@ class StoreTests {
         fun row(key: String, default: Float, min: Float, max: Float) =
             ParameterRow(
                 key = key, default = default, min = min, max = max, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-                scope = ParameterScope.Master, effect = Effect.Delay, main = false, persist = false, modulatable = false,
+                scope = ParameterScope.Master, effect = Effect.Delay, main = false, saved = RowSaved.Phone, modulatable = false,
             )
         val bad = listOf(
             row("dup", 5f, 0f, -1f).copy(curve = ParameterCurve.Exponential), // min ≥ max, exponential min ≤ 0
             row("dup", 50f, 0f, 10f), // duplicate key, default out of range
             row("main", 0f, 0f, 10f).copy(main = true, neutral = 0f, firstOn = 20f), // first-on out of range
             row("off", 0f, 0f, 10f).copy(neutral = -1f), // off value out of range
-            row("choice", 0f, 0f, 2f).copy(unit = ParameterUnit.Choice, choices = listOf("a", "b")), // choice keys ≠ range
+            row("choice", 0f, 0f, 2f).copy(unit = ParameterUnit.Choice, choices = DelayMode.entries), // choice keys ≠ range
             row("header", 0f, 0f, 10f).copy(main = true), // main row without an off value on a card with a switch
             row("gate", 0f, 0f, 10f).copy(gate = true), // gate without an off value and a first-on value
+            row("nan", Float.NaN, 0f, 10f),
+            row("endless", 0f, 0f, Float.POSITIVE_INFINITY),
+            row("nanSwitch", 0f, 0f, 10f).copy(neutral = Float.NaN, firstOn = Float.NaN),
+            row("nanMacro", 0f, 0f, 10f).copy(macro = MacroLink(Macro.Space, MacroSweep.Raise, amount = Float.NaN)),
+            row("between", 0.5f, 0f, 1f).copy(unit = ParameterUnit.Choice, choices = DelayMode.entries.take(2)), // no option's index
         )
         val problems = catalogueProblems(bad)
-        assertEquals(9, problems.size, problems.toString())
-        for (key in listOf("dup", "main", "off", "choice", "header", "gate")) assertTrue(problems.any { it.startsWith("$key:") }, key)
+        assertEquals(15, problems.size, problems.toString())
+        for (row in bad) assertTrue(problems.any { it.startsWith("${row.key}:") }, row.key)
     }
 
-    // Unique keys; min < max; default in range; exponential min > 0; an off value and a first-on value lie in range; a main row (unless
-    // it is the header value of a card with no switch: no row of its effect has an off value) and a gate row have both; a Choice row has
-    // one option key per index from 0.
+    @Test
+    fun Catalogue_ChipValuesAreValuesOfTheirRows() {
+        assertEquals(emptyList(), chipProblems(ParameterCatalogue.chips, ParameterCatalogue.rows))
+        val bad = listOf("reverb.size" to Float.NaN, "reverb.decay" to 1e9f, "reverb.gone" to 1f, "delay.mix" to 1f)
+        for (value in bad) {
+            assertEquals(1, chipProblems(listOf(EffectChip(Effect.Reverb, "bad", listOf(value))), ParameterCatalogue.rows).size, "$value")
+        }
+    }
+
+    // Every value a chip sets is one of its own effect's rows, and what the row's clamp gives back.
+    private fun chipProblems(chips: List<EffectChip>, rows: List<ParameterRow>): List<String> =
+        chips.flatMap { chip ->
+            chip.values.mapNotNull { (key, value) ->
+                val row = rows.firstOrNull { it.key == key && it.effect == chip.effect }
+                if (row == null || !row.isValue(value)) "${chip.key}: $key = $value" else null
+            }
+        }
+
+    // Unique keys; finite min < max; the default, an off value and a first-on value are values of the row; exponential min > 0; a main
+    // row (unless it is the header value of a card with no switch: no row of its effect has an off value) and a gate row have an off and
+    // a first-on value; a Choice row has one option key per index from 0; a macro's amount is 0..1.
     private fun catalogueProblems(rows: List<ParameterRow>): List<String> {
         val problems = ArrayList<String>()
         val keys = HashSet<String>()
@@ -368,22 +432,23 @@ class StoreTests {
 
     private fun checkRangeAndCurve(row: ParameterRow, problems: MutableList<String>) {
         val key = row.key
-        if (!(row.min < row.max)) {
-            problems.add("$key: min not below max")
-        } else if (row.default < row.min || row.default > row.max) {
-            problems.add("$key: default out of range")
+        if (!(row.min < row.max && row.min.isFinite() && row.max.isFinite())) {
+            problems.add("$key: min not below max, or not finite")
+        } else if (!row.isValue(row.default)) {
+            problems.add("$key: default is no value of the row")
         }
         if (row.curve == ParameterCurve.Exponential && !(row.min > 0f)) {
             problems.add("$key: exponential needs min > 0")
         }
+        if (row.macro?.let { it.amount in 0f..1f } == false) problems.add("$key: macro amount out of 0..1")
     }
 
     private fun checkSwitchAndChoices(row: ParameterRow, rows: List<ParameterRow>, problems: MutableList<String>) {
         val key = row.key
         val neutral = row.neutral
         val firstOn = row.firstOn
-        if (neutral != null && (neutral < row.min || neutral > row.max)) problems.add("$key: off value out of range")
-        if (firstOn != null && (firstOn < row.min || firstOn > row.max)) problems.add("$key: first-on value out of range")
+        if (neutral != null && !row.isValue(neutral)) problems.add("$key: off value is no value of the row")
+        if (firstOn != null && !row.isValue(firstOn)) problems.add("$key: first-on value is no value of the row")
         val switchable = rows.any { it.effect == row.effect && it.neutral != null }
         if (requiresNeutralAndFirstOn(row, switchable) && (neutral == null || firstOn == null)) {
             problems.add("$key: needs an off value and a first-on value")

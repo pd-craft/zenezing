@@ -39,208 +39,203 @@ object ParameterCatalogue {
         // Delay: only Mix switches the effect.
         ParameterRow(
             key = "delay.time", default = 500f, min = 10f, max = 2000f, unit = Ms, curve = Exponential, scope = Master, effect = Delay,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "delay.feedback", default = 50f, min = 0f, max = 95f, unit = Percent, curve = Linear, scope = Master, effect = Delay,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "delay.mix", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Delay,
-            main = true, persist = true, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Space, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Space, Raise),
         ),
         ParameterRow(
             key = "delay.tone", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Delay,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "delay.mode", default = 0f, min = 0f, max = 1f, unit = Choice, curve = Linear, scope = Master, effect = Delay,
-            main = false, persist = true, modulatable = false, choices = listOf("tape", "ping_pong"),
+            main = false, saved = RowSaved.Sound, modulatable = false, choices = DelayMode.entries,
         ),
-        // Reverb: only Mix switches the effect; Freeze is a latch.
+        // Reverb: only Mix switches the effect; Freeze is never saved.
         ParameterRow(
             key = "reverb.size", default = 50f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Reverb,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "reverb.decay", default = 2f, min = 0.2f, max = 30f, unit = Seconds, curve = Exponential, scope = Master, effect = Reverb,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "reverb.predelay", default = 20f, min = 0f, max = 300f, unit = Ms, curve = Linear, scope = Master, effect = Reverb,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "reverb.tone", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Reverb,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "reverb.mix", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Reverb,
-            main = true, persist = true, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Space, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Space, Raise),
             openedBy = Shimmer,
         ),
         ParameterRow(
             key = "reverb.freeze", default = 0f, min = 0f, max = 1f, unit = Choice, curve = Linear, scope = Master, effect = Reverb,
-            main = false, persist = false, modulatable = false, choices = listOf("off", "on"), latch = true,
+            main = false, saved = RowSaved.Never, modulatable = false, choices = OffOn.entries,
         ),
         // Shimmer: heard only through the Reverb.
         ParameterRow(
             key = "shimmer.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Shimmer,
-            main = true, persist = true, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Magic, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Magic, Raise),
         ),
         // Filter: per-pad low-pass; Cutoff (open = off) or Mode Swell switches it on.
         ParameterRow(
             key = "filter.cutoff", default = FILTER_CUTOFF_OPEN_HZ, min = 400f, max = FILTER_CUTOFF_OPEN_HZ, unit = Hz,
-            curve = Exponential, scope = Pads, effect = Filter, main = true, persist = true, modulatable = true,
+            curve = Exponential, scope = Pads, effect = Filter, main = true, saved = RowSaved.Sound, modulatable = true,
             neutral = FILTER_CUTOFF_OPEN_HZ, firstOn = 2000f, macro = MacroLink(Macro.Tone, CutoffLower),
         ),
         ParameterRow(
             key = "filter.resonance", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Pads, effect = Filter,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "filter.mode", default = 0f, min = 0f, max = 1f, unit = Choice, curve = Linear, scope = Master, effect = Filter,
-            main = false, persist = true, modulatable = false, neutral = 0f, choices = listOf("manual", "swell"),
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f, choices = FilterMode.entries,
         ),
         // Distortion: Drive switches it; Mix 0 is a gate (off whatever Drive).
         ParameterRow(
             key = "distortion.drive", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Pads, effect = Distortion,
-            main = true, persist = true, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Crunch, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Crunch, Raise),
         ),
         ParameterRow(
             key = "distortion.tone", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
-            effect = Distortion, main = false, persist = true, modulatable = false,
+            effect = Distortion, main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "distortion.mix", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
-            effect = Distortion, main = false, persist = true, modulatable = false, neutral = 0f, firstOn = 100f, gate = true,
+            effect = Distortion, main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f, firstOn = 100f, gate = true,
         ),
         // Output Volume: saved in presets, no off value, so the Output card has no switch.
         ParameterRow(
             key = "master.volume", default = 2f, min = -70f, max = 10f, unit = Db, curve = Linear, scope = Master, effect = Output,
-            main = true, persist = true, modulatable = true,
+            main = true, saved = RowSaved.Sound, modulatable = true,
         ),
-        // Resonator: only Amount switches it. Out of the MVP (owner 2026-12-17, inaudible on real samples): no card, and latched (never
-        // saved, back to its default Off on every preset load).
+        // Resonator: only Amount switches it. Out of the MVP (owner 2026-12-17, inaudible on real samples): no card, and never
+        // saved (back to its default Off on every preset load).
         ParameterRow(
             key = "resonator.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
-            effect = Resonator, main = true, persist = false, modulatable = true, neutral = 0f, firstOn = 30f, latch = true,
+            effect = Resonator, main = true, saved = RowSaved.Never, modulatable = true, neutral = 0f, firstOn = 30f,
         ),
         ParameterRow(
             key = "resonator.decay", default = 4f, min = 0.5f, max = 15f, unit = Seconds, curve = Exponential, scope = Master,
-            effect = Resonator, main = false, persist = false, modulatable = false, latch = true,
+            effect = Resonator, main = false, saved = RowSaved.Never, modulatable = false,
         ),
         // Chorus: only Mix switches it.
         ParameterRow(
             key = "chorus.rate", default = 0.8f, min = 0.1f, max = 5f, unit = Hz, curve = Exponential, scope = Master, effect = Chorus,
-            main = false, persist = true, modulatable = false,
+            main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "chorus.depth", default = 50f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Chorus,
-            main = false, persist = true, modulatable = true, macro = MacroLink(Macro.Magic, Raise),
+            main = false, saved = RowSaved.Sound, modulatable = true, macro = MacroLink(Macro.Magic, Raise),
         ),
         ParameterRow(
             key = "chorus.mix", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Chorus,
-            main = true, persist = true, modulatable = true, neutral = 0f, firstOn = 50f, macro = MacroLink(Macro.Magic, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 50f, macro = MacroLink(Macro.Magic, Raise),
         ),
         // Lo-Fi: each row switches it (Tone off = 100 %, no band limit).
         ParameterRow(
             key = "lofi.wobble", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = LoFi,
-            main = true, persist = true, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Crunch, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Crunch, Raise),
         ),
         ParameterRow(
             key = "lofi.noise", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = LoFi,
-            main = false, persist = true, modulatable = false, neutral = 0f, firstOn = 20f,
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f, firstOn = 20f,
         ),
         ParameterRow(
             key = "lofi.tone", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = LoFi,
-            main = false, persist = true, modulatable = false, neutral = 100f, firstOn = 60f,
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 100f, firstOn = 60f,
         ),
         // EQ: Input at chain start, Output at chain end; separate switches. Output Treble +6 dB at start, so the EQ starts on;
         // a switch-on from flat brings only that lift back.
         ParameterRow(
             key = "eq.in.bass", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = InputEq,
-            main = false, persist = true, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
         ),
         ParameterRow(
             key = "eq.in.mid", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = InputEq,
-            main = false, persist = true, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
         ),
         ParameterRow(
             key = "eq.in.treble", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = InputEq,
-            main = false, persist = true, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
         ),
         ParameterRow(
             key = "eq.out.bass", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = OutputEq,
-            main = false, persist = true, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
         ),
         ParameterRow(
             key = "eq.out.mid", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = OutputEq,
-            main = false, persist = true, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
         ),
         ParameterRow(
             key = "eq.out.treble", default = 6f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = OutputEq,
-            main = false, persist = true, modulatable = false, neutral = 0f, firstOn = 6f,
+            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f, firstOn = 6f,
         ),
         // Compressor: Amount 0 = off; it drives threshold, ratio and make-up along one curve in the engine mapping.
         ParameterRow(
             key = "compressor.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
-            effect = Compressor, main = true, persist = true, modulatable = false, neutral = 0f, firstOn = 50f,
+            effect = Compressor, main = true, saved = RowSaved.Sound, modulatable = false, neutral = 0f, firstOn = 50f,
         ),
         ParameterRow(
             key = "compressor.attack", default = 10f, min = 1f, max = 100f, unit = Ms, curve = Exponential, scope = Master,
-            effect = Compressor, main = false, persist = true, modulatable = false,
+            effect = Compressor, main = false, saved = RowSaved.Sound, modulatable = false,
         ),
         ParameterRow(
             key = "compressor.release", default = 150f, min = 20f, max = 1000f, unit = Ms, curve = Exponential, scope = Master,
-            effect = Compressor, main = false, persist = true, modulatable = false,
+            effect = Compressor, main = false, saved = RowSaved.Sound, modulatable = false,
         ),
-        // Output Low Cut and Limiter: the phone's own settings, never in a preset (keys match KEY_OUTPUT_LOW_CUT / KEY_OUTPUT_LIMITER).
+        // Output Low Cut and Limiter: the phone's own settings, never in a preset.
         ParameterRow(
             key = "output.lowcut", default = 0f, min = 0f, max = 1f, unit = Choice, curve = Linear, scope = Master, effect = Output,
-            main = false, persist = false, modulatable = false, choices = listOf("off", "on"),
+            main = false, saved = RowSaved.Phone, modulatable = false, choices = OffOn.entries,
         ),
         ParameterRow(
             key = "output.limiter", default = 2f, min = 0f, max = 2f, unit = Choice, curve = Linear, scope = Master, effect = Output,
-            main = false, persist = false, modulatable = false, choices = listOf("off", "minus_3_db", "minus_6_db"),
+            main = false, saved = RowSaved.Phone, modulatable = false, choices = LimiterCeiling.entries,
         ),
         // Input Volume: the hit gain in dB at the softest and at the hardest hit, the squared curve between them (HitStrength.gain);
         // only the note path reads them, no engine parameter. The max's max is the engine's hit-gain clamp (engine/core/engine.cpp
         // kMaxHitGain).
         ParameterRow(
             key = KEY_INPUT_VOLUME_MIN, default = -32f, min = -48f, max = 3f, unit = Db, curve = Linear, scope = Master, effect = Input,
-            main = false, persist = true, modulatable = false, drivesEngine = false,
+            main = false, saved = RowSaved.Sound, modulatable = false, drivesEngine = false,
         ),
         ParameterRow(
             key = KEY_INPUT_VOLUME_MAX, default = 3f, min = -48f, max = 3f, unit = Db, curve = Linear, scope = Master, effect = Input,
-            main = false, persist = true, modulatable = false, drivesEngine = false,
+            main = false, saved = RowSaved.Sound, modulatable = false, drivesEngine = false,
         ),
         // Input: the top end of each row is Off and its default, so notes ring naturally at start; no switch.
         ParameterRow(
             key = "input.damping", default = 8f, min = 0.3f, max = 8f, unit = Seconds, curve = Exponential, scope = Master, effect = Input,
-            main = true, persist = true, modulatable = false, offAtMax = true,
+            main = true, saved = RowSaved.Sound, modulatable = false, offAtMax = true,
         ),
-        // Damping curve: the share of the Damping time a note holds before its fade, in the order of the engine's
-        // kDampingHoldShares (engine/dsp/voice.h); default hold a third.
+        // Damping curve: the share of the Damping time a note holds before its fade; default hold a third.
         ParameterRow(
             key = "input.damping_curve", default = 1f, min = 0f, max = 2f, unit = Choice, curve = Linear, scope = Master, effect = Input,
-            main = false, persist = true, modulatable = false, choices = listOf("fade", "hold_third", "hold_two_thirds"),
+            main = false, saved = RowSaved.Sound, modulatable = false, choices = DampingCurve.entries,
         ),
         ParameterRow(
             key = "input.choke", default = 1200f, min = 20f, max = 1200f, unit = Ms, curve = Exponential, scope = Master, effect = Input,
-            main = false, persist = true, modulatable = false, offAtMax = true,
+            main = false, saved = RowSaved.Sound, modulatable = false, offAtMax = true,
         ),
         // Pad Buses: how many pad buses (each its own Filter and Distortion) the pads share; a preset's sound choice. Default one bus:
         // the least audio thread time (owner 2026-12-17, wave 8 P15).
         ParameterRow(
             key = "input.pad_buses", default = 0f, min = 0f, max = 2f, unit = Choice, curve = Linear, scope = Master, effect = Input,
-            main = false, persist = true, modulatable = false, choices = listOf("bus_1", "bus_4", "bus_9"),
+            main = false, saved = RowSaved.Sound, modulatable = false, choices = PadBuses.entries,
         ),
     )
-
-    /** Phone-owned output row keys persisted alongside Settings (not in presets). */
-    const val KEY_OUTPUT_LOW_CUT = "output.lowcut"
-    const val KEY_OUTPUT_LIMITER = "output.limiter"
 
     /** Input Volume row keys: the hit gain's dB at the softest and at the hardest hit. */
     const val KEY_INPUT_VOLUME_MIN = "input.volume_min"

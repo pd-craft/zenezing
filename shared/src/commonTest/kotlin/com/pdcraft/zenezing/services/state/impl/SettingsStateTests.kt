@@ -7,6 +7,7 @@ import com.pdcraft.zenezing.domain.festive.PadShapeMode
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
+import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.settings.AnimationRate
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
@@ -33,6 +34,7 @@ import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.State
+import com.pdcraft.zenezing.services.state.api.StateImported
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -138,17 +140,17 @@ class SettingsStateTests {
     @Test
     fun SettingsLoaded_AppliesClampedSettingsAndOutputRows() {
         val rows = ParameterCatalogue.rows
-        val lowCutId = ParameterCatalogue.find(rows, ParameterCatalogue.KEY_OUTPUT_LOW_CUT)!!
-        val limiterId = ParameterCatalogue.find(rows, ParameterCatalogue.KEY_OUTPUT_LIMITER)!!
+        val lowCutId = ParameterCatalogue.find(rows, "output.lowcut")!!
+        val limiterId = ParameterCatalogue.find(rows, "output.limiter")!!
         val initial = State.initial(rows)
 
         // Defaults matching initial state → NoChange.
-        assertSame(Result.NoChange, reduce(initial, SettingsLoaded(Settings(), lowCut = null, limiter = null)))
+        assertSame(Result.NoChange, reduce(initial, SettingsLoaded(Settings(), emptyMap())))
 
         // Valid settings and output rows are applied; out-of-range row values clamp to row bounds.
         val applied =
             assertIs<Result.Applied>(
-                reduce(initial, SettingsLoaded(Settings(ThemeMode.Light, 20, 100), lowCut = 5f, limiter = -2f)),
+                reduce(initial, SettingsLoaded(Settings(ThemeMode.Light, 20, 100), mapOf("output.lowcut" to 5f, "output.limiter" to -2f))),
             )
         assertEquals(ThemeMode.Light, applied.state.settings.theme)
         assertEquals(20, applied.state.settings.minVelocity)
@@ -156,16 +158,22 @@ class SettingsStateTests {
         assertEquals(1f, applied.state.base(lowCutId))
         assertEquals(0f, applied.state.base(limiterId))
 
-        // Non-finite output row values are ignored (existing base kept).
-        val nonFinite =
-            assertIs<Result.Applied>(
-                reduce(
-                    applied.state,
-                    SettingsLoaded(Settings(ThemeMode.Dark, 1, 127), lowCut = Float.NaN, limiter = Float.POSITIVE_INFINITY),
-                ),
-            )
-        assertEquals(1f, nonFinite.state.base(lowCutId))
-        assertEquals(0f, nonFinite.state.base(limiterId))
+        // A missing row value is the row's default.
+        val missing = assertIs<Result.Applied>(reduce(applied.state, SettingsLoaded(Settings(), emptyMap()))).state
+        assertEquals(rows[lowCutId.index].default, missing.base(lowCutId))
+        assertEquals(rows[limiterId.index].default, missing.base(limiterId))
+    }
+
+    // No file gives one (the codec drops or refuses it), so it is a caller's error.
+    @Test
+    fun LoadedOrImportedPhoneRow_NotFinite_IsRejected() {
+        val initial = State.initial(ParameterCatalogue.rows)
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val phoneRows = mapOf("output.lowcut" to 1f, "output.limiter" to bad)
+            assertSame(Result.Rejected, reduce(initial, SettingsLoaded(Settings(ThemeMode.Light), phoneRows)))
+            val imported = StateImported(Settings(ThemeMode.Light), phoneRows, FactoryPresets.defaultLibrary())
+            assertSame(Result.Rejected, reduce(initial, imported))
+        }
     }
 
     // The layout and the note labels are phone settings: a change applies, the same value is NoChange, a load carries both.
@@ -183,7 +191,7 @@ class SettingsStateTests {
         assertEquals(true, labelled.settings.showNoteLabels)
         assertSame(Result.NoChange, reduce(labelled, SetShowNoteLabels(show = true, ActionSource.User)))
         val stored = Settings(padLayout = PadLayoutMode.HarmonicCompact, showNoteLabels = true)
-        val loaded = assertIs<Result.Applied>(reduce(initial, SettingsLoaded(stored, lowCut = null, limiter = null))).state
+        val loaded = assertIs<Result.Applied>(reduce(initial, SettingsLoaded(stored, emptyMap()))).state
         assertEquals(PadLayoutMode.HarmonicCompact, loaded.settings.padLayout)
         assertEquals(true, loaded.settings.showNoteLabels)
     }
@@ -219,7 +227,7 @@ class SettingsStateTests {
         assertEquals(GestureSpan.ExtraLong, extraLong.settings.gestureSpan)
         assertSame(Result.NoChange, reduce(extraLong, SetGestureSpan(GestureSpan.ExtraLong, ActionSource.User)))
         val stored = Settings(gestureSpan = GestureSpan.Short)
-        val loaded = assertIs<Result.Applied>(reduce(initial, SettingsLoaded(stored, lowCut = null, limiter = null))).state
+        val loaded = assertIs<Result.Applied>(reduce(initial, SettingsLoaded(stored, emptyMap()))).state
         assertEquals(GestureSpan.Short, loaded.settings.gestureSpan)
     }
 
@@ -332,7 +340,7 @@ class SettingsStateTests {
                 animationRate = AnimationRate.Hz15,
                 slideEffect = SlideEffect.Off,
             )
-        val loaded = assertIs<Result.Applied>(reduce(initial, SettingsLoaded(stored, lowCut = null, limiter = null))).state
+        val loaded = assertIs<Result.Applied>(reduce(initial, SettingsLoaded(stored, emptyMap()))).state
         assertEquals(stored, loaded.settings)
     }
 }

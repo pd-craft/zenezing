@@ -1,5 +1,4 @@
 import com.android.build.api.artifact.SingleArtifact
-import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -8,8 +7,8 @@ plugins {
 
 // Sample banks are not part of this repository. `zenezing.samplesDir` in local.properties points to a
 // directory with `manifest.json` and the WAV files; they are copied into generated assets under
-// `samples/`, where the bank loader reads them (shared `effects/audio/BankLoader.kt` SAMPLES_DIR). Without the
-// property the app builds and shows that it has no samples.
+// `samples/`, where the bank loader reads them (shared `effects/audio/BankLoader.kt` SAMPLES_DIR). The build needs
+// them: without the property, or without a manifest in its directory, packaging fails.
 abstract class CopySamplesTask : DefaultTask() {
     @get:InputFiles
     @get:Optional
@@ -25,9 +24,10 @@ abstract class CopySamplesTask : DefaultTask() {
     @TaskAction
     fun copy() {
         fileSystem.delete { delete(outputDir) }
-        if (!samplesDir.isPresent) return
+        if (!samplesDir.isPresent) throw GradleException("zenezing.samplesDir is not set in local.properties")
         val source = samplesDir.get().asFile
         if (!source.isDirectory) throw GradleException("zenezing.samplesDir is not a directory: $source")
+        if (!source.resolve("manifest.json").isFile) throw GradleException("zenezing.samplesDir has no manifest.json: $source")
         fileSystem.copy {
             from(samplesDir) {
                 include("manifest.json", "**/*.wav")
@@ -82,10 +82,8 @@ abstract class NameBundleTask : DefaultTask() {
 val stageImageFiles: List<File> =
     rootProject.file("stage-images-local").listFiles { file -> file.isFile && file.extension == "jpg" }?.sortedBy { it.name }.orEmpty()
 
-val samplesDirPath: String? = rootProject.file("local.properties")
-    .takeIf { it.isFile }
-    ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
-    ?.getProperty("zenezing.samplesDir")
+// `zenezing.samplesDir`, read by the root script.
+val samplesDirPath: String? = rootProject.extra["zenezingSamplesDir"] as String?
 
 // The app commit the trace's set-up record names: git HEAD at build time.
 val gitCommit: String = providers.exec { commandLine("git", "rev-parse", "--short=12", "HEAD") }.standardOutput.asText.get().trim()
@@ -102,6 +100,11 @@ androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(copySamples, CopySamplesTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(copyStageImages, CopyStageImagesTask::outputDir)
+        // A package task (APK or bundle) runs both host suites first: a broken shipped file or sample stops the build here.
+        val packageName = variant.name.replaceFirstChar { it.uppercaseChar() }
+        tasks.named { it == "package$packageName" || it == "package${packageName}Bundle" }.configureEach {
+            dependsOn(":shared:testAndroidHostTest", ":composeApp:testAndroidHostTest")
+        }
         if (variant.buildType == "release") {
             val nameBundle = tasks.register<NameBundleTask>("nameReleaseBundle") {
                 bundle.set(variant.artifacts.get(SingleArtifact.BUNDLE))

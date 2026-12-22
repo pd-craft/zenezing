@@ -71,8 +71,9 @@ fun actionLogLines(log: ActionLog, rows: List<ParameterRow>, nowNs: Long): List<
     return lines
 }
 
+/** The action's name and what it is about, never a user's text. */
 @Suppress("CyclomaticComplexMethod") // Exhaustive dispatch over sealed Action subtypes.
-private fun actionTarget(action: Action, rows: List<ParameterRow>): String =
+internal fun actionTarget(action: Action, rows: List<ParameterRow>): String =
     when (action) {
         is SetParameter -> "SetParameter ${rows.getOrNull(action.id.index)?.key ?: "#${action.id.index}"}"
         is SetEffect -> "SetEffect ${action.effect.name}"

@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.domain.catalogue
 import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.domain.gesture.MacroSweep
+import com.pdcraft.zenezing.domain.wire.WireKeyed
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.pow
@@ -32,6 +33,18 @@ enum class ParameterScope { Master, Pads }
 /** The effect card a row belongs to. Output and Input have no rows with an off value, so they are never "on" and show no switch. */
 enum class Effect { Delay, Reverb, Shimmer, Filter, Distortion, Resonator, Chorus, LoFi, InputEq, OutputEq, Output, Compressor, Input }
 
+/** Where a row's value is saved, and what loading a Sound does to it. */
+enum class RowSaved {
+    /** In each Sound, which sets it on load. */
+    Sound,
+
+    /** With the phone's settings; loading a Sound leaves it. */
+    Phone,
+
+    /** Nowhere: back to its default on every Sound load (Reverb Freeze). */
+    Never,
+}
+
 /** One sound parameter; data only (labels and hints come from string resources by [key]). */
 data class ParameterRow(
     /** Persisted name (presets, wave 6): never renamed. */
@@ -45,18 +58,15 @@ data class ParameterRow(
     val effect: Effect,
     /** The card's main row: its value shows in the collapsed card's header. */
     val main: Boolean,
-    /** Saved in a preset; false for a latch and for the phone's own settings. */
-    val persist: Boolean,
+    val saved: RowSaved,
     /** Takes modulation (gestures, milestone 7). */
     val modulatable: Boolean,
     /** The value at which the row leaves its effect off; null = the row never switches its effect. */
     val neutral: Float? = null,
     /** The value an effect switch-on gives the row at its off value when nothing is remembered; null = it stays. */
     val firstOn: Float? = null,
-    /** Option keys of a [ParameterUnit.Choice] row, one per index from 0; empty for other units. */
-    val choices: List<String> = emptyList(),
-    /** Never saved; back to its default on every preset load (Reverb Freeze). */
-    val latch: Boolean = false,
+    /** Options of a [ParameterUnit.Choice] row: its enum's entries, one per index from 0; empty for other units. */
+    val choices: List<WireKeyed> = emptyList(),
     /** At its off value the effect is off whatever its other rows; an effect switch-off never parks it (Distortion Mix). */
     val gate: Boolean = false,
     /** The top end means Off (Input Damping, Choke); not an off value, so the row never switches its effect. */
@@ -74,6 +84,9 @@ fun ParameterRow.clamp(value: Float): Float {
     val clamped = if (value < min) min else if (value > max) max else value
     return if (unit == ParameterUnit.Choice) floor(clamped + CHOICE_ROUND_HALF) else clamped
 }
+
+/** In range and, for a Choice row, a whole index: what [clamp] gives back unchanged. NaN is no value of any row. */
+fun ParameterRow.isValue(value: Float): Boolean = clamp(value) == value
 
 /** Slider position 0..1 of [value]; an exponential row needs min > 0 (catalogue test). */
 fun ParameterRow.toNormalised(value: Float): Float {

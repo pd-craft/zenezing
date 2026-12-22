@@ -2,7 +2,7 @@ package com.pdcraft.zenezing.domain.bank
 
 /** Why a bank did not reach the engine; the details are logged where it happened. */
 enum class BankFailure {
-    /** The build has no `manifest.json`: it was made without samples. */
+    /** The assets have no `manifest.json`; the build refuses to package that. */
     NoSamples,
 
     /** The manifest did not parse or broke a rule of its format (ManifestReader). */

@@ -5,6 +5,7 @@ import com.pdcraft.zenezing.domain.festive.PadShapeMode
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.settings.AnimationRate
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.wire.byWireKey
 
 /** The start extras in force: parsed once by the engine holder in debug and measure builds; release runs [RELEASE]. */
 data class StartExtras(
@@ -148,11 +149,11 @@ data class StartExtras(
 
         // A wire key (PadLayoutMode.wireKey); an unknown one is refused rather than read as the 3 x 3 default.
         private fun parsePadLayout(padLayout: String?, rejected: MutableList<String>): PadLayoutMode? =
-            padLayout?.let { key -> PadLayoutMode.entries.firstOrNull { it.wireKey == key } ?: null.also { rejected.add(KEY_PAD_LAYOUT) } }
+            padLayout?.let { key -> PadLayoutMode.entries.byWireKey(key) ?: null.also { rejected.add(KEY_PAD_LAYOUT) } }
 
         // A wire key (PadShapeMode.wireKey); an unknown one is refused rather than read as the default.
         private fun parsePadShape(padShape: String?, rejected: MutableList<String>): PadShapeMode? =
-            padShape?.let { key -> PadShapeMode.entries.firstOrNull { it.wireKey == key } ?: null.also { rejected.add(KEY_PAD_SHAPE) } }
+            padShape?.let { key -> PadShapeMode.entries.byWireKey(key) ?: null.also { rejected.add(KEY_PAD_SHAPE) } }
 
         // A rate in Hz (AnimationRate.hz); one no step has is refused rather than read as the default.
         private fun parseAnimationRate(hz: Int?, rejected: MutableList<String>): AnimationRate? =
@@ -161,7 +162,7 @@ data class StartExtras(
         // A wire key (SlideEffect.wireKey); an unknown one is refused rather than read as the default.
         private fun parseSlideEffect(slideEffect: String?, rejected: MutableList<String>): SlideEffect? =
             slideEffect?.let { key ->
-                SlideEffect.entries.firstOrNull { it.wireKey == key } ?: null.also { rejected.add(KEY_SLIDE_EFFECT) }
+                SlideEffect.entries.byWireKey(key) ?: null.also { rejected.add(KEY_SLIDE_EFFECT) }
             }
 
         // The performance hint's texts, on or off; another text is refused rather than read as off.

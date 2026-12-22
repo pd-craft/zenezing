@@ -20,11 +20,13 @@ import com.pdcraft.zenezing.services.state.api.BankLoadFailed
 import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.ResultSink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** The bundled samples' folder in the assets: the app build copies the bank export there (androidApp build script). */
@@ -51,16 +53,33 @@ class BankLoader(
      */
     fun load(bank: BankId, request: RequestId) {
         job?.cancel()
-        job =
-            scope.launch(loaderDispatcher) {
-                when (val read = readBank(bank, assets, engine)) {
-                    is BankRead.Read -> results.send(BankLoaded(read.bank, request))
-                    is BankRead.Failed -> {
-                        log.write("ZENEZING bank: failed id=${bank.value} reason=${read.reason.name} ${read.detail}")
-                        results.send(BankLoadFailed(bank, read.reason, request, ActionSource.Loader))
-                    }
-                }
+        job = scope.launch(loaderDispatcher) { readAndSend(bank, request) }
+    }
+
+    /**
+     * Loader thread: reads [bank] and sends its result. A throw (out of memory, a programmer error) ends the request as a failure first,
+     * then goes on to the holder's handler; a cancelled load reports nothing.
+     */
+    @Suppress("TooGenericExceptionCaught") // Every throw, Errors included (out of memory), must end the request; it is passed on.
+    private suspend fun readAndSend(bank: BankId, request: RequestId) {
+        val read =
+            try {
+                readBank(bank, assets, engine)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                if (currentCoroutineContext().isActive) fail(bank, request, BankFailure.UnreadableFile, failure.toString())
+                throw failure
             }
+        when (read) {
+            is BankRead.Read -> results.send(BankLoaded(read.bank, request))
+            is BankRead.Failed -> fail(bank, request, read.reason, read.detail)
+        }
+    }
+
+    private fun fail(bank: BankId, request: RequestId, reason: BankFailure, detail: String) {
+        log.write("ZENEZING bank: failed id=${bank.value} reason=${reason.name} $detail")
+        results.send(BankLoadFailed(bank, reason, request, ActionSource.Loader))
     }
 }
 

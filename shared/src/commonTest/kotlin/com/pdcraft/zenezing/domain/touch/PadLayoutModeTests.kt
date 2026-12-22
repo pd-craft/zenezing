@@ -12,16 +12,13 @@ class PadLayoutModeTests {
         for (layout in PadLayoutMode.entries) assertTrue(layout.padCount <= PadConfig.MAX_PAD_COUNT, layout.name)
     }
 
-    // The persisted names are fixed; a missing or unknown one gives the 3 × 3 grid.
+    // The persisted names are fixed.
     @Test
-    fun WireKeys_RoundTripAndFallBack() {
+    fun WireKeys_AreTheFileFormats() {
         assertEquals(
             listOf("grid_3x3", "major_15", "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full"),
             PadLayoutMode.entries.map { it.wireKey },
         )
-        for (layout in PadLayoutMode.entries) assertEquals(layout, PadLayoutMode.fromWireKey(layout.wireKey))
-        assertEquals(PadLayoutMode.Grid3x3, PadLayoutMode.fromWireKey("hex_99"))
-        assertEquals(PadLayoutMode.Grid3x3, PadLayoutMode.fromWireKey(null))
     }
 
     // The preview notes' pad: the middle line's middle pad (Grid3x3: pad 4, the 3 × 3 centre).
