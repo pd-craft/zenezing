@@ -2,8 +2,10 @@
 #pragma once
 
 #include <oboe/Oboe.h>
+#include <sys/types.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -23,12 +25,16 @@ public:
     static constexpr int32_t kExtrasCapacity = 128;
 
     // `engine` outlives this output; `extras` (shorter than kExtrasCapacity) is copied.
-    AudioOutput(Engine& engine, int32_t buffer_bursts, bool performance_hint, const char* extras) noexcept;
+    AudioOutput(Engine& engine, int32_t buffer_bursts, bool performance_hint, bool avoid_cpu0,
+                const char* extras) noexcept;
 
     // Main thread only. Opens and starts the stream unless it runs; false when it did not (logged).
     bool start();
     // Main thread only. Stops and closes the stream; no reopen follows.
     void stop();
+    // Main thread only. Asks again for the running audio thread's cores, which the system wipes when the app changes
+    // cpusets; does nothing when no stream runs, a reopen is under way or no cores were chosen.
+    void renew_cores();
 
     // Audio thread only: the stream's data callback.
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* stream, void* audio_data,
@@ -43,13 +49,22 @@ private:
     Engine& engine_;
     const int32_t buffer_bursts_;
     const bool performance_hint_;
+    const bool avoid_cpu0_;
     std::array<char, kExtrasCapacity> extras_{};
 
-    // Open, start, stop, close and the reopen hold this; the data callback never does.
+    // Open, start, stop, close, the reopen and renew_cores (it never waits) hold this; the data callback never does.
     std::mutex lifecycle_;
     std::shared_ptr<oboe::AudioStream> stream_;  // guarded by lifecycle_
     bool running_ = false;                       // start requested and no stop since; guarded by lifecycle_
     std::vector<float> warm_up_block_;           // guarded by lifecycle_
+
+    // The cores the audio thread asks for (bit N = core N), 0 = it asks for none. Written under lifecycle_ before the stream
+    // starts; then only read.
+    uint64_t audio_cores_ = 0;
+    // The running stream's audio thread, 0 = not known. Set by its first callback (relaxed: the id alone is shared), cleared
+    // under lifecycle_ once the stream is closed.
+    std::atomic<pid_t> audio_thread_id_{0};
+    static_assert(std::atomic<pid_t>::is_always_lock_free);
 
     // Written under lifecycle_ before the stream starts; then audio thread only.
     int32_t channels_ = 0;

@@ -97,6 +97,7 @@ class EngineHolder private constructor(
     private val clock = Clock { System.nanoTime() }
     private val engine = NativeAudioEngine.create(extras, BuildConfig.COMMIT)
     private val flushTask = Runnable { store.flush() }
+    private val coresRenewTask = Runnable { engine.renewCores() }
 
     // While a stream runs with the trace on: the JVM counters for the trace's per-second record (no native thread attaches to the VM).
     private val jvmSampleTask =
@@ -273,6 +274,12 @@ class EngineHolder private constructor(
         store.dispatch(GestureEnded(pointerId = null, ActionSource.User))
     }
 
+    /** Focus gained: the audio thread's cores are asked for again once the system has wiped them; a pending request is replaced. */
+    fun renewCoresLater() {
+        mainHandler.removeCallbacks(coresRenewTask)
+        mainHandler.postDelayed(coresRenewTask, CORES_RENEW_DELAY_MS)
+    }
+
     /** From an Activity's onStart: the first started one opens and starts the stream unless a configuration change kept it running. */
     fun start() {
         if (startedUsers++ > 0 || streamRunning) return
@@ -312,6 +319,7 @@ class EngineHolder private constructor(
         store.close()
         // A flush still posted would reach the closed engine (it drops the calls, but nothing is left to flush to).
         mainHandler.removeCallbacks(flushTask)
+        mainHandler.removeCallbacks(coresRenewTask)
         engine.close()
         instance = null
         Log.i(TAG, "ZENEZING audio: event=closed")
@@ -363,6 +371,9 @@ class EngineHolder private constructor(
         const val TAG = "ZENEZING"
 
         private const val JVM_SAMPLE_MS = 1000L
+
+        // The system wipes the audio thread's cores about 0.5 s after the focus returns (Pixel 7, 2026-12-22).
+        private const val CORES_RENEW_DELAY_MS = 1500L
 
         // Base64 holds 3 bytes in 4 characters (plus up to 3 padding characters).
         private const val MAX_STATE_BASE64_CHARS = (StateFileCodec.MAX_FILE_BYTES + 2) / 3 * 4
@@ -486,6 +497,7 @@ class EngineHolder private constructor(
                     effectTest = text(StartExtras.KEY_EFFECT_TEST),
                     effectsBypassed = flag(StartExtras.KEY_BYPASS),
                     performanceHint = text(StartExtras.KEY_PERFORMANCE_HINT),
+                    avoidCpu0 = text(StartExtras.KEY_AVOID_CPU0),
                     padLayout = text(StartExtras.KEY_PAD_LAYOUT),
                     padShape = text(StartExtras.KEY_PAD_SHAPE),
                     animationHz = int(StartExtras.KEY_ANIMATION_HZ),

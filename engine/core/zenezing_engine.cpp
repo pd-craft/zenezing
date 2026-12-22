@@ -19,7 +19,7 @@ struct zenezing_trace {
 
 namespace {
 
-constexpr int32_t kApiVersion = 3;
+constexpr int32_t kApiVersion = 4;
 // The engine is sized for this rate at create; the output reconfigures it to the stream's own rate at every open, before
 // any render, so nothing derived from this value is ever heard.
 constexpr int32_t kProvisionalSampleRate = 48000;

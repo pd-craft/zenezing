@@ -78,13 +78,18 @@ zenezing_clip* zenezing_clip_decode_wav(const uint8_t* bytes, size_t size, int32
 void zenezing_clip_free(zenezing_clip* clip);
 
 // Android only, not real-time. `buffer_bursts` = buffer size in bursts; `performance_hint` = Oboe's CPU performance
-// hint on every stream it opens; `extras` = the start extras in force, shown in the stream log line (shorter than
+// hint on every stream it opens; `avoid_cpu0` = the audio thread leaves cpu0 where enough equal cores remain
+// (engine/io/audio_cores.h); `extras` = the start extras in force, shown in the stream log line (shorter than
 // ZENEZING_OUTPUT_EXTRAS_CAPACITY). NULL on bad input.
-zenezing_output* zenezing_output_create(zenezing_engine* engine, int32_t buffer_bursts, bool performance_hint, const char* extras);
+zenezing_output* zenezing_output_create(zenezing_engine* engine, int32_t buffer_bursts, bool performance_hint, bool avoid_cpu0,
+                                        const char* extras);
 // Main thread only. Opens and starts the stream (a no-op when it runs); false when it did not open or start (logged).
 bool zenezing_output_start(zenezing_output* output);
 // Main thread only. Stops and closes the stream; voices and clips stay in the engine.
 void zenezing_output_stop(zenezing_output* output);
+// Main thread only. Asks again for the audio thread's cores (`avoid_cpu0` above), which the system wipes when the app changes
+// cpusets; a no-op when no stream runs or no cores were chosen.
+void zenezing_output_renew_cores(zenezing_output* output);
 // Main thread only; stops first.
 void zenezing_output_destroy(zenezing_output* output);
 

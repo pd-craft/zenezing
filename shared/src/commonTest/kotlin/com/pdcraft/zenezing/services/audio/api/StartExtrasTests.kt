@@ -17,7 +17,7 @@ class StartExtrasTests {
         assertEquals(StartExtras.DIAGNOSTICS, parse.extras)
         assertEquals(emptyList(), parse.rejectedKeys)
         assertEquals(
-            "subBlock=128;bursts=2;trace=1;effectTest=off;bypass=0;perfHint=1;padLayout=kept",
+            "subBlock=128;bursts=2;trace=1;effectTest=off;bypass=0;perfHint=1;avoidCpu0=1;padLayout=kept",
             parse.extras.describe(),
         )
     }
@@ -32,6 +32,7 @@ class StartExtrasTests {
                 effectTest = "Reverb",
                 effectsBypassed = true,
                 performanceHint = "on",
+                avoidCpu0 = "off",
                 padLayout = "harmonic_full",
             )
         val expected =
@@ -42,11 +43,12 @@ class StartExtrasTests {
                 effectTest = EffectTest.Single(Effect.Reverb),
                 effectsBypassed = true,
                 performanceHint = true,
+                avoidCpu0 = false,
                 padLayout = PadLayoutMode.HarmonicFull,
             )
         assertEquals(expected, parse.extras)
         assertEquals(
-            "subBlock=96;bursts=4;trace=0;effectTest=Reverb;bypass=1;perfHint=1;padLayout=harmonic_full",
+            "subBlock=96;bursts=4;trace=0;effectTest=Reverb;bypass=1;perfHint=1;avoidCpu0=0;padLayout=harmonic_full",
             parse.extras.describe(),
         )
         assertEquals(EffectTest.Every, parseOnly(effectTest = "all").extras.effectTest)
@@ -79,6 +81,24 @@ class StartExtrasTests {
         for (bad in listOf("true", "ON", "")) {
             assertEquals(StartExtras.DIAGNOSTICS, hint(bad).extras)
             assertEquals(listOf(StartExtras.KEY_PERFORMANCE_HINT), hint(bad).rejectedKeys)
+        }
+    }
+
+    @Test
+    fun StartExtras_AvoidCpu0IsOnUnlessItsOffValueIsGiven() {
+        fun avoid(value: String?) = parseOnly(avoidCpu0 = value)
+
+        assertEquals("avoidCpu0", StartExtras.KEY_AVOID_CPU0)
+        assertEquals(true, StartExtras.DIAGNOSTICS.avoidCpu0)
+        assertEquals(true, StartExtras.RELEASE.avoidCpu0)
+        assertEquals(true, avoid("on").extras.avoidCpu0)
+        assertEquals(false, avoid("off").extras.avoidCpu0)
+        assertEquals(emptyList(), avoid("off").rejectedKeys)
+        // The performance hint keeps its own value.
+        assertEquals(true, avoid("off").extras.performanceHint)
+        for (bad in listOf("false", "OFF", "")) {
+            assertEquals(StartExtras.DIAGNOSTICS, avoid(bad).extras)
+            assertEquals(listOf(StartExtras.KEY_AVOID_CPU0), avoid(bad).rejectedKeys)
         }
     }
 
@@ -176,6 +196,7 @@ class StartExtrasTests {
                 effectTest = EffectTest.Single(Effect.entries.maxBy { it.name.length }),
                 effectsBypassed = true,
                 performanceHint = true,
+                avoidCpu0 = true,
                 padLayout = PadLayoutMode.entries.maxBy { it.wireKey.length },
                 padShape = PadShapeMode.entries.maxBy { it.wireKey.length },
             )
@@ -188,6 +209,7 @@ class StartExtrasTests {
     private fun parseOnly(
         effectTest: String? = null,
         performanceHint: String? = null,
+        avoidCpu0: String? = null,
         padLayout: String? = null,
         padShape: String? = null,
     ): StartExtrasParse =
@@ -198,6 +220,7 @@ class StartExtrasTests {
             effectTest = effectTest,
             effectsBypassed = null,
             performanceHint = performanceHint,
+            avoidCpu0 = avoidCpu0,
             padLayout = padLayout,
             padShape = padShape,
         )

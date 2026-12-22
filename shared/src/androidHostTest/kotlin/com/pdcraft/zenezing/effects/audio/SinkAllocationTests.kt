@@ -50,6 +50,8 @@ class SinkAllocationTests {
 
         override fun stop() = Unit
 
+        override fun renewCores() = Unit
+
         override fun noteOn(pad: PadIndex, layer: Int, gain: Float, eventTimeNanos: Long) {
             notes++
         }

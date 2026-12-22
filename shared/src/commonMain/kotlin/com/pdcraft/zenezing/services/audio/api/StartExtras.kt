@@ -16,6 +16,8 @@ data class StartExtras(
     val effectsBypassed: Boolean,
     /** Oboe's CPU performance hint on the stream, on by default (the engine's io/oboe/audio_output.cpp says what it does). */
     val performanceHint: Boolean,
+    /** The audio thread leaves cpu0 where enough equal cores remain, on by default (the rule: engine/io/audio_cores.h). */
+    val avoidCpu0: Boolean,
     /** The pad layout set at start (a phone setting, so it stays); null keeps the saved one. Takes pass it, as they tap its pads. */
     val padLayout: PadLayoutMode? = null,
     /**
@@ -34,18 +36,19 @@ data class StartExtras(
     fun describe(): String =
         "$KEY_SUB_BLOCK=$subBlockFrames;$KEY_BURSTS=$bufferBursts;$KEY_TRACE=${flag(trace)};" +
             "$KEY_EFFECT_TEST=${effectTest.key};$KEY_BYPASS=${flag(effectsBypassed)};$KEY_PERFORMANCE_HINT=${flag(performanceHint)};" +
-            "$KEY_PAD_LAYOUT=${padLayout?.wireKey ?: KEPT}"
+            "$KEY_AVOID_CPU0=${flag(avoidCpu0)};$KEY_PAD_LAYOUT=${padLayout?.wireKey ?: KEPT}"
 
     companion object {
         // Extra names, as `adb shell am start` passes them (--ei subBlock 96, --ei bursts 4, --ez trace false, --es effectTest Reverb,
-        // --ez bypass true, --es perfHint on, --es padLayout wicki_full, --es padShape pop, --ei animHz 90,
-        // --es sparkles off, --es slideEffect magic_trail).
+        // --ez bypass true, --es perfHint on, --es avoidCpu0 off, --es padLayout wicki_full, --es padShape pop,
+        // --ei animHz 90, --es sparkles off, --es slideEffect magic_trail).
         const val KEY_SUB_BLOCK = "subBlock"
         const val KEY_BURSTS = "bursts"
         const val KEY_TRACE = "trace"
         const val KEY_EFFECT_TEST = "effectTest"
         const val KEY_BYPASS = "bypass"
         const val KEY_PERFORMANCE_HINT = "perfHint"
+        const val KEY_AVOID_CPU0 = "avoidCpu0"
         const val KEY_PAD_LAYOUT = "padLayout"
         const val KEY_PAD_SHAPE = "padShape"
         const val KEY_ANIMATION_HZ = "animHz"
@@ -61,7 +64,7 @@ data class StartExtras(
         /** [describe]'s pad layout when no extra set one. */
         const val KEPT = "kept"
 
-        // Values of the performance-hint extra: a text, so a mistyped value is refused rather than read as off.
+        // Values of the performance-hint and avoid-cpu0 extras: a text, so a mistyped value is refused rather than read as off.
         const val PERFORMANCE_HINT_ON = "on"
         const val PERFORMANCE_HINT_OFF = "off"
 
@@ -81,6 +84,7 @@ data class StartExtras(
                 effectsBypassed = false,
                 // Pixel 7, measure build, every effect on (2026-12-12): render 1.00 -> 0.56 ms per 2 ms callback, xruns 3 -> 0.
                 performanceHint = true,
+                avoidCpu0 = true,
             )
 
         /** Release: no extras are read and no trace is written. */
@@ -98,6 +102,7 @@ data class StartExtras(
             effectTest: String?,
             effectsBypassed: Boolean?,
             performanceHint: String?,
+            avoidCpu0: String? = null,
             padLayout: String? = null,
             padShape: String? = null,
             animationHz: Int? = null,
@@ -115,7 +120,8 @@ data class StartExtras(
                     trace = trace ?: defaults.trace,
                     effectTest = parseEffectTest(effectTest, defaults.effectTest, rejected),
                     effectsBypassed = effectsBypassed ?: defaults.effectsBypassed,
-                    performanceHint = parsePerformanceHint(performanceHint, defaults.performanceHint, rejected),
+                    performanceHint = parseOnOff(KEY_PERFORMANCE_HINT, performanceHint, defaults.performanceHint, rejected),
+                    avoidCpu0 = parseOnOff(KEY_AVOID_CPU0, avoidCpu0, defaults.avoidCpu0, rejected),
                     padLayout = parsePadLayout(padLayout, rejected),
                     padShape = parsePadShape(padShape, rejected),
                     animationRate = parseAnimationRate(animationHz, rejected),
@@ -139,12 +145,12 @@ data class StartExtras(
                 EffectTest.fromKey(effectTest) ?: default.also { rejected.add(KEY_EFFECT_TEST) }
             }
 
-        private fun parsePerformanceHint(performanceHint: String?, default: Boolean, rejected: MutableList<String>): Boolean =
-            when (performanceHint) {
+        private fun parseOnOff(key: String, value: String?, default: Boolean, rejected: MutableList<String>): Boolean =
+            when (value) {
                 null -> default
                 PERFORMANCE_HINT_ON -> true
                 PERFORMANCE_HINT_OFF -> false
-                else -> default.also { rejected.add(KEY_PERFORMANCE_HINT) }
+                else -> default.also { rejected.add(key) }
             }
 
         // A wire key (PadLayoutMode.wireKey); an unknown one is refused rather than read as the 3 x 3 default.

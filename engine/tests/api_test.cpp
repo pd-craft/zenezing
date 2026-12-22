@@ -55,7 +55,7 @@ Layout every_entry(int32_t clip) {
 }  // namespace
 
 TEST(Api, ReportsItsVersion) {
-    EXPECT_EQ(zenezing_engine_api_version(), 3);
+    EXPECT_EQ(zenezing_engine_api_version(), 4);
 }
 
 TEST(Api, RefusesAnotherTableFingerprint) {

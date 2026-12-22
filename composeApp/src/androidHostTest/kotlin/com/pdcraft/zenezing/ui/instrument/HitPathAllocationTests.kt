@@ -129,6 +129,8 @@ class HitPathAllocationTests {
 
             override fun stop() = Unit
 
+            override fun renewCores() = Unit
+
             override fun setParam(id: EngineParameterId, lane: Int, value: Float) = Unit
 
             override fun allNotesOff() = Unit

@@ -115,12 +115,14 @@ jlong decode_clip(JNIEnv* env, jclass, jbyteArray wav, jint start_trim_frames, j
 void free_clip(JNIEnv*, jclass, jlong clip) { zenezing_clip_free(clip_of(clip)); }
 
 // 0 when the extras text does not fit or the output refuses its input.
-jlong create_output(JNIEnv* env, jclass, jlong engine, jint buffer_bursts, jboolean performance_hint, jstring extras) {
+jlong create_output(JNIEnv* env, jclass, jlong engine, jint buffer_bursts, jboolean performance_hint, jboolean avoid_cpu0,
+                    jstring extras) {
     std::array<char, ZENEZING_OUTPUT_EXTRAS_CAPACITY> text{};
     if (env->GetStringUTFLength(extras) >= ZENEZING_OUTPUT_EXTRAS_CAPACITY) return 0;
     env->GetStringUTFRegion(extras, 0, env->GetStringLength(extras), text.data());
     if (env->ExceptionCheck() != JNI_FALSE) return 0;
-    return handle_of(zenezing_output_create(engine_of(engine), buffer_bursts, performance_hint == JNI_TRUE, text.data()));
+    return handle_of(zenezing_output_create(engine_of(engine), buffer_bursts, performance_hint == JNI_TRUE,
+                                            avoid_cpu0 == JNI_TRUE, text.data()));
 }
 
 jboolean start_output(JNIEnv*, jclass, jlong output) {
@@ -128,6 +130,8 @@ jboolean start_output(JNIEnv*, jclass, jlong output) {
 }
 
 void stop_output(JNIEnv*, jclass, jlong output) { zenezing_output_stop(output_of(output)); }
+
+void renew_output_cores(JNIEnv*, jclass, jlong output) { zenezing_output_renew_cores(output_of(output)); }
 
 void destroy_output(JNIEnv*, jclass, jlong output) { zenezing_output_destroy(output_of(output)); }
 
@@ -177,7 +181,7 @@ JNINativeMethod native(const char* name, const char* signature, Function* functi
 extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
-    const std::array<JNINativeMethod, 25> methods{
+    const std::array<JNINativeMethod, 26> methods{
         native("createEngine", "(JIZ)J", create_engine),
         native("destroyEngine", "(J)V", destroy_engine),
         native("noteOn", "(JIIFJ)V", note_on),
@@ -191,9 +195,10 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
         native("clipMemoryBytes", "(J)J", clip_memory_bytes),
         native("decodeClip", "([BII[I)J", decode_clip),
         native("freeClip", "(J)V", free_clip),
-        native("createOutput", "(JIZLjava/lang/String;)J", create_output),
+        native("createOutput", "(JIZZLjava/lang/String;)J", create_output),
         native("startOutput", "(J)Z", start_output),
         native("stopOutput", "(J)V", stop_output),
+        native("renewOutputCores", "(J)V", renew_output_cores),
         native("destroyOutput", "(J)V", destroy_output),
         native("createTrace", "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)J",
                create_trace),

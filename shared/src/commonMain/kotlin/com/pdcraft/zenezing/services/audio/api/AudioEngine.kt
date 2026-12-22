@@ -14,6 +14,9 @@ interface AudioEngine {
 
     fun stop()
 
+    /** Asks again for the audio thread's cores, which the system may have wiped; does nothing while no stream runs. */
+    fun renewCores()
+
     /** Note path: queued for the next audio block; a full queue's refusal is counted by the engine, out-of-range input dropped. */
     fun noteOn(pad: PadIndex, layer: Int, gain: Float, eventTimeNanos: Long)
 

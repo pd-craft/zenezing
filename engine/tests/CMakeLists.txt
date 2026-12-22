@@ -14,6 +14,7 @@ target_link_libraries(zenezing_engine_test_support PUBLIC zenezing_engine_core G
 
 add_executable(zenezing_engine_tests
     api_test.cpp
+    audio_cores_test.cpp
     bad_input_test.cpp
     chain_definition_test.cpp
     chorus_test.cpp

@@ -26,6 +26,10 @@ class NativeAudioEngine private constructor(private var engine: Long, private va
         if (output != 0L) NativeEngine.stopOutput(output)
     }
 
+    override fun renewCores() {
+        if (output != 0L) NativeEngine.renewOutputCores(output)
+    }
+
     override fun noteOn(pad: PadIndex, layer: Int, gain: Float, eventTimeNanos: Long) {
         if (engine != 0L) NativeEngine.noteOn(engine, pad = pad.value, layer = layer, gain = gain, eventTimeNanos = eventTimeNanos)
     }
@@ -138,7 +142,14 @@ class NativeAudioEngine private constructor(private var engine: Long, private va
         fun create(extras: StartExtras, commit: String): NativeAudioEngine {
             val engine = NativeEngine.createEngine(EngineTable.FINGERPRINT.toLong(), extras.subBlockFrames, extras.effectsBypassed)
             check(engine != 0L) { "ZENEZING audio: the engine refused the parameter table ${EngineTable.FINGERPRINT}" }
-            val output = NativeEngine.createOutput(engine, extras.bufferBursts, extras.performanceHint, extras.describe())
+            val output =
+                NativeEngine.createOutput(
+                    engine,
+                    extras.bufferBursts,
+                    performanceHint = extras.performanceHint,
+                    avoidCpu0 = extras.avoidCpu0,
+                    extras.describe(),
+                )
             if (output == 0L) NativeEngine.destroyEngine(engine)
             check(output != 0L) { "ZENEZING audio: the output refused its settings ${extras.describe()}" }
             val trace =

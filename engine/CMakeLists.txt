@@ -27,6 +27,7 @@ add_library(zenezing_engine_core OBJECT
     dsp/resonator.cpp
     dsp/reverb.cpp
     dsp/voice.cpp
+    io/audio_cores.cpp
     trace/build_id.cpp
     trace/trace_format.cpp
     trace/tracer.cpp

@@ -42,11 +42,19 @@ internal object NativeEngine {
 
     @JvmStatic external fun freeClip(clip: Long)
 
-    @JvmStatic external fun createOutput(engine: Long, bufferBursts: Int, performanceHint: Boolean, extras: String): Long
+    @JvmStatic external fun createOutput(
+        engine: Long,
+        bufferBursts: Int,
+        performanceHint: Boolean,
+        avoidCpu0: Boolean,
+        extras: String,
+    ): Long
 
     @JvmStatic external fun startOutput(output: Long): Boolean
 
     @JvmStatic external fun stopOutput(output: Long)
+
+    @JvmStatic external fun renewOutputCores(output: Long)
 
     @JvmStatic external fun destroyOutput(output: Long)
 

@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) holder.endGesture()
+        if (hasFocus) holder.renewCoresLater() else holder.endGesture()
     }
 
     override fun onPause() {

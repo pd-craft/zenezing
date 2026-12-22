@@ -11,6 +11,8 @@ class FakeAudioEngine : AudioEngine {
 
         data object Stop : Call
 
+        data object RenewCores : Call
+
         data class NoteOn(val pad: PadIndex, val layer: Int, val gain: Float, val eventTimeNanos: Long) : Call
 
         data class SetParam(val id: EngineParameterId, val lane: Int, val value: Float) : Call
@@ -76,6 +78,10 @@ class FakeAudioEngine : AudioEngine {
 
     override fun stop() {
         calls.add(Call.Stop)
+    }
+
+    override fun renewCores() {
+        calls.add(Call.RenewCores)
     }
 
     override fun noteOn(pad: PadIndex, layer: Int, gain: Float, eventTimeNanos: Long) {
