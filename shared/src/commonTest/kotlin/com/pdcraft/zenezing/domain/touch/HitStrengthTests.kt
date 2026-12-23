@@ -20,7 +20,7 @@ class HitStrengthTests {
 
     private fun layer(strength: Int): Int = HitStrength.layer(strength, defaultStarts)
 
-    // The owner's values (design 2026-12-12): top 5 % plays 127; a 3 × 3 grid; layers by thirds by default (owner 2026-12-21).
+    // The owner's values (design 2026-12-12): top 5 % plays 127; a 3 × 3 grid; the default layer starts (owner 2026-12-23).
     @Test
     fun configurationHoldsTheOwnerValues() {
         assertEquals(0.05f, PadConfig.TOUCH_TOP)
@@ -29,15 +29,15 @@ class HitStrengthTests {
         assertEquals(9, PadConfig.PAD_BUS_COUNT)
         assertEquals(36, PadConfig.MAX_PAD_COUNT)
         assertEquals(43, Settings.DEFAULT_MEDIUM_FROM)
-        assertEquals(86, Settings.DEFAULT_LOUD_FROM)
+        assertEquals(105, Settings.DEFAULT_LOUD_FROM)
     }
 
     @Test
-    fun layerByThirds() {
+    fun layerByDefaultStarts() {
         val cases = arrayOf(
             1 to HitStrength.SOFT, 42 to HitStrength.SOFT,
-            43 to HitStrength.MEDIUM, 85 to HitStrength.MEDIUM,
-            86 to HitStrength.LOUD, 127 to HitStrength.LOUD,
+            43 to HitStrength.MEDIUM, 104 to HitStrength.MEDIUM,
+            105 to HitStrength.LOUD, 127 to HitStrength.LOUD,
         )
         for ((strength, expected) in cases) assertEquals(expected, layer(strength), "strength $strength")
         assertEquals(HitStrength.MEDIUM, layer(Settings.DEFAULT_MEDIUM_FROM))

@@ -13,7 +13,7 @@ import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.captureActivePreset
 import com.pdcraft.zenezing.services.state.api.hitsPlay
-import com.pdcraft.zenezing.domain.bank.BANK_CELLO
+import com.pdcraft.zenezing.domain.bank.BANK_PIANO
 import com.pdcraft.zenezing.domain.bank.BankDefinition
 import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
@@ -85,7 +85,7 @@ class BankStateTests {
 
     private fun playingBank(state: State): BankId? = state.presets.library?.activePreset()?.bank
 
-    /** The cello Sound of a library plays with [bank]; its factory Sound has the cello, or is missing. */
+    /** The Sound `factory-cello` of a library plays with [bank]; its factory Sound has the piano, or is missing. */
     private fun celloSoundWith(bank: BankId, hasFactorySound: Boolean = true): State {
         val factory = FactoryPresets.defaultLibrary()
         val saved = factory.presets.map { if (it.id == FactoryPresets.ID_CELLO) it.copy(bank = bank) else it }
@@ -98,20 +98,20 @@ class BankStateTests {
         val missing = celloSoundWith(a)
         assertEquals(BankState.Loading(a, RequestId(1)), missing.bank)
         val fallback = unknown(missing, a)
-        assertEquals(BankState.Loading(BANK_CELLO, RequestId(2)), fallback.bank)
-        assertEquals(BANK_CELLO, playingBank(fallback))
+        assertEquals(BankState.Loading(BANK_PIANO, RequestId(2)), fallback.bank)
+        assertEquals(BANK_PIANO, playingBank(fallback))
         // Not the user's edit: it starts no save, and the other Sounds stay.
         assertEquals(missing.presets.dirtyRevision, fallback.presets.dirtyRevision)
         assertEquals(FactoryPresets.defaultLibrary().presets, fallback.presets.library?.presets)
         val ready =
-            applied(applied(fallback, BankLoaded(loaded("cello"), RequestId(2))), BankApplied(RequestId(2), ActionSource.Engine))
-        assertEquals(BankState.Ready(BANK_CELLO, RequestId(2)), ready.bank)
-        assertEquals(BANK_CELLO, captureActivePreset(ready)?.activePreset()?.bank)
+            applied(applied(fallback, BankLoaded(loaded("piano"), RequestId(2))), BankApplied(RequestId(2), ActionSource.Engine))
+        assertEquals(BankState.Ready(BANK_PIANO, RequestId(2)), ready.bank)
+        assertEquals(BANK_PIANO, captureActivePreset(ready)?.activePreset()?.bank)
     }
 
     @Test
     fun UnknownBank_EachFallbackIsTriedOnce_ThenFails() {
-        val last = unknown(unknown(celloSoundWith(a), a), BANK_CELLO)
+        val last = unknown(unknown(celloSoundWith(a), a), BANK_PIANO)
         assertEquals(BankState.Loading(FIRST_BANK, RequestId(3)), last.bank)
         assertEquals(FIRST_BANK, playingBank(last))
         assertEquals(BankState.Failed(FIRST_BANK, BankFailure.UnknownBank, RequestId(3)), unknown(last, FIRST_BANK).bank)

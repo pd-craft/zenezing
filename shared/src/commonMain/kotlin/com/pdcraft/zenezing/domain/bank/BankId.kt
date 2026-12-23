@@ -25,4 +25,4 @@ val BANK_TROMBONE = BankId("trombone")
 val BANK_KIT_FUN = BankId("kit-fun")
 
 // Declared after the bank it names: top-level vals initialise in file order.
-val FIRST_BANK = BANK_RECORDER
+val FIRST_BANK = BANK_TUBULAR_GLOCKENSPIEL

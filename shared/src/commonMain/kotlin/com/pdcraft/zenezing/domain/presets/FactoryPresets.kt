@@ -1,12 +1,18 @@
 package com.pdcraft.zenezing.domain.presets
 
-import com.pdcraft.zenezing.domain.bank.BANK_CELLO
-import com.pdcraft.zenezing.domain.bank.BANK_HAND_CHIMES
-import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_GLOCKENSPIEL
+import com.pdcraft.zenezing.domain.bank.BANK_DAN_TRANH
+import com.pdcraft.zenezing.domain.bank.BANK_KIT_FUN
+import com.pdcraft.zenezing.domain.bank.BANK_PIANO
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
+import com.pdcraft.zenezing.domain.catalogue.DampingCurve
+import com.pdcraft.zenezing.domain.catalogue.DelayMode
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
+import com.pdcraft.zenezing.domain.gesture.GestureMath
+import com.pdcraft.zenezing.domain.gesture.GestureSlot
 import com.pdcraft.zenezing.domain.gesture.GestureSlots
+import com.pdcraft.zenezing.domain.gesture.GestureTarget
+import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonObjectReader
 import com.pdcraft.zenezing.domain.json.JsonParse
@@ -14,17 +20,15 @@ import com.pdcraft.zenezing.domain.json.JsonProblem
 import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.pitch.PitchState
 
-/** Bundled factory library: four pinned favourites, one bank each, the fourth with Shimmer and Reverb. */
+/** Bundled factory library: four pinned favourites, one bank each (owner's phone state, 2026-12-23). */
 object FactoryPresets {
     const val ASSET_PATH = "presets/factory.v1.json"
 
+    // Saved in state files, so an id stays when its Sound gets another instrument: the names are those of the first instruments.
     val ID_RECORDER = PresetId("factory-recorder")
     val ID_CELLO = PresetId("factory-cello")
     val ID_HAND_CHIMES = PresetId("factory-hand-chimes")
     val ID_TUBULAR_GLOCKENSPIEL_SHIMMER = PresetId("factory-tubular-glockenspiel-shimmer")
-
-    private const val FAVOURITE_SHIMMER_AMOUNT = 70f
-    private const val FAVOURITE_REVERB_MIX = 60f
 
     /**
      * The library in the bundled asset [bytes] (the state file's `presets` object alone, values may be left out), or [defaultLibrary]
@@ -46,6 +50,7 @@ object FactoryPresets {
     }
 
     /** Pure fallback factory library matching `presets/factory.v1.json`. */
+    @Suppress("LongMethod", "MagicNumber") // A data table: the asset's values, each beside its row key.
     fun defaultLibrary(): PresetLibrary =
         PresetLibrary(
             activeId = ID_RECORDER,
@@ -56,17 +61,40 @@ object FactoryPresets {
                         name = PresetName.Factory,
                         pinned = true,
                         bank = FIRST_BANK,
-                        rows = emptyMap(),
+                        rows =
+                            mapOf(
+                                "delay.time" to 614.533f,
+                                "delay.feedback" to 55.63458f,
+                                "delay.tone" to 32.01231f,
+                                "delay.mode" to DelayMode.PingPong.ordinal.toFloat(),
+                                "reverb.mix" to 30f,
+                                "chorus.rate" to 0.6505155f,
+                                "chorus.depth" to 96.726776f,
+                                "compressor.amount" to 20.347408f,
+                                "compressor.release" to 179.39075f,
+                                "input.volume_min" to -8f,
+                            ),
                         visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                         pitch = PitchState(),
-                        gestures = GestureSlots.FACTORY,
+                        gestures =
+                            GestureSlots.FACTORY.copy(
+                                down = GestureSlot(GestureTarget.MacroTarget(Macro.Space)),
+                                right = GestureSlot(GestureTarget.MacroTarget(Macro.Magic)),
+                            ),
                     ),
                     PresetDocument(
                         id = ID_CELLO,
                         name = PresetName.Factory,
                         pinned = true,
-                        bank = BANK_CELLO,
-                        rows = emptyMap(),
+                        bank = BANK_PIANO,
+                        rows =
+                            mapOf(
+                                "reverb.mix" to 30f,
+                                "filter.resonance" to 16.864536f,
+                                "input.volume_min" to -27f,
+                                "input.damping_curve" to DampingCurve.HoldTwoThirds.ordinal.toFloat(),
+                                "input.choke" to 1120.3636f,
+                            ),
                         visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                         pitch = PitchState(),
                         gestures = GestureSlots.FACTORY,
@@ -75,8 +103,14 @@ object FactoryPresets {
                         id = ID_HAND_CHIMES,
                         name = PresetName.Factory,
                         pinned = true,
-                        bank = BANK_HAND_CHIMES,
-                        rows = emptyMap(),
+                        bank = BANK_KIT_FUN,
+                        rows =
+                            mapOf(
+                                "reverb.mix" to 30f,
+                                "input.volume_min" to -10f,
+                                "input.damping_curve" to DampingCurve.HoldTwoThirds.ordinal.toFloat(),
+                                "input.choke" to 641.03564f,
+                            ),
                         visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                         pitch = PitchState(),
                         gestures = GestureSlots.FACTORY,
@@ -85,11 +119,28 @@ object FactoryPresets {
                         id = ID_TUBULAR_GLOCKENSPIEL_SHIMMER,
                         name = PresetName.Factory,
                         pinned = true,
-                        bank = BANK_TUBULAR_GLOCKENSPIEL,
-                        rows = mapOf("shimmer.amount" to FAVOURITE_SHIMMER_AMOUNT, "reverb.mix" to FAVOURITE_REVERB_MIX),
-                        visibleFxTabs = setOf(FxCardId.Input, FxCardId.Shimmer, FxCardId.Reverb, FxCardId.Output),
+                        bank = BANK_DAN_TRANH,
+                        rows =
+                            mapOf(
+                                "delay.time" to 731.98804f,
+                                "delay.feedback" to 31.228064f,
+                                "reverb.size" to 85f,
+                                "reverb.decay" to 5f,
+                                "reverb.predelay" to 45f,
+                                "filter.resonance" to 52.10954f,
+                                "chorus.rate" to 0.91225624f,
+                                "chorus.depth" to 51.296246f,
+                                "eq.out.treble" to 0f,
+                                "input.volume_min" to -26f,
+                            ),
+                        visibleFxTabs = setOf(FxCardId.Shape, FxCardId.Gestures),
                         pitch = PitchState(),
-                        gestures = GestureSlots.FACTORY,
+                        gestures =
+                            GestureSlots.FACTORY.copy(
+                                down = GestureSlot(GestureTarget.MacroTarget(Macro.Tone)),
+                                left = GestureSlot(GestureTarget.PitchBend(reverse = true), GestureMath.PITCH_BEND_DEFAULT_SEMITONES),
+                                right = GestureSlot(GestureTarget.PitchBend(reverse = false), GestureMath.PITCH_BEND_DEFAULT_SEMITONES),
+                            ),
                     ),
                 ),
         )

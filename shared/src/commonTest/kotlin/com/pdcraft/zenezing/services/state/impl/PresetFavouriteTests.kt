@@ -58,15 +58,15 @@ class PresetFavouriteTests {
     }
 
     @Test
-    fun ResetPreset_FavouriteWithShimmer_RestoresItsRows() {
+    fun ResetPreset_FavouriteWithRows_RestoresItsRows() {
         var state = loadedState()
         state = applied(state, SelectPreset(FactoryPresets.ID_TUBULAR_GLOCKENSPIEL_SHIMMER, ActionSource.User))
-        state = applied(state, SetParameter(id("shimmer.amount"), 10f, ActionSource.User))
+        state = applied(state, SetParameter(id("reverb.size"), 10f, ActionSource.User))
 
         state = applied(state, ResetPreset(FactoryPresets.ID_TUBULAR_GLOCKENSPIEL_SHIMMER, ActionSource.User))
 
         val bundled = factory.presets.first { it.id == FactoryPresets.ID_TUBULAR_GLOCKENSPIEL_SHIMMER }
-        assertEquals(bundled.rows.getValue("shimmer.amount"), state.base(id("shimmer.amount")))
+        assertEquals(bundled.rows.getValue("reverb.size"), state.base(id("reverb.size")))
     }
 
     // An own Sound took the place of the unpinned Cello; the reset pins it again, one too many.

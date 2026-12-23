@@ -62,8 +62,10 @@ import com.pdcraft.zenezing.services.state.api.StoreFailureHandler
 import com.pdcraft.zenezing.services.state.api.bendSemitones
 import com.pdcraft.zenezing.services.state.api.isEffectOn
 import com.pdcraft.zenezing.services.state.api.output
+import com.pdcraft.zenezing.services.state.api.shownPadNotes
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.festive.FestiveRules
+import com.pdcraft.zenezing.domain.pitch.NO_MIDI
 import com.pdcraft.zenezing.domain.touch.PadConfig
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import kotlinx.coroutines.channels.Channel
@@ -101,6 +103,9 @@ class Store(
     /** The hits played this session; the store counts each [PadHit]. */
     val hits = HitCounter(PadConfig.MAX_PAD_COUNT)
 
+    // main thread only. shownPadNotes of the current state, NO_MIDI past the layout's pads: kept because a hit must not build that list.
+    private val padNotes = IntArray(PadConfig.MAX_PAD_COUNT)
+
     private val subscribers = ArrayList<ChangeSubscriber>()
 
     // A loaded bank that is never dispatched (the channel closed with it inside, or a receive cancelled) frees its clips here.
@@ -124,6 +129,10 @@ class Store(
     private var flushing = false
 
     private val reportedRefusals = HashSet<RefusalKind>()
+
+    init {
+        readPadNotes(initial)
+    }
 
     /** A change waits for the next [flush]. */
     val isDirty: Boolean get() = pendingCount > 0 || pendingBank || pendingSettings || pendingPitch || pendingPresets
@@ -159,7 +168,9 @@ class Store(
                 }
                 mutableState.value = after
                 markChanged(before, after)
-                if (after.settings.padLayout != before.settings.padLayout) hits.resetPads()
+                val layoutChanged = after.settings.padLayout != before.settings.padLayout
+                if (layoutChanged) hits.resetPads()
+                if (layoutChanged || after.engineBank !== before.engineBank) readPadNotes(after)
                 if (action !is GestureMoved && action !is GestureTick) {
                     record(action, old = loggedValue(before, action), new = loggedValue(after, action), applied = true)
                 }
@@ -178,12 +189,19 @@ class Store(
         failures.onFailure(failure)
     }
 
-    // A celebration is the one hit that dispatches: once per FestiveRules.HITS_PER_CELEBRATION hits; the others allocate nothing.
+    private fun readPadNotes(state: State) {
+        val notes = shownPadNotes(state)
+        for (pad in padNotes.indices) padNotes[pad] = if (pad < notes.size) notes[pad] else NO_MIDI
+    }
+
+    // A celebration is the one hit that dispatches: a song's last note, or the FestiveRules.HITS_PER_CELEBRATIONth hit since the last
+    // celebration (both at once: one celebration); the others allocate nothing.
     private fun countHit(pad: PadIndex) {
-        val total = hits.countHit(pad)
-        if (FestiveRules.isCelebrationHit(total)) {
+        val counted = hits.countHit(pad) == FestiveRules.HITS_PER_CELEBRATION.toLong()
+        val song = hits.endsSong(padNotes[pad.value])
+        if (counted || song) {
             hits.celebrated()
-            dispatch(Celebrate(FestiveRules.celebrationIndex(total), ActionSource.User))
+            dispatch(Celebrate(mutableState.value.celebration + 1, ActionSource.User))
         }
     }
 

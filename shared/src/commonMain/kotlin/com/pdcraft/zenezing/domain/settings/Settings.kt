@@ -69,9 +69,9 @@ data class Settings(
         /** Lowest allowed [maxVelocity] so the instrument cannot be accidentally muted via the velocity range. */
         const val MIN_MAX_VELOCITY = 30
 
-        // Sample layers by thirds of the strength range: 1–42 soft, 43–85 medium, 86–127 loud (owner 2026-12-21).
+        // Sample layers: 1–42 soft, 43–104 medium, 105–127 loud (owner 2026-12-23).
         const val DEFAULT_MEDIUM_FROM = 43
-        const val DEFAULT_LOUD_FROM = 86
+        const val DEFAULT_LOUD_FROM = 105
 
         fun clampMaxVelocity(maxVelocity: Int): Int = maxVelocity.coerceIn(MIN_MAX_VELOCITY, HitStrength.MAX)
 

@@ -50,6 +50,6 @@ class SavedStateTests {
         val edited = State.initial(rows).then(PresetsLoaded(factory, factory)).then(edit(40f))
         assertTrue(""""id":"factory-recorder"""" in saved(edited))
         assertEquals(defaults, saved(edited.then(ResetPreset(factory.activeId, ActionSource.User))))
-        assertEquals(defaults, saved(edited.then(edit(0f))))
+        assertEquals(defaults, saved(edited.then(edit(factory.activePreset().rows.getValue("reverb.mix")))))
     }
 }

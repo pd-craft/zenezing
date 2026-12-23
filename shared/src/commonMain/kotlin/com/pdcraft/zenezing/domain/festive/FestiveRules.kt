@@ -13,9 +13,10 @@ import kotlin.math.sqrt
 
 /** The festive effects' pure rules: levels from the hit counts and particle places from a seed. */
 @Suppress("TooManyFunctions") // One rules object for the festive effects; their particle places share its hash.
-// Levels wrap by the total's own modulus, so a celebration resets them with no reset state; particles keep only a spawn time.
+// The snow's levels follow the hits since the last celebration (`HitCounter.cycleHits`), which starts them again; particles keep only a
+// spawn time.
 object FestiveRules {
-    /** Hits on all pads per snow cycle; the cycle's last hit starts a celebration, which sets the snow back to its start. */
+    /** The hit this many after the last celebration starts the next one, unless a Christmas song did before it; each sets the snow back. */
     const val HITS_PER_CELEBRATION = 120
 
     /** A pad's halo reaches its top reach and its lowest opacity at this many hits, and stays there. */
@@ -176,17 +177,11 @@ object FestiveRules {
     fun sparkleCount(strength: Int): Int =
         SPARKLE_MIN + (SPARKLE_MAX - SPARKLE_MIN) * strength.coerceIn(0, HitStrength.MAX) / HitStrength.MAX
 
-    /** The snow level after [total] hits: 0 right after a celebration, rising by 1 / [HITS_PER_CELEBRATION] per hit. */
-    fun snowLevel(total: Long): Float = (total % HITS_PER_CELEBRATION).toFloat() / HITS_PER_CELEBRATION
+    /** The snow level [cycleHits] hits after a celebration: 0 right after it, rising by 1 / [HITS_PER_CELEBRATION] per hit. */
+    fun snowLevel(cycleHits: Long): Float = cycleHits.toFloat() / HITS_PER_CELEBRATION
 
-    /** The hit that brought the total to [total] starts a celebration. */
-    fun isCelebrationHit(total: Long): Boolean = total > 0L && total % HITS_PER_CELEBRATION == 0L
-
-    /** The number of celebrations [total] hits have earned; the newest one's index. */
-    fun celebrationIndex(total: Long): Int = (total / HITS_PER_CELEBRATION).toInt()
-
-    /** How many flakes fall at once after [total] hits. */
-    fun flakeTarget(total: Long): Int = 1 + ((total % HITS_PER_CELEBRATION) / HITS_PER_FLAKE).toInt()
+    /** How many flakes fall at once [cycleHits] hits after a celebration. */
+    fun flakeTarget(cycleHits: Long): Int = 1 + (cycleHits / HITS_PER_FLAKE).toInt()
 
     /** New flakes still start [sinceHitNs] after the last hit: until [SNOW_STOP_MS]. */
     fun isSnowing(sinceHitNs: Long): Boolean = sinceHitNs < millisToNanos(SNOW_STOP_MS)
@@ -201,9 +196,9 @@ object FestiveRules {
         }
     }
 
-    /** Flake [serial]'s fall speed in dp per second when it starts after [total] hits (faster as the snow level rises). */
-    fun flakeSpeedDpS(seed: Int, serial: Int, total: Long): Float =
-        (FLAKE_SPEED_BASE_DP_S + (FLAKE_SPEED_TOP_DP_S - FLAKE_SPEED_BASE_DP_S) * snowLevel(total)) *
+    /** Flake [serial]'s fall speed in dp per second when it starts [cycleHits] hits after a celebration (faster with the snow level). */
+    fun flakeSpeedDpS(seed: Int, serial: Int, cycleHits: Long): Float =
+        (FLAKE_SPEED_BASE_DP_S + (FLAKE_SPEED_TOP_DP_S - FLAKE_SPEED_BASE_DP_S) * snowLevel(cycleHits)) *
             (1f + FLAKE_SPEED_SPREAD * (2f * unit(seed, serial, SALT_SPEED) - 1f))
 
     /** Flake [serial]'s life as a share of its fall time, [FLAKE_LIFE_MIN] until [FLAKE_LIFE_MAX]. */

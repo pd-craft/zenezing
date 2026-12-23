@@ -105,7 +105,7 @@ class StateFileIntegrationTests {
             val first = start()
             first.act(SetTheme(ThemeMode.Light, user))
             first.set("output.limiter", 1f)
-            first.set("delay.mode", 1f)
+            first.set("delay.mode", 0f)
             first.play(FactoryPresets.ID_CELLO)
             first.set("delay.mode", 1f)
             first.set("delay.time", 333.25f)
@@ -120,7 +120,7 @@ class StateFileIntegrationTests {
             assertIs<BankState.Ready>(second.state.bank)
             // The Sound left before is as it was left too.
             second.play(FactoryPresets.ID_RECORDER)
-            assertEquals(listOf(1f, 500f), listOf("delay.mode", "delay.time").map(second::value))
+            assertEquals(listOf(0f, 614.533f), listOf("delay.mode", "delay.time").map(second::value))
         }
 
     @Test
@@ -128,7 +128,7 @@ class StateFileIntegrationTests {
         runTest {
             val first = start()
             val untouched = first.seen()
-            first.set("delay.mode", 1f)
+            first.set("delay.mode", 0f)
             first.set("reverb.mix", 40f)
             first.close()
 
@@ -189,7 +189,7 @@ class StateFileIntegrationTests {
             assertEquals(BankState.Ready(FIRST_BANK, first.state.bank.request), first.state.bank)
             first.notes.noteOn(PadIndex(4), layer = 0, gain = 1f, eventTimeNanos = 1L)
             assertEquals(PadIndex(4), first.engine.calls.filterIsInstance<Call.NoteOn>().single().pad)
-            first.set("delay.mode", 1f)
+            first.set("delay.mode", 0f)
             val seen = first.seen()
             first.close()
             assertEquals(darkFile.dropLast(20), bad.readText())
@@ -500,6 +500,8 @@ class StateFileIntegrationTests {
                         presets = sounds(sound("factory-recorder", values, bank = "recorder")),
                     )
                 val acted = start()
+                // The file leaves the choices out, so they are at their defaults, not at the factory Sound's.
+                for (row in rows) if (row.saved == RowSaved.Sound && row.unit == ParameterUnit.Choice) acted.set(row.key, row.default)
                 for (key in numbers) acted.set(key, value)
                 for (macro in Macro.entries) acted.act(SetMacro(macro, value, user))
                 for (effect in listOf(Effect.Delay, Effect.Reverb)) acted.act(SetMacroStrength(effect, value, user))
@@ -546,12 +548,12 @@ class StateFileIntegrationTests {
         runTest {
             main.writeText(file(presets = sounds(sound("factory-cello", bank = "gone"), activeId = "factory-cello")))
             val run = start()
-            assertEquals(BankId("cello"), assertIs<BankState.Ready>(run.state.bank).bank)
+            assertEquals(BankId("piano"), assertIs<BankState.Ready>(run.state.bank).bank)
             assertTrue(run.logs.any { "failed id=gone reason=${BankFailure.UnknownBank.name}" in it })
             run.set("delay.mix", 5f)
             run.close()
             assertFalse("gone" in main.readText())
-            assertEquals(BankId("cello"), soundOf(start(), "factory-cello")?.bank)
+            assertEquals(BankId("piano"), soundOf(start(), "factory-cello")?.bank)
         }
 
     @Test

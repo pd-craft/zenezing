@@ -7,7 +7,6 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.gesture.GestureMath.ZONE_DP
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
-import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
@@ -253,7 +252,7 @@ class FxCardModelTests {
 
     private fun factoryDown() =
         State.initial(rows)
-            .then(PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
+            .then(PresetsLoaded(plainFactoryLibrary(), plainFactoryLibrary()))
             .then(GestureStarted(1L, 100f, 100f, ActionSource.User))
 
     private fun State.slideDown() = then(GestureMoved(1L, 100f, 100f + ZONE_DP + GestureSpan.DEFAULT.spanDp, ActionSource.User))

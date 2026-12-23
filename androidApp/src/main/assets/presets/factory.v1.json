@@ -4,18 +4,37 @@
     {
       "id": "factory-recorder",
       "pinned": true,
-      "bank": "recorder",
+      "bank": "tubular-glockenspiel",
+      "rows": {
+        "delay.time": 614.533,
+        "delay.feedback": 55.63458,
+        "delay.tone": 32.01231,
+        "delay.mode": "ping_pong",
+        "reverb.mix": 30,
+        "chorus.rate": 0.6505155,
+        "chorus.depth": 96.726776,
+        "compressor.amount": 20.347408,
+        "compressor.release": 179.39075,
+        "input.volume_min": -8
+      },
       "gestures": {
         "up": { "target": "space" },
-        "down": { "target": "magic" },
+        "down": { "target": "space" },
         "left": { "target": "crunch" },
-        "right": { "target": "tone" }
+        "right": { "target": "magic" }
       }
     },
     {
       "id": "factory-cello",
       "pinned": true,
-      "bank": "cello",
+      "bank": "piano",
+      "rows": {
+        "reverb.mix": 30,
+        "filter.resonance": 16.864536,
+        "input.volume_min": -27,
+        "input.damping_curve": "hold_two_thirds",
+        "input.choke": 1120.3636
+      },
       "gestures": {
         "up": { "target": "space" },
         "down": { "target": "magic" },
@@ -26,7 +45,13 @@
     {
       "id": "factory-hand-chimes",
       "pinned": true,
-      "bank": "hand-chimes",
+      "bank": "kit-fun",
+      "rows": {
+        "reverb.mix": 30,
+        "input.volume_min": -10,
+        "input.damping_curve": "hold_two_thirds",
+        "input.choke": 641.03564
+      },
       "gestures": {
         "up": { "target": "space" },
         "down": { "target": "magic" },
@@ -37,14 +62,25 @@
     {
       "id": "factory-tubular-glockenspiel-shimmer",
       "pinned": true,
-      "bank": "tubular-glockenspiel",
-      "rows": { "shimmer.amount": 70, "reverb.mix": 60 },
-      "visibleFxTabs": ["input", "shimmer", "reverb", "output"],
+      "bank": "dan-tranh",
+      "rows": {
+        "delay.time": 731.98804,
+        "delay.feedback": 31.228064,
+        "reverb.size": 85,
+        "reverb.decay": 5,
+        "reverb.predelay": 45,
+        "filter.resonance": 52.10954,
+        "chorus.rate": 0.91225624,
+        "chorus.depth": 51.296246,
+        "eq.out.treble": 0,
+        "input.volume_min": -26
+      },
+      "visibleFxTabs": ["shape", "gestures"],
       "gestures": {
         "up": { "target": "space" },
-        "down": { "target": "magic" },
-        "left": { "target": "crunch" },
-        "right": { "target": "tone" }
+        "down": { "target": "tone" },
+        "left": { "target": "pitch_bend", "reverse": true, "amount": 2 },
+        "right": { "target": "pitch_bend", "reverse": false, "amount": 2 }
       }
     }
   ]

@@ -78,7 +78,7 @@ data class GestureSlots(
         /** A new Sound, or one saved without directions: every direction Off. */
         val OFF = GestureSlots()
 
-        /** The factory Sounds' map, so the hand learns one map (Amount and Release: start values, wave 20 tunes them). */
+        /** The factory Sounds' start map; a Sound may change a direction (Amount and Release: start values, wave 20 tunes them). */
         val FACTORY =
             GestureSlots(
                 up = GestureSlot(GestureTarget.MacroTarget(Macro.Space)),

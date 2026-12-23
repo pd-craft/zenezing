@@ -51,7 +51,7 @@ class PresetMergeTests {
     // A captured Sound has every row, the factory file only some: equal once both are filled with the defaults.
     @Test
     fun Saved_UntouchedFactorySound_IsLeftOut_FilledOrNot() {
-        val everyRow = rows.filter { it.saved == RowSaved.Sound }.associate { it.key to it.clamp(it.default) }
+        val everyRow = rows.filter { it.saved == RowSaved.Sound }.associate { it.key to it.clamp(cello.rows[it.key] ?: it.default) }
         for (sound in listOf(cello, cello.copy(rows = everyRow))) {
             assertEquals(emptyList(), savedPresets(factory.with(sound), factory, rows).presets)
         }

@@ -59,21 +59,21 @@ class PresetReducerTests {
         var state = loadedState()
         assertSame(Result.NoChange, reduce(state, SelectPreset(FactoryPresets.ID_RECORDER, ActionSource.User)))
 
-        // Edit active preset (Recorders): delay mix + transpose + bank change.
+        // Edit active preset: delay mix + transpose + bank change.
         state = assertIs<Result.Applied>(reduce(state, SetParameter(id("delay.mix"), 45f, ActionSource.User))).state
         state = assertIs<Result.Applied>(reduce(state, SetTranspose(3, ActionSource.User))).state
         state = assertIs<Result.Applied>(reduce(state, SetFxTabVisible(FxCardId.Delay, visible = true, source = ActionSource.User))).state
         assertTrue(state.presets.dirtyRevision > 0L)
 
-        // Switch to Cello -> resets delay.mix to default (0), pitch to 0, requests cello bank.
+        // Switch to the second favourite -> resets delay.mix to default (0), pitch to 0, requests its bank.
         state = assertIs<Result.Applied>(reduce(state, SelectPreset(FactoryPresets.ID_CELLO, ActionSource.User))).state
         assertEquals(FactoryPresets.ID_CELLO, state.presets.library?.activeId)
         assertEquals(0f, state.base(id("delay.mix")))
         assertEquals(PitchState(), state.pitch)
         assertEquals(FxCardId.DEFAULT_VISIBLE, state.visibleFxTabs)
-        assertEquals(BankId("cello"), assertIs<BankState.Loading>(state.bank).bank)
+        assertEquals(BankId("piano"), assertIs<BankState.Loading>(state.bank).bank)
 
-        // Switch back to Recorders -> previous edits survived!
+        // Switch back -> previous edits survived!
         state = assertIs<Result.Applied>(reduce(state, SelectPreset(FactoryPresets.ID_RECORDER, ActionSource.User))).state
         assertEquals(45f, state.base(id("delay.mix")))
         assertEquals(PitchState(transpose = 3), state.pitch)
@@ -279,11 +279,11 @@ class PresetReducerTests {
     fun SwitchDuringBankLoad_NewestPresetBankRequestWins() {
         val initial = loadedState()
         val firstLoading = assertIs<BankState.Loading>(initial.bank)
-        assertEquals(BankId("recorder"), firstLoading.bank)
+        assertEquals(BankId("tubular-glockenspiel"), firstLoading.bank)
 
         val switched = assertIs<Result.Applied>(reduce(initial, SelectPreset(FactoryPresets.ID_HAND_CHIMES, ActionSource.User))).state
         val secondLoading = assertIs<BankState.Loading>(switched.bank)
-        assertEquals(BankId("hand-chimes"), secondLoading.bank)
+        assertEquals(BankId("kit-fun"), secondLoading.bank)
         assertTrue(secondLoading.request.value > firstLoading.request.value)
     }
 

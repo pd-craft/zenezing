@@ -10,12 +10,15 @@ import com.pdcraft.zenezing.services.state.api.ResultReleaser
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.State
+import com.pdcraft.zenezing.domain.bank.layoutNotes
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
+import com.pdcraft.zenezing.domain.festive.CHRISTMAS_SONGS
 import com.pdcraft.zenezing.domain.festive.FestiveRules
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.touch.PadIndex
+import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
@@ -132,7 +135,7 @@ class StoreAllocationTests {
                 checksState = false,
             )
         store.subscribe(counter)
-        store.dispatch(PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
+        store.dispatch(PresetsLoaded(plainFactoryLibrary(), plainFactoryLibrary()))
         store.dispatch(GestureStarted(1L, 100f, 100f, ActionSource.User))
         store.flush()
         // Up then up-right: Space, then Space and Tone; each move changes both lanes' values.
@@ -233,28 +236,46 @@ class StoreAllocationTests {
 
     // The hits between two celebrations only count; the celebration hit itself builds one action and one state.
     @Test
-    fun PadHits_BetweenCelebrations_AllocateNothing() {
-        val store =
-            Store(
-                State.initial(rows),
-                flushScheduler = {},
-                clock = { 0L },
-                actionLogCapacity = ACTION_LOG_CAPACITY,
-                mainThreadCheck = { true },
-                resultReleaser = ResultReleaser {},
-                failures = { throw it },
-                checksState = false,
-            )
-        val hit = PadHit(PadIndex(0), ActionSource.User)
+    fun PadHits_BetweenCelebrations_AllocateNothing() = assertHitsAllocateNothing(hitStore(), intArrayOf(0))
+
+    // The deepest song check: a whole song but for its first note, over and over, so each round's last hit is compared back to that note.
+    @Test
+    fun PadHits_ThatEndNoSong_OnAPitchedBank_AllocateNothing() {
+        val store = hitStore()
+        store.loadBank("tuned", pitched = true)
+        store.applyBank()
+        val grid = layoutNotes(PadLayoutMode.Grid3x3)
+        val pads = IntArray(CHRISTMAS_SONGS[0].size) { grid.indexOf(C4 + CHRISTMAS_SONGS[0][it]) }
+        pads[0]++
+        assertHitsAllocateNothing(store, pads)
+    }
+
+    private fun hitStore(): Store =
+        Store(
+            State.initial(rows),
+            flushScheduler = {},
+            clock = { 0L },
+            actionLogCapacity = ACTION_LOG_CAPACITY,
+            mainThreadCheck = { true },
+            resultReleaser = ResultReleaser {},
+            failures = { throw it },
+            checksState = false,
+        )
+
+    // Hits the pads [pads] in turn: only the counted celebrations come, and the hits between them allocate nothing.
+    private fun assertHitsAllocateNothing(store: Store, pads: IntArray) {
+        val hits = Array(pads.size) { PadHit(PadIndex(pads[it]), ActionSource.User) }
+        var next = 0
+        fun hit(times: Int) = repeat(times) { store.dispatch(hits[next++ % hits.size]) }
         threads.currentThreadAllocatedBytes
-        repeat(WARM_UP_ROUNDS * FestiveRules.HITS_PER_CELEBRATION) { store.dispatch(hit) }
+        hit(WARM_UP_ROUNDS * FestiveRules.HITS_PER_CELEBRATION)
         var hitBytes = Long.MAX_VALUE
         repeat(TAKES) {
             // Every hit after a celebration up to the next one, which comes after the take.
             val before = threads.currentThreadAllocatedBytes
-            repeat(FestiveRules.HITS_PER_CELEBRATION - 1) { store.dispatch(hit) }
+            hit(FestiveRules.HITS_PER_CELEBRATION - 1)
             hitBytes = minOf(hitBytes, threads.currentThreadAllocatedBytes - before)
-            store.dispatch(hit)
+            hit(1)
         }
         assertEquals(WARM_UP_ROUNDS + TAKES, store.state.value.celebration)
         assertEquals(0L, hitBytes)
@@ -266,5 +287,6 @@ class StoreAllocationTests {
         const val WARM_UP_ROUNDS = 3
         const val ROUNDS = 50
         const val TAKES = 5
+        const val C4 = 60
     }
 }

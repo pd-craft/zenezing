@@ -6,7 +6,6 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.gesture.GestureMath.ZONE_DP
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
-import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.presets.libraryOf
 import com.pdcraft.zenezing.domain.presets.savedSounds
 import com.pdcraft.zenezing.domain.presets.soundWith
@@ -37,9 +36,9 @@ class MacroStrengthTests {
     private fun applied(state: State, action: Action): State = assertIs<Result.Applied>(reduce(state, action)).state
 
     private fun factory(): State =
-        applied(State.initial(rows), PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
+        applied(State.initial(rows), PresetsLoaded(plainFactoryLibrary(), plainFactoryLibrary()))
 
-    // Factory: Up drives Space (Delay and Reverb Mix, both at base 0).
+    // The factory map: Up drives Space (Delay and Reverb Mix, both at base 0).
     private fun State.slideUp(): State =
         applied(applied(this, GestureStarted(1L, 100f, 100f, user)), GestureMoved(1L, 100f, 100f - full, user))
 
@@ -88,9 +87,9 @@ class MacroStrengthTests {
     fun PresetApply_SetsTheSoundsStrengths_APresetWithoutTheBlockClearsThem() {
         val set = applied(factory(), SetMacroStrength(Effect.Reverb, 30f, user))
         val saved = savedSounds(soundsText(captureActivePreset(set)!!.activePreset())).presets.single()
-        val reloaded = applied(State.initial(rows), PresetsLoaded(libraryOf(saved), FactoryPresets.defaultLibrary()))
+        val reloaded = applied(State.initial(rows), PresetsLoaded(libraryOf(saved), plainFactoryLibrary()))
         assertEquals(30f, reloaded.macroStrengths.percent(Effect.Reverb))
-        val cleared = applied(reloaded, PresetsLoaded(libraryOf(soundWith("")), FactoryPresets.defaultLibrary()))
+        val cleared = applied(reloaded, PresetsLoaded(libraryOf(soundWith("")), plainFactoryLibrary()))
         assertEquals(MacroStrengths.FULL, cleared.macroStrengths)
     }
 
@@ -99,7 +98,7 @@ class MacroStrengthTests {
         val store = testStore(rows)
         val recorder = Recorder()
         store.subscribe(recorder)
-        store.dispatch(PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
+        store.dispatch(PresetsLoaded(plainFactoryLibrary(), plainFactoryLibrary()))
         store.dispatch(GestureStarted(1L, 100f, 100f, user))
         store.dispatch(GestureMoved(1L, 100f, 100f - full / 2f, user))
         store.flush()

@@ -7,7 +7,6 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -85,31 +84,18 @@ class FestiveRulesTests {
     }
 
     @Test
-    fun SnowLevel_RisesPerHitAndWrapsAtTheCelebration() {
+    fun SnowLevel_RisesPerHit() {
         assertEquals(0f, FestiveRules.snowLevel(0L))
         assertEquals((HITS_PER_CELEBRATION - 1f) / HITS_PER_CELEBRATION, FestiveRules.snowLevel(HITS_PER_CELEBRATION - 1L))
-        assertEquals(0f, FestiveRules.snowLevel(HITS_PER_CELEBRATION.toLong()))
-        assertEquals(1f / HITS_PER_CELEBRATION, FestiveRules.snowLevel(HITS_PER_CELEBRATION + 1L))
+        assertEquals(1f / HITS_PER_CELEBRATION, FestiveRules.snowLevel(1L))
     }
 
     @Test
-    fun Celebration_EveryFullCycle_WithItsIndex() {
-        assertFalse(FestiveRules.isCelebrationHit(0L))
-        assertFalse(FestiveRules.isCelebrationHit(HITS_PER_CELEBRATION - 1L))
-        assertTrue(FestiveRules.isCelebrationHit(HITS_PER_CELEBRATION.toLong()))
-        assertFalse(FestiveRules.isCelebrationHit(HITS_PER_CELEBRATION + 1L))
-        assertEquals(1, FestiveRules.celebrationIndex(HITS_PER_CELEBRATION.toLong()))
-        assertEquals(1, FestiveRules.celebrationIndex(2L * HITS_PER_CELEBRATION - 1L))
-        assertEquals(2, FestiveRules.celebrationIndex(2L * HITS_PER_CELEBRATION))
-    }
-
-    @Test
-    fun FlakeTarget_OnePlusOnePerTenHits_BackToOneAtTheCelebration() {
+    fun FlakeTarget_OnePlusOnePerTenHits() {
         assertEquals(1, FestiveRules.flakeTarget(0L))
         assertEquals(1, FestiveRules.flakeTarget(HITS_PER_FLAKE - 1L))
         assertEquals(2, FestiveRules.flakeTarget(HITS_PER_FLAKE.toLong()))
         assertEquals(12, FestiveRules.flakeTarget(HITS_PER_CELEBRATION - 1L))
-        assertEquals(1, FestiveRules.flakeTarget(HITS_PER_CELEBRATION.toLong()))
     }
 
     @Test
@@ -121,7 +107,6 @@ class FestiveRulesTests {
             val top = FestiveRules.flakeSpeedDpS(SEED, serial, HITS_PER_CELEBRATION - 1L)
             assertTrue(base >= slowest * TOLERANCE && top <= fastest / TOLERANCE, "flake $serial $base $top")
             assertTrue(top > base, "flake $serial")
-            assertEquals(base, FestiveRules.flakeSpeedDpS(SEED, serial, HITS_PER_CELEBRATION.toLong()))
         }
     }
 

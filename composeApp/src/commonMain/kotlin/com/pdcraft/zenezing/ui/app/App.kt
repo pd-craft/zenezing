@@ -187,6 +187,7 @@ fun App(
             val currentGarlandHit = remember { { garlandHit.intValue } }
             val onSnowEnd = remember { { snowing.value = false } }
             val hitTotal = remember(hits) { HitTotal { hits?.total ?: 0L } }
+            val cycleHits = remember(hits) { HitTotal { hits?.cycleHits ?: 0L } }
             // The pad shape from the Settings slice, one instance per Settings value: the canvas compares it by instance.
             val shapeMode = state.settings.padShape.forLayout(state.settings.padLayout)
             val formInMs = state.settings.formInMs
@@ -216,7 +217,7 @@ fun App(
                             look = stageLook,
                             snowRun = currentSnowRun,
                             onSnowEnd = onSnowEnd,
-                            hitTotal = hitTotal,
+                            cycleHits = cycleHits,
                             animationRate = state.settings.animationRate,
                         )
                     }

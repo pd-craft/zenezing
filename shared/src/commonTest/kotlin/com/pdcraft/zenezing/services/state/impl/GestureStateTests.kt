@@ -58,7 +58,7 @@ class GestureStateTests {
     private fun State.then(vararg actions: Action): State = actions.fold(this) { s, a -> applied(s, a) }
 
     private fun factory(): State =
-        applied(State.initial(rows), PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
+        applied(State.initial(rows), PresetsLoaded(plainFactoryLibrary(), plainFactoryLibrary()))
 
     private fun withSlot(state: State, direction: GestureDirection, slot: GestureSlot): State =
         applied(state, SetGestureSlot(direction, slot, user))
@@ -336,7 +336,7 @@ class GestureStateTests {
     }
 
     @Test
-    fun FactorySounds_PutTheFourMacrosOnTheFourDirections() {
+    fun FactoryMap_PutsTheFourMacrosOnTheFourDirections() {
         val s = factory()
         assertEquals(GestureSlots.FACTORY, s.gestureSlots)
         assertEquals(GestureTarget.MacroTarget(Macro.Space), s.gestureSlots.up.target)
@@ -356,7 +356,7 @@ class GestureStateTests {
         val store = testStore(rows)
         val recorder = Recorder()
         store.subscribe(recorder)
-        store.dispatch(PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
+        store.dispatch(PresetsLoaded(plainFactoryLibrary(), plainFactoryLibrary()))
         store.flush()
         recorder.ids.clear()
         store.dispatch(GestureStarted(1L, 100f, 100f, user))

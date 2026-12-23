@@ -1,9 +1,11 @@
 package com.pdcraft.zenezing.effects.statefile
 
 import com.pdcraft.zenezing.domain.bank.BANK_CELLO
+import com.pdcraft.zenezing.domain.bank.BANK_DAN_TRANH
 import com.pdcraft.zenezing.domain.bank.BANK_HAND_CHIMES
+import com.pdcraft.zenezing.domain.bank.BANK_KIT_FUN
 import com.pdcraft.zenezing.domain.bank.BANK_PIANO
-import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_GLOCKENSPIEL
+import com.pdcraft.zenezing.domain.bank.BANK_RECORDER
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.bank.TestBank
@@ -59,7 +61,7 @@ internal val shippedFactory: ByteArray by lazy { bundledFactoryFile().readBytes(
 
 // Small banks: every bank load reads the whole manifest again, and these tests load thousands.
 private val sampleFiles: Map<String, ByteArray> by lazy {
-    val ids = listOf(FIRST_BANK, BANK_CELLO, BANK_HAND_CHIMES, BANK_TUBULAR_GLOCKENSPIEL, BANK_PIANO)
+    val ids = listOf(FIRST_BANK, BANK_RECORDER, BANK_CELLO, BANK_HAND_CHIMES, BANK_PIANO, BANK_KIT_FUN, BANK_DAN_TRANH)
     val banks = ids.map { TestBank(it.value, twoLayers = true, padCount = 5) }.toTypedArray()
     banks.fold(mapOf("samples/manifest.json" to manifestJson(*banks).encodeToByteArray())) { files, bank -> files + bank.assets() }
 }

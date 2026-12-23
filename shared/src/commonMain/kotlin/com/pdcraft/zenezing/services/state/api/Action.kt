@@ -64,7 +64,10 @@ data class BankApplied(val request: RequestId, override val source: ActionSource
  */
 data class PadHit(val pad: PadIndex, override val source: ActionSource) : Action
 
-/** The hit counter earned celebration [index] (one every `FestiveRules.HITS_PER_CELEBRATION` hits); NoChange for an older index. */
+/**
+ * A hit earned celebration [index]: it ended a Christmas song, or was the `FestiveRules.HITS_PER_CELEBRATION`th since the last
+ * celebration; NoChange for an older index.
+ */
 data class Celebrate(val index: Int, override val source: ActionSource) : Action
 
 /** Switches the app theme immediately. */

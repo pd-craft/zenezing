@@ -32,36 +32,36 @@ private const val SNOW_SEED = 1225
 // each living at most 1.5 falls (about 22 s at the top speed on a 900 dp screen); a full field drops a new flake.
 private const val SNOW_SLOTS = 96
 
-/** The hits played so far, read per frame while the snow falls. */
+/** A total of the played hits, read in draw and frame code: the session's (the garland) or since the last celebration (the snow). */
 fun interface HitTotal {
     fun total(): Long
 }
 
-// Grid steps while the snow falls or fades, from the hit that started the run. Later hits show as a new total read here in frame code:
+// Grid steps while the snow falls or fades, from the hit that started the run. Later hits show as a new count read here in frame code:
 // an event per hit would recompose per hit, and these frames run anyway.
 private suspend fun fall(
     field: SnowField,
-    hitTotal: State<HitTotal>,
+    cycleHits: State<HitTotal>,
     frameNs: MutableLongState,
     fallingAlpha: MutableFloatState,
     pace: State<GridPace>,
 ) {
-    var total = hitTotal.value.total()
+    var count = cycleHits.value.total()
     var nowNs = nextGridStep(NO_FRAME, pace.value)
     var lastHitNs = nowNs
-    field.hit(lastHitNs, total)
+    field.hit(lastHitNs, count)
     fallingAlpha.floatValue = 1f
     while (fallingAlpha.floatValue > 0f) {
         nowNs = nextGridStep(nowNs, pace.value)
-        val newTotal = hitTotal.value.total()
-        if (newTotal != total) {
-            total = newTotal
+        val newCount = cycleHits.value.total()
+        if (newCount != count) {
+            count = newCount
             lastHitNs = nowNs
-            field.hit(nowNs, total)
+            field.hit(nowNs, count)
         }
         field.end(nowNs)
         val sinceHitNs = nowNs - lastHitNs
-        if (FestiveRules.isSnowing(sinceHitNs)) field.spawn(nowNs, total)
+        if (FestiveRules.isSnowing(sinceHitNs)) field.spawn(nowNs, count)
         fallingAlpha.floatValue = FestiveRules.snowAlpha(sinceHitNs)
         frameNs.longValue = nowNs
     }
@@ -93,12 +93,12 @@ private suspend fun lyingStep(field: SnowField, frameNs: MutableLongState, seenN
 
 /**
  * The falling snow in [look], over the area the host places it in (the whole window or the Stage scene): from its top in each [snowRun]
- * (a new number per run, 0 before the first), settling in a mound at its bottom, and ended by [onSnowEnd] once faded after the last hit.
- * Steps on the animation grid at [animationRate].
+ * (a new number per run, 0 before the first), settling in a mound at its bottom, and ended by [onSnowEnd] once faded after the last hit;
+ * thicker and faster with [cycleHits], the hits since the last celebration. Steps on the animation grid at [animationRate].
  */
 // Takes no touch. Frames run only while snow falls or fades; it draws in its own graphics layer, so a snow step re-records only the snow,
 // not the controls over it.
-// One input each (look, snow run and its end event, hit total): a holder would group unrelated inputs. One method: the snow's loop and its
+// One input each (look, snow run and its end event, hit count): a holder would group unrelated inputs. One method: the snow's loop and its
 // draw share the remembered state.
 @Suppress("LongParameterList")
 @Composable
@@ -106,7 +106,7 @@ fun FestiveSnow(
     look: StageLook,
     snowRun: () -> Int,
     onSnowEnd: () -> Unit,
-    hitTotal: HitTotal,
+    cycleHits: HitTotal,
     modifier: Modifier = Modifier,
     animationRate: AnimationRate = AnimationRate.DEFAULT,
 ) {
@@ -124,7 +124,7 @@ fun FestiveSnow(
     // Internal state: the flakes, the frame time they are drawn at and the falling snow's opacity (written per grid step only while
     // it falls).
     val field = remember { SnowField(SNOW_SLOTS, SNOW_SEED) }
-    val latestHitTotal = rememberUpdatedState(hitTotal)
+    val latestCycleHits = rememberUpdatedState(cycleHits)
     val latestSnowEnd = rememberUpdatedState(onSnowEnd)
     val latestSnowRun = rememberUpdatedState(snowRun)
     val frameNs = remember { mutableLongStateOf(0L) }
@@ -137,7 +137,7 @@ fun FestiveSnow(
     LaunchedEffect(run) {
         if (run > ranRun[0]) {
             ranRun[0] = run
-            fall(field, latestHitTotal, frameNs, fallingAlpha, currentPace)
+            fall(field, latestCycleHits, frameNs, fallingAlpha, currentPace)
             latestSnowEnd.value()
         } else if (latestSnowRun.value() == ranRun[0]) {
             // A first launch with a run it did not play (the layer was left mid-run): its switch ends now (a no-op when off).

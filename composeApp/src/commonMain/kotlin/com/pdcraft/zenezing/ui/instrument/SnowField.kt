@@ -56,27 +56,27 @@ class SnowField(val capacity: Int, val seed: Int) {
     }
 
     /**
-     * Starts a count-driven flake at [nowNs] when fewer than the target after [total] hits fall (hit flakes not counted) and the last
-     * one started long enough ago.
+     * Starts a count-driven flake at [nowNs] when fewer than the target [cycleHits] hits after a celebration fall (hit flakes not
+     * counted) and the last one started long enough ago.
      */
-    fun spawn(nowNs: Long, total: Long) {
+    fun spawn(nowNs: Long, cycleHits: Long) {
         if (heightPx <= 0f) return
-        val target = FestiveRules.flakeTarget(total)
+        val target = FestiveRules.flakeTarget(cycleHits)
         // Start one flake per share of an average fall, so about the target number fall at once.
-        val averageFallNs = secondsToNanos((heightPx + flakePx) / (averageSpeedDpS(total) * density))
+        val averageFallNs = secondsToNanos((heightPx + flakePx) / (averageSpeedDpS(cycleHits) * density))
         if (countedInAir(nowNs) < target && (!started || nowNs - lastStartNs >= averageFallNs / target)) {
             lastStartNs = nowNs
             started = true
-            start(nowNs, total, byHit = false)
+            start(nowNs, cycleHits, byHit = false)
         }
     }
 
-    /** A played hit at [nowNs], the total then [total]: starts a flake unless one did less than a hit flake's gap ago. */
-    fun hit(nowNs: Long, total: Long) {
+    /** A played hit at [nowNs], [cycleHits] since the last celebration: starts a flake unless one did less than a hit flake's gap ago. */
+    fun hit(nowNs: Long, cycleHits: Long) {
         if (heightPx <= 0f || hitStarted && nowNs - lastHitStartNs < HIT_GAP_NS) return
         lastHitStartNs = nowNs
         hitStarted = true
-        start(nowNs, total, byHit = true)
+        start(nowNs, cycleHits, byHit = true)
     }
 
     private fun countedInAir(nowNs: Long): Int {
@@ -85,12 +85,12 @@ class SnowField(val capacity: Int, val seed: Int) {
         return count
     }
 
-    private fun start(nowNs: Long, total: Long, byHit: Boolean) {
+    private fun start(nowNs: Long, cycleHits: Long, byHit: Boolean) {
         val slot = freeSlot()
         if (slot < 0) return
         val serial = nextSerial++
         val size = FestiveRules.flakeScale(FestiveRules.flakeSize(seed, serial)) * flakePx
-        val speed = FestiveRules.flakeSpeedDpS(seed, serial, total) * density
+        val speed = FestiveRules.flakeSpeedDpS(seed, serial, cycleHits) * density
         val landY = heightPx - FestiveRules.landHeight(seed, serial) * moundPx - size / 2f
         serials[slot] = serial
         startNs[slot] = nowNs
@@ -108,9 +108,9 @@ class SnowField(val capacity: Int, val seed: Int) {
         return -1
     }
 
-    private fun averageSpeedDpS(total: Long): Float =
+    private fun averageSpeedDpS(cycleHits: Long): Float =
         FestiveRules.FLAKE_SPEED_BASE_DP_S +
-            (FestiveRules.FLAKE_SPEED_TOP_DP_S - FestiveRules.FLAKE_SPEED_BASE_DP_S) * FestiveRules.snowLevel(total)
+            (FestiveRules.FLAKE_SPEED_TOP_DP_S - FestiveRules.FLAKE_SPEED_BASE_DP_S) * FestiveRules.snowLevel(cycleHits)
 
     /** No flake falls or lies. */
     fun isEmpty(): Boolean {
