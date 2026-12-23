@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Zenezing</string>
+    <string name="app_name" translatable="false">Zenezing</string>
     <string name="state_export_done">State exported</string>
     <string name="state_export_failed">State not exported</string>
     <string name="state_import_done">State imported</string>
