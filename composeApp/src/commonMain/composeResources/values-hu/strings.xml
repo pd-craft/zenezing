@@ -1,0 +1,9 @@
+<resources>
+    <string name="instrument_settings_button">Beállítások</string>
+    <string name="instrument_pads_button">Padok</string>
+    <string name="view_stage">Színpad</string>
+    <string name="view_quick">Gyors</string>
+    <string name="view_pro">Pro</string>
+    <string name="view_switch_desc">Nézet</string>
+    <string name="settings_title">Beállítások</string>
+</resources>
