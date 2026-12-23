@@ -101,7 +101,7 @@
     <string name="settings_sparkles_label">Csillogás (ünnepi téma)</string>
     <string name="settings_full_screen_snow_label">Hó az egész képernyőn</string>
     <string name="settings_full_screen_snow_hint">Ha mindenhol havazik, az jobban terheli a processzort.</string>
-    <string name="settings_stage_background_label">Színpad háttere</string>
+    <string name="settings_stage_background_label">Háttérkép</string>
     <string name="settings_stage_background_drawn">Rajzolt</string>
     <string name="settings_stage_background_painted_village">Festett falu</string>
     <string name="settings_stage_background_moonlit_cabin">Holdfényes faház</string>
