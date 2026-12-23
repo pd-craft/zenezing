@@ -23,6 +23,6 @@ class PickedBankTests {
     @Test
     fun Picker_OffersEachBankOnce() {
         assertEquals(BANK_CHOICES.size, BANK_CHOICES.map { it.id }.toSet().size)
-        assertEquals(13, BANK_CHOICES.size)
+        assertEquals(14, BANK_CHOICES.size)
     }
 }

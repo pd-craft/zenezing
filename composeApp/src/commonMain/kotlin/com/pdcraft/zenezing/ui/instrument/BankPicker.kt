@@ -14,6 +14,7 @@ import com.pdcraft.zenezing.domain.bank.BANK_KIT_FUN
 import com.pdcraft.zenezing.domain.bank.BANK_PIANO
 import com.pdcraft.zenezing.domain.bank.BANK_RECORDER
 import com.pdcraft.zenezing.domain.bank.BANK_SAXELLO
+import com.pdcraft.zenezing.domain.bank.BANK_STRUMSTICK
 import com.pdcraft.zenezing.domain.bank.BANK_TROMBONE
 import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_BELLS
 import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_GLOCKENSPIEL
@@ -33,6 +34,7 @@ import com.pdcraft.zenezing.ui.resources.bank_kit_fun
 import com.pdcraft.zenezing.ui.resources.bank_piano
 import com.pdcraft.zenezing.ui.resources.bank_recorder
 import com.pdcraft.zenezing.ui.resources.bank_saxello
+import com.pdcraft.zenezing.ui.resources.bank_strumstick
 import com.pdcraft.zenezing.ui.resources.bank_trombone
 import com.pdcraft.zenezing.ui.resources.bank_tubular_bells
 import com.pdcraft.zenezing.ui.resources.bank_tubular_glockenspiel
@@ -56,6 +58,7 @@ val BANK_CHOICES =
         BankChoice(BANK_HARMONICA, Res.string.bank_harmonica),
         BankChoice(BANK_SAXELLO, Res.string.bank_saxello),
         BankChoice(BANK_DAN_TRANH, Res.string.bank_dan_tranh),
+        BankChoice(BANK_STRUMSTICK, Res.string.bank_strumstick),
         BankChoice(BANK_CELLO, Res.string.bank_cello),
         BankChoice(BANK_TROMBONE, Res.string.bank_trombone),
         BankChoice(BANK_KIT_FUN, Res.string.bank_kit_fun),
