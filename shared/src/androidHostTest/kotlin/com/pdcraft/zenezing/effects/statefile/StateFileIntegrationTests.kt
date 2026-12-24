@@ -21,10 +21,13 @@ import com.pdcraft.zenezing.services.audio.api.FakeAudioEngine.Call
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.BankState
+import com.pdcraft.zenezing.services.state.api.DemoCause
 import com.pdcraft.zenezing.services.state.api.DuplicatePreset
 import com.pdcraft.zenezing.services.state.api.RenamePreset
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
 import com.pdcraft.zenezing.services.state.api.ResetPreset
+import com.pdcraft.zenezing.services.state.api.ResetToFactory
+import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
 import com.pdcraft.zenezing.services.state.api.SetFineTuneCents
 import com.pdcraft.zenezing.services.state.api.SetFormHits
 import com.pdcraft.zenezing.services.state.api.SetFormInMs
@@ -39,6 +42,7 @@ import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
+import com.pdcraft.zenezing.services.state.api.demoDue
 import com.pdcraft.zenezing.services.statefile.impl.JvmStateFileSystem
 import com.pdcraft.zenezing.services.statefile.impl.PrivateStateFileStore
 import com.pdcraft.zenezing.services.statefile.impl.PrivateStateFileStore.Companion.BACKUP_FILE_NAME
@@ -96,6 +100,7 @@ class StateFileIntegrationTests {
     /** The text of a file with one changed setting, so a start from it is no start from the defaults. */
     private val darkFile = file(settings = """"look.theme":"dark"""")
     private val lightFile = file(settings = """"look.theme":"light"""")
+    private val demoPlayedFile = file(settings = """"play.demo_played":true""")
 
     // The owner's test rows 1–4.
 
@@ -154,6 +159,96 @@ class StateFileIntegrationTests {
             assertEquals(untouched, first.seen())
             first.close()
             assertEquals(untouched, start().seen())
+        }
+
+    @Test
+    fun ResetToFactory_GivesTheFirstStart_AlsoAfterARestart() =
+        runTest {
+            val first = start()
+            val untouched = first.seen()
+            first.act(SetTheme(ThemeMode.Dark, user), SetDemoPlaying(on = false, DemoCause.Touch))
+            first.set("output.limiter", 0f)
+            first.act(DuplicatePreset(FactoryPresets.ID_RECORDER, PresetId("own"), user))
+            first.play(FactoryPresets.ID_CELLO)
+            first.set("reverb.mix", 40f)
+            first.close()
+
+            val second = start()
+            assertNotEquals(untouched, second.seen())
+            assertFalse(demoDue(second.state))
+            second.act(ResetToFactory(user))
+            assertEquals(untouched, second.seen())
+            assertTrue(demoDue(second.state))
+            second.close()
+            val third = start()
+            assertEquals(untouched, third.seen())
+            assertTrue(demoDue(third.state))
+        }
+
+    // The change that waits for its write must not come back after the reset, and the song it stops is due again.
+    @Test
+    fun ResetToFactory_WhileAChangeWaitsAndTheDemoPlays_IsWhatIsSaved() =
+        runTest {
+            val first = start()
+            val untouched = first.seen()
+            first.set("reverb.mix", 40f)
+            first.act(SetDemoPlaying(on = true, DemoCause.FirstStart))
+            assertTrue(first.hasPendingWork)
+            first.act(ResetToFactory(user))
+            assertFalse(first.state.demoPlaying)
+            first.advance(SAVE_DELAY_MS)
+            assertFalse(first.hasPendingWork)
+            first.kill()
+            assertEquals(untouched.text, main.readText())
+            val second = start()
+            assertEquals(untouched, second.seen())
+            assertTrue(demoDue(second.state))
+        }
+
+    @Test
+    fun DemoPlayed_SurvivesARestart_ResetOfAllSounds_AndItsOwnExport() =
+        runTest {
+            main.writeText(demoPlayedFile)
+            val first = start()
+            assertTrue(first.state.settings.demoPlayed)
+            first.set("reverb.mix", 40f)
+            first.act(ResetAllPresets(user))
+            assertTrue(first.state.settings.demoPlayed)
+            assertTrue(first.import(first.export()))
+            assertTrue(first.state.settings.demoPlayed)
+            first.close()
+            assertTrue(start().state.settings.demoPlayed)
+        }
+
+    @Test
+    fun DemoPlayed_IsSavedByTheFirstStart_AndASecondStartSavesNothing() =
+        runTest {
+            val first = start()
+            assertTrue(demoDue(first.state))
+            first.act(SetDemoPlaying(on = true, DemoCause.FirstStart), SetDemoPlaying(on = false, DemoCause.TakeEnd))
+            assertTrue(first.hasPendingWork)
+            first.close()
+            assertTrue(""""play.demo_played":true""" in main.readText())
+
+            val second = start()
+            assertFalse(demoDue(second.state))
+            assertFalse(second.state.demoPlaying)
+            second.act(SetDemoPlaying(on = true, DemoCause.PlayButton))
+            assertTrue(second.state.demoPlaying)
+            assertFalse(second.hasPendingWork)
+        }
+
+    // An import replaces every setting, and one its file lacks is at its default: the phone's own value is not kept.
+    @Test
+    fun DemoPlayed_ImportOfAFileWithoutIt_ReadsAsNotPlayed_LikeEverySetting() =
+        runTest {
+            main.writeText(demoPlayedFile)
+            val run = start()
+            assertTrue(run.state.settings.demoPlayed)
+            assertTrue(run.import(darkFile))
+            assertEquals(Settings(ThemeMode.Dark, demoPlayed = false), run.state.settings)
+            run.close()
+            assertFalse(start().state.settings.demoPlayed)
         }
 
     @Test

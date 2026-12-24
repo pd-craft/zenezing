@@ -72,6 +72,7 @@ import com.pdcraft.zenezing.ui.resources.no_samples
 import com.pdcraft.zenezing.ui.resources.view_pro
 import com.pdcraft.zenezing.ui.resources.view_quick
 import com.pdcraft.zenezing.ui.resources.view_stage
+import com.pdcraft.zenezing.ui.resources.view_stage_after_logo
 import com.pdcraft.zenezing.ui.resources.view_switch_desc
 import com.pdcraft.zenezing.ui.theme.AppTheme
 import kotlin.math.abs
@@ -126,6 +127,7 @@ fun InstrumentHeader(
                         onClick = { onShowView(PlayView.Stage) },
                         uiWriter = uiWriter,
                         tag = "viewStage",
+                        textAfterLogo = shown(stringResource(Res.string.view_stage_after_logo)),
                     )
                     if (showQuick) {
                         ViewSegment(
@@ -173,7 +175,11 @@ fun InstrumentHeader(
     }
 }
 
-/** One view segment of the header's view switch: its [text], chosen look when [selected], and its trace target [tag]. */
+/**
+ * One view segment of the header's view switch: its [text] (with [textAfterLogo] the logo is its first letter), chosen look when
+ * [selected], and its trace target [tag].
+ */
+@Suppress("LongParameterList") // Flat segment parameters, passed on to the button.
 @Composable
 private fun RowScope.ViewSegment(
     text: String,
@@ -181,6 +187,7 @@ private fun RowScope.ViewSegment(
     onClick: () -> Unit,
     uiWriter: UiLineWriter?,
     tag: String,
+    textAfterLogo: String? = null,
 ) {
     PageActionButton(
         text = text,
@@ -188,6 +195,7 @@ private fun RowScope.ViewSegment(
         style = ButtonStyle.Header,
         selected = selected,
         modifier = Modifier.weight(1f).uiTarget(uiWriter, tag),
+        textAfterLogo = textAfterLogo,
     )
 }
 

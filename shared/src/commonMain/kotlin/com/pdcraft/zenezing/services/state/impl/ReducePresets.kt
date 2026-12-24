@@ -8,9 +8,11 @@ import com.pdcraft.zenezing.domain.presets.PresetName
 import com.pdcraft.zenezing.domain.presets.clampPresetName
 import com.pdcraft.zenezing.domain.presets.withinCatalogue
 import com.pdcraft.zenezing.domain.presets.withinPinLimit
+import com.pdcraft.zenezing.domain.statefile.StateFileCodec
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.DeletePreset
 import com.pdcraft.zenezing.services.state.api.DuplicatePreset
+import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.PresetState
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RenamePreset
@@ -101,6 +103,14 @@ internal fun reduceResetAllPresets(state: State): Result {
             switchRevision = state.presets.switchRevision + 1L,
         )
     return Result.Applied(applyPresetDocument(state, factory.activePreset(), nextPresets))
+}
+
+/** An import of what a start without a file gets, on the bare Stage; the demo stops here, since that Stage alone would let it play on. */
+internal fun reduceResetToFactory(state: State): Result {
+    val factory = state.presets.factory ?: return Result.NoChange
+    val start = StateFileCodec.defaults(state.rows, factory)
+    val bareStage = state.withDemoPlaying(demoPlaying = false, layers = emptyList(), playView = PlayView.Stage)
+    return reduceStateImported(bareStage, StateImported(start.settings, start.phoneRows, start.library))
 }
 
 internal fun reduceRenamePreset(state: State, action: RenamePreset): Result {

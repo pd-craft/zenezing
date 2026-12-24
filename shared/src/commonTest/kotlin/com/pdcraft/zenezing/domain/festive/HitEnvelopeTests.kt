@@ -61,9 +61,9 @@ class HitEnvelopeTests {
 
     @Test
     fun Defaults_AreTheOwnersValues() {
-        assertEquals(1_200, HitEnvelope.FORM_IN_DEFAULT_MS)
+        assertEquals(720, HitEnvelope.FORM_IN_DEFAULT_MS)
         assertEquals(3_000, HitEnvelope.FORM_IN_MAX_MS)
-        assertEquals(3_000, HitEnvelope.FORM_OUT_DEFAULT_MS)
+        assertEquals(1_850, HitEnvelope.FORM_OUT_DEFAULT_MS)
     }
 
     private companion object {

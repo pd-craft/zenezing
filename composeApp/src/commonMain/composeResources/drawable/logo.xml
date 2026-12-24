@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's mark, alone on a transparent ground (its ground: logo_background.xml). This file alone defines it: the app
+    draws it (About in these colours, the Zing button in one colour), the androidApp build copies it for the launcher
+    icon's foreground and themed layers (mipmap-anydpi/ic_launcher.xml), and androidApp/tools/app_icon.py draws the store icon
+    from it. A replacement keeps the file name, a square viewport that the centred mark touches on its longest side, literal
+    colours and no resource references (Compose reads none). A round mask may cut the viewport's outermost corners. The Zing
+    button sizes and places the Z by its height here: LOGO_Z_HEIGHT and LOGO_Z_FOOT in ui/components/ActionButton.kt follow a
+    new drawing. Its colour there on a dark theme repeats the Z's: logoLetter in ui/theme/AppTheme.kt follows a new one. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M17.149,26.448 A4.294,4.294 0 0 1 15.62,18.004 L79.531,3.885 A7.431,7.431 0 0 1 87.234,15.385 L54.235,62.825 L54.234,24.11 A2.535,2.535 0 0 0 51.342,21.6 L17.149,26.448 Z"
+        android:fillColor="#FFC24A"/>
+    <path
+        android:pathData="M82.851,73.552 A4.294,4.294 0 0 1 84.38,81.996 L20.469,96.115 A7.431,7.431 0 0 1 12.766,84.615 L45.765,37.175 L45.766,75.89 A2.535,2.535 0 0 0 48.658,78.4 L82.851,73.552 Z"
+        android:fillColor="#FFC24A"/>
+    <path
+        android:pathData="M0,50.002 A4.629,4.629 0 0 1 4.629,45.372 L18.495,45.372 L26.926,33.347 L38.757,32.617 L24.822,52.528 A4.93,4.93 0 0 1 20.783,54.631 L4.629,54.631 A4.629,4.629 0 0 1 0,50.002 Z"
+        android:fillColor="#FF7A7A"/>
+    <path
+        android:pathData="M100,49.998 A4.629,4.629 0 0 1 95.371,54.628 L81.505,54.628 L73.074,66.653 L61.243,67.383 L75.178,47.472 A4.93,4.93 0 0 1 79.217,45.369 L95.371,45.369 A4.629,4.629 0 0 1 100,49.998 Z"
+        android:fillColor="#FF7A7A"/>
+</vector>

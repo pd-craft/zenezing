@@ -83,7 +83,7 @@ class AndroidStageImages(
     private class Decoded(val background: StageBackground, val widthPx: Int, val heightPx: Int, val bitmap: ImageBitmap?)
 
     companion object {
-        /** The assets dir the build copies the local images into (`CopyStageImagesTask` in `androidApp/build.gradle.kts` names it too). */
+        /** The assets dir the build copies the local images into (`copyStageImages` in `androidApp/build.gradle.kts` names it too). */
         const val STAGE_IMAGE_DIR = "stage-images"
 
         private const val TAG = "ZENEZING"

@@ -103,31 +103,31 @@ class FxCardModelTests {
     }
 
     @Test
-    fun CardsFor_StartStateShowsOutputEqOnAndInputOutputVisible() {
+    fun CardsFor_StartStateShowsOutputEqOnAndInstrumentShapeVisible() {
         val store = testStore(ParameterCatalogue.rows)
         val cards = cardsFor(ParameterCatalogue.rows, store.state.value)
         val visibleIds = cards.filter { it.visible }.map { it.id }.toSet()
         assertEquals(FxCardId.DEFAULT_VISIBLE, visibleIds)
-        assertEquals(setOf(FxCardId.Input, FxCardId.Output), visibleIds)
+        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape), visibleIds)
 
         val onSwitchable = cards.filter { it.hasSwitch && it.on }.map { it.id }
         assertEquals(listOf(FxCardId.OutputEq), onSwitchable)
     }
 
     @Test
-    fun HeadItems_HiddenAtStartAndShownByTheirEyeLikeACard() {
+    fun HeadItems_InstrumentAndShapeShownAtStart_ShownAndHiddenByTheirEyeLikeACard() {
         val store = testStore(ParameterCatalogue.rows)
         val head = cardsFor(ParameterCatalogue.rows, store.state.value).filter { it.id in FxCardId.HEAD_ITEMS }
         assertEquals(listOf(FxCardId.Instrument, FxCardId.Shape, FxCardId.Gestures), head.map { it.id })
-        // Quick stays as before the head items had an eye: none shows as a tab until its eye is set.
-        assertTrue(head.none { it.visible || it.on || it.hasSwitch || it.sounding || it.rowIds.isNotEmpty() })
+        assertEquals(listOf(FxCardId.Instrument, FxCardId.Shape), head.filter { it.visible }.map { it.id })
+        assertTrue(head.none { it.on || it.hasSwitch || it.sounding || it.rowIds.isNotEmpty() })
 
         store.dispatch(SetFxTabVisible(FxCardId.Gestures, visible = true, source = ActionSource.User))
-        assertEquals(setOf(FxCardId.Input, FxCardId.Gestures, FxCardId.Output), store.state.value.visibleFxTabs)
+        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape, FxCardId.Gestures), store.state.value.visibleFxTabs)
         assertTrue(cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Gestures }.visible)
 
         store.dispatch(SetFxTabVisible(FxCardId.Gestures, visible = false, source = ActionSource.User))
-        assertEquals(setOf(FxCardId.Input, FxCardId.Output), store.state.value.visibleFxTabs)
+        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape), store.state.value.visibleFxTabs)
     }
 
     @Test
@@ -135,12 +135,12 @@ class FxCardModelTests {
         val store = testStore(ParameterCatalogue.rows)
         val before = store.state.value
         // NoChange when already visible.
-        store.dispatch(SetFxTabVisible(FxCardId.Input, visible = true, source = ActionSource.User))
+        store.dispatch(SetFxTabVisible(FxCardId.Instrument, visible = true, source = ActionSource.User))
         assertSame(before, store.state.value)
 
-        // Hide Input & Output -> empty visible set allowed.
-        store.dispatch(SetFxTabVisible(FxCardId.Input, visible = false, source = ActionSource.User))
-        store.dispatch(SetFxTabVisible(FxCardId.Output, visible = false, source = ActionSource.User))
+        // Hide Instrument & Shape -> empty visible set allowed.
+        store.dispatch(SetFxTabVisible(FxCardId.Instrument, visible = false, source = ActionSource.User))
+        store.dispatch(SetFxTabVisible(FxCardId.Shape, visible = false, source = ActionSource.User))
         assertTrue(store.state.value.visibleFxTabs.isEmpty())
 
         // Show Pitch and Delay while Delay is still off -> visible = true, on = false.

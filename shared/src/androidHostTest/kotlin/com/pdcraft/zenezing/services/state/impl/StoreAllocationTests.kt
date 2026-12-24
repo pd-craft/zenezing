@@ -3,10 +3,12 @@ package com.pdcraft.zenezing.services.state.impl
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.ChangeSubscriber
+import com.pdcraft.zenezing.services.state.api.DemoCause
 import com.pdcraft.zenezing.services.state.api.GestureMoved
 import com.pdcraft.zenezing.services.state.api.GestureStarted
 import com.pdcraft.zenezing.services.state.api.PadHit
 import com.pdcraft.zenezing.services.state.api.ResultReleaser
+import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.State
@@ -248,6 +250,16 @@ class StoreAllocationTests {
         val pads = IntArray(CHRISTMAS_SONGS[0].size) { grid.indexOf(C4 + CHRISTMAS_SONGS[0][it]) }
         pads[0]++
         assertHitsAllocateNothing(store, pads)
+    }
+
+    @Test
+    fun PadHits_WhileTheDemoPlays_AllocateNothing() {
+        val store = hitStore()
+        store.loadBank("tuned", pitched = true)
+        store.applyBank()
+        store.dispatch(SetDemoPlaying(on = true, DemoCause.FirstStart))
+        assertHitsAllocateNothing(store, intArrayOf(0))
+        assertTrue(store.state.value.demoPlaying)
     }
 
     private fun hitStore(): Store =

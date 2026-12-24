@@ -114,7 +114,6 @@ private fun HeadroomScaffoldPreview(
                             layouts = {
                                 PadLayoutChoices(
                                     current = state.settings.padLayout,
-                                    rowTag = "padLayoutRow",
                                     uiLog = null,
                                     onPick = {},
                                     shown = ::atHeadroom,

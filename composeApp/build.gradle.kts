@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidKmpLibrary)
@@ -37,4 +39,15 @@ kotlin {
 
 compose.resources {
     packageOfResClass = "com.pdcraft.zenezing.ui.resources"
+}
+
+// TranslationTests reads every values-<lang>/strings.xml by path: each is an input, so a changed translation reruns the test before the
+// package tasks that depend on it (androidApp/build.gradle.kts). The directory reaches the test as a system property, as the sample set
+// does in shared/build.gradle.kts.
+val composeResourcesPath = file("src/commonMain/composeResources")
+tasks.withType<Test>().matching { it.name == "testAndroidHostTest" }.configureEach {
+    inputs.files(project.fileTree(composeResourcesPath) { include("values*/strings.xml") })
+        .withPropertyName("stringFiles")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("zenezing.composeResourcesDir", composeResourcesPath.path)
 }

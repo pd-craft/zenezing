@@ -13,14 +13,14 @@
         "reverb.mix": 30,
         "chorus.rate": 0.6505155,
         "chorus.depth": 96.726776,
-        "compressor.amount": 20.347408,
         "compressor.release": 179.39075,
-        "input.volume_min": -8
+        "input.volume_min": -8,
+        "master.volume": -6.9977226
       },
       "gestures": {
         "up": { "target": "space" },
         "down": { "target": "space" },
-        "left": { "target": "crunch" },
+        "left": { "target": "crunch", "amount": 33 },
         "right": { "target": "magic" }
       }
     },
@@ -33,7 +33,8 @@
         "filter.resonance": 16.864536,
         "input.volume_min": -27,
         "input.damping_curve": "hold_two_thirds",
-        "input.choke": 1120.3636
+        "input.choke": 1120.3636,
+        "master.volume": -2.5105438
       },
       "gestures": {
         "up": { "target": "space" },
@@ -73,9 +74,9 @@
         "chorus.rate": 0.91225624,
         "chorus.depth": 51.296246,
         "eq.out.treble": 0,
-        "input.volume_min": -26
+        "input.volume_min": -26,
+        "master.volume": -0.596962
       },
-      "visibleFxTabs": ["shape", "gestures"],
       "gestures": {
         "up": { "target": "space" },
         "down": { "target": "tone" },

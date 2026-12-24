@@ -37,14 +37,14 @@ abstract class CopySamplesTask : DefaultTask() {
     }
 }
 
-// The owner's Stage images are local only: the git-ignored `stage-images-local/` at the repo root is never committed (this repository
-// is public). When it holds `<StageBackground.wireKey>.jpg` files they are copied into generated assets under `stage-images/`
-// (`AndroidStageImages.STAGE_IMAGE_DIR`) and named in `BuildConfig.STAGE_IMAGES`; without the dir the app builds with no images and
-// Settings offers none.
-abstract class CopyStageImagesTask : DefaultTask() {
+// Copies single files into one directory of a generated asset or resource root.
+abstract class CopyFilesTask : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val images: ConfigurableFileCollection
+    abstract val files: ConfigurableFileCollection
+
+    @get:Input
+    abstract val directoryName: Property<String>
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -56,8 +56,8 @@ abstract class CopyStageImagesTask : DefaultTask() {
     fun copy() {
         fileSystem.delete { delete(outputDir) }
         fileSystem.copy {
-            from(images)
-            into(outputDir.dir("stage-images"))
+            from(files)
+            into(outputDir.dir(directoryName))
         }
     }
 }
@@ -92,14 +92,29 @@ val copySamples = tasks.register<CopySamplesTask>("copySamples") {
     samplesDirPath?.let { samplesDir.set(rootProject.layout.projectDirectory.dir(it)) }
 }
 
-val copyStageImages = tasks.register<CopyStageImagesTask>("copyStageImages") {
-    images.from(stageImageFiles)
+// The owner's Stage images are local only: the git-ignored `stage-images-local/` at the repo root is never committed (this repository
+// is public). When it holds `<StageBackground.wireKey>.jpg` files they are copied into generated assets under `stage-images/`
+// (`AndroidStageImages.STAGE_IMAGE_DIR`) and named in `BuildConfig.STAGE_IMAGES`; without the dir the app builds with no images and
+// Settings offers none.
+val copyStageImages = tasks.register<CopyFilesTask>("copyStageImages") {
+    files.from(stageImageFiles)
+    directoryName = "stage-images"
+}
+
+// The app's logo files as `@drawable/logo` and `@drawable/logo_background`, for the launcher icon
+// (`res/drawable/ic_launcher_foreground.xml`, `ic_launcher_background.xml`): Compose packs its own copies as assets, which a
+// launcher cannot read. Without the files the resource link fails.
+val copyLogo = tasks.register<CopyFilesTask>("copyLogo") {
+    val drawables = rootProject.file("composeApp/src/commonMain/composeResources/drawable")
+    files.from(drawables.resolve("logo.xml"), drawables.resolve("logo_background.xml"))
+    directoryName = "drawable"
 }
 
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(copySamples, CopySamplesTask::outputDir)
-        variant.sources.assets?.addGeneratedSourceDirectory(copyStageImages, CopyStageImagesTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(copyStageImages, CopyFilesTask::outputDir)
+        variant.sources.res?.addGeneratedSourceDirectory(copyLogo, CopyFilesTask::outputDir)
         // A package task (APK or bundle) runs both host suites first: a broken shipped file or sample stops the build here.
         val packageName = variant.name.replaceFirstChar { it.uppercaseChar() }
         tasks.named { it == "package$packageName" || it == "package${packageName}Bundle" }.configureEach {
@@ -138,7 +153,7 @@ android {
         // Start extras, the action log and (from the trace step) the trace: debug and measure builds only.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
         buildConfigField("String", "COMMIT", "\"$gitCommit\"")
-        // The Stage image files this build carries (CopyStageImagesTask), for AndroidStageImages.
+        // The Stage image files this build carries (copyStageImages), for AndroidStageImages.
         buildConfigField("String[]", "STAGE_IMAGES", stageImageFiles.joinToString(",", "{", "}") { "\"${it.name}\"" })
         // Oboe's prefab package is built against the shared C++ runtime.
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
@@ -181,6 +196,13 @@ android {
             matchingFallbacks += "release"
         }
     }
+
+    // Play installs every language: Settings' language choice may name one the phone does not use, and a language split would leave out
+    // its Android strings (the shell's and Material's; the Compose ones are assets, which are never split).
+    bundle { language { enableSplit = false } }
+
+    // The demo recorder is in the debug sources alone; measure shares the release build's empty one.
+    sourceSets.named("measure") { kotlin.directories.add("src/release/kotlin") }
 
     // One lint run for the app and the KMP modules it depends on; findings already in the tree are in the baseline.
     // AGP 9.5.3 analyses only the KMP modules' host tests, not their main code (no lintAnalyze task for it,

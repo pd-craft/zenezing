@@ -111,6 +111,7 @@ class StateProblemsTests {
             "macroStrengths" to ByType { MacroStrengths.FULL.with(Effect.Delay, Float.NaN) },
             "gesture" to Checked(touching(x = Float.NaN)),
             "celebration" to Needless("a count that only grows from 0"),
+            "demoPlaying" to Checked(valid.withDemoPlaying(true)),
             "playView" to Checked(valid.withSettings(Settings(showPro = false)).withPlayView(PlayView.Pro)),
         )
 

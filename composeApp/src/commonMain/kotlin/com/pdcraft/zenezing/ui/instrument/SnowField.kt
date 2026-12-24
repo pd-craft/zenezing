@@ -25,8 +25,6 @@ class SnowField(val capacity: Int, val seed: Int) {
     private var nextSerial = 0
     private var lastStartNs = 0L
     private var started = false
-    private var lastHitStartNs = 0L
-    private var hitStarted = false
 
     // The snow's area, set on a size change: its height, its density, the theme's flake size and the mound's top, in px.
     private var heightPx = 0f
@@ -71,11 +69,9 @@ class SnowField(val capacity: Int, val seed: Int) {
         }
     }
 
-    /** A played hit at [nowNs], [cycleHits] since the last celebration: starts a flake unless one did less than a hit flake's gap ago. */
+    /** A played hit at [nowNs], [cycleHits] since the last celebration: starts a flake. */
     fun hit(nowNs: Long, cycleHits: Long) {
-        if (heightPx <= 0f || hitStarted && nowNs - lastHitStartNs < HIT_GAP_NS) return
-        lastHitStartNs = nowNs
-        hitStarted = true
+        if (heightPx <= 0f) return
         start(nowNs, cycleHits, byHit = true)
     }
 
@@ -149,6 +145,5 @@ class SnowField(val capacity: Int, val seed: Int) {
 
     private companion object {
         val FADE_NS = millisToNanos(FestiveRules.FLAKE_FADE_MS)
-        val HIT_GAP_NS = secondsToNanos(1f / FestiveRules.HIT_FLAKES_PER_S)
     }
 }

@@ -86,6 +86,17 @@ class PadLayoutTests {
         assertNear((cell - 20f) * 2f / sqrt(3f), gapped.padHeight, "gapped height")
     }
 
+    // The canvas has no size until its first layout pass, and the first frame is drawn with that layout.
+    @Test
+    fun Layout_CanvasOfNoSizeGivesPadsOfNoSize() {
+        for (mode in PadLayoutMode.entries) {
+            val layout = padLayout(width = 0f, height = 0f, gap = GAP, mode = mode)
+            assertEquals(0f, layout.padWidth, "$mode width")
+            assertEquals(0f, layout.padHeight, "$mode height")
+            assertTrue(layout.hexShoulder in 0f..1f, "$mode shoulder ${layout.hexShoulder}")
+        }
+    }
+
     // WickiFull on 1080 × 996 (a portrait phone, full width): the 7-cell rows fill the width (cells 154.29 px apart); rows 193.03 px
     // apart fill the height, the outer rows' tips 111.93 px from the edge; the straight sides reach 81.10 px from the centre (0.7246 of
     // the tip). Regular would be 0.5: the hexagons grow taller by longer sides and flatter ends.

@@ -6,7 +6,7 @@
     <string name="bank_xylophone">Xylophone</string>
     <string name="bank_tubular_bells">Tubular Bells</string>
     <string name="bank_hand_chimes">Hand Chimes</string>
-    <string name="bank_tubular_glockenspiel">Tubular Glockenspiel</string>
+    <string name="bank_tubular_glockenspiel">Tinkle</string>
     <string name="bank_kit_bells">Jingle Kit</string>
     <string name="bank_recorder">Recorders</string>
     <string name="bank_harmonica">Harmonica</string>
@@ -16,7 +16,7 @@
     <string name="bank_cello">Cello Section</string>
     <string name="bank_trombone">Old Trombone</string>
     <string name="bank_kit_fun">Fun Kit</string>
-    <string name="preset_default_name">Preset %1$s</string>
+    <string name="preset_default_name">Sound %1$s</string>
     <string name="fx_pitch_title">Pitch</string>
     <string name="fx_delay_title">Delay</string>
     <string name="fx_reverb_title">Reverb</string>
@@ -44,7 +44,7 @@
     <string name="fx_reverb_hint">Places the notes in a room, hall, cave, or frozen tail.</string>
     <string name="fx_output_eq_hint">Shapes the whole sound after Reverb.</string>
     <string name="fx_compressor_hint">Evens out loud and soft notes with auto make-up.</string>
-    <string name="fx_output_hint">Volume saves in presets; Low Cut and Limiter stay with this phone.</string>
+    <string name="fx_output_hint">Volume saves with the Sound; Low Cut and Limiter stay with this phone.</string>
     <string name="chip_room">Room</string>
     <string name="chip_hall">Hall</string>
     <string name="chip_cave">Cave</string>
@@ -168,7 +168,9 @@
     <string name="macro_tone">Tone</string>
     <string name="instrument_settings_button">Settings</string>
     <string name="instrument_pads_button">Pads</string>
-    <string name="view_stage">Stage</string>
+    <string name="view_stage">Zing</string>
+    <!-- The rest of view_stage: the logo stands as its first letter. -->
+    <string name="view_stage_after_logo">ing</string>
     <string name="celebration_banner_merry">Merry Christmas!</string>
     <string name="celebration_banner_ho">Ho ho ho!</string>
     <string name="celebration_banner_snow">Let it snow!</string>
@@ -191,6 +193,10 @@
     <string name="settings_theme_dark">Studio Dark</string>
     <string name="settings_theme_light">Studio Light</string>
     <string name="settings_theme_christmas">Christmas</string>
+    <string name="settings_language_label">Language</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_language_hungarian">Magyar</string>
+    <string name="settings_language_english">English</string>
     <string name="settings_velocity_label">Velocity range · this phone</string>
     <string name="settings_velocity_hint">Bottom of pad plays min, top plays max. Set both equal for fixed velocity.</string>
     <string name="settings_velocity_range_value">%1$s – %2$s</string>
@@ -229,7 +235,10 @@
     <string name="settings_sparkles_label">Sparkles (festive look)</string>
     <string name="settings_full_screen_snow_label">Full-screen snow</string>
     <string name="settings_full_screen_snow_hint">Snow over the whole window uses more CPU.</string>
-    <string name="settings_stage_background_label">Stage background</string>
+    <string name="settings_snow_mode_label">Snowflakes</string>
+    <string name="settings_snow_mode_every_hit">Every hit</string>
+    <string name="settings_snow_mode_hits_and_steady">Hits + steady snow</string>
+    <string name="settings_stage_background_label">Background picture</string>
     <string name="settings_stage_background_drawn">Drawn</string>
     <string name="settings_stage_background_painted_village">Painted village</string>
     <string name="settings_stage_background_moonlit_cabin">Moonlit cabin</string>
@@ -237,6 +246,7 @@
     <string name="settings_animation_rate_hint">Effects, snow and the gesture overlay. Lower uses less CPU and battery; higher looks smoother.</string>
     <string name="settings_cpu_readout_label">CPU readout</string>
     <string name="instrument_cpu_readout">CPU %1$s % · audio %2$s %</string>
+    <string name="settings_help_caption">How to play, and what to do if the sound crackles</string>
     <string name="settings_about_label">About</string>
     <string name="settings_about_caption">Version and licences</string>
     <string name="settings_reset_current_label">Reset this Sound</string>
@@ -245,11 +255,15 @@
     <string name="settings_reset_all_label">Reset all Sounds</string>
     <string name="settings_reset_all_title">Reset all Sounds?</string>
     <string name="settings_reset_all_text">Every Sound goes back to its factory values. Your own Sounds are deleted.</string>
+    <string name="settings_factory_reset_label">Factory reset</string>
+    <string name="settings_factory_reset_title">Reset everything?</string>
+    <string name="settings_factory_reset_text">Every setting and Sound goes back to its factory value. Your own Sounds are deleted. This cannot be undone.</string>
     <string name="settings_export_state_label">Export state</string>
     <string name="settings_import_state_label">Import state</string>
+    <string name="settings_developer_title">Developer mode</string>
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s (%2$s)</string>
-    <string name="about_dedication">Zenezing is a Christmas present, wrapped with love for my family, my friends and everyone who loves music, and most of all for my wife: a thank-you for her patience and support.\nThere are no ads and no costs, and nothing ever leaves your phone. All you need is your phone and a little holiday spirit.\nHappy playing!</string>
+    <string name="about_dedication">Zenezing is a Christmas present. With love to my family, my friends and everyone who loves music. Most of all to my wife, with thanks for her patience and support.\nNo ads, no costs, no hidden tricks. Your data stays with you. All you need is your phone and a little holiday spirit.\nHappy playing!</string>
     <string name="about_signature_greeting">Boldog karácsonyt!</string>
     <string name="about_signature_name">— Peti</string>
     <string name="about_licences_heading">Zenezing licence</string>
@@ -261,4 +275,22 @@
     <string name="about_sounds_body">The sounds come from two free collections by Versilian Studios / Sam Gossner, both CC0 1.0 (public domain).\nVSCO 2 Community Edition: https://github.com/sgossner/VSCO-2-CE (homepage: https://versilian-studios.com/vsco-community/)\nVersilian Community Sample Library (VCSL): https://github.com/sgossner/VCSL</string>
     <string name="about_third_party_title">Third-party licences</string>
     <string name="about_third_party_heading">Software</string>
+    <string name="help_title">Help</string>
+    <string name="demo_play">Play the demo song</string>
+    <string name="demo_stop">Stop the demo song</string>
+    <string name="help_demo_title">Listen first</string>
+    <string name="help_demo_body">A short song shows you how the pads and slides sound.</string>
+    <string name="help_demo_other_layout">To hear it, choose the 3\u00A0×\u00A03 pads with the grid button at the top.</string>
+    <string name="help_playing_title">Playing the pads</string>
+    <string name="help_playing_body">Tap the pads, with several fingers at once if you like. Tap near the top of a pad for a loud note, near the bottom for a soft one. Pressing harder makes no difference.</string>
+    <string name="help_slides_title">Sliding on a pad</string>
+    <string name="help_slides_body">Keep your finger on a pad and slide it up, down, left or right: the sound changes, and stays that way until you touch a pad again. Up adds echo and space; the other directions depend on the Sound. You can change all four in the Pro view, under Gestures.</string>
+    <string name="help_sounds_title">Sounds and favourites</string>
+    <string name="help_sounds_body">The buttons with instrument names are your favourite Sounds: tap one to switch to it. To give it another instrument, tap Instrument in the Quick view; the app remembers your choice. To get the original back, use Reset this Sound in Settings.</string>
+    <string name="help_views_title">Zing, Quick and Pro</string>
+    <string name="help_views_body">Zing is just for playing. Quick keeps a few controls at hand, and Pro has all the effects; tap the eye next to one to show or hide it in Quick. Pro is off at first; you can turn Quick and Pro on or off in Settings.</string>
+    <string name="help_dropouts_title">If the sound crackles</string>
+    <string name="help_dropouts_body">Give your phone less to do: turn on airplane mode, and use focus mode to pause your other apps, so they rest in the background too. Turn battery saver off too. In the Pro view, turn off the effects you don’t need. Lowering Animation rate in Settings helps too. If you use the Christmas theme, keep Full-screen snow off.</string>
+    <string name="help_bluetooth_title">If the sound comes late</string>
+    <string name="help_bluetooth_body">Bluetooth headphones and speakers play every note a little late. It’s the Bluetooth connection, not you. Play through the phone’s own speaker or wired headphones instead.</string>
 </resources>

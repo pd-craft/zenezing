@@ -152,6 +152,8 @@ class FestiveFrameAllocationTests {
         }
     }
 
+    // Every played hit starts its flake (SnowMode.EveryHit, the default): the snow's frame step on a full field,
+    // which drops the hits' flakes it has no slot for.
     @Test
     fun EffectFrames_AllocateNothingAfterWarmUp() {
         threads.currentThreadAllocatedBytes
@@ -168,7 +170,7 @@ class FestiveFrameAllocationTests {
         assertTrue(gridSteps > 0 && shownMs > 0f, "grid steps $gridSteps, hit clocks $shownMs")
         // Per frame: the glowing form, the halo, every sparkle, the flakes, the sleigh with its banner and its trail.
         val flakesShown = (0 until snow.capacity).count { snow.isUsed(it) }
-        assertTrue(flakesShown > FestiveRules.flakeTarget(TOTAL), "flakes $flakesShown")
+        assertEquals(snow.capacity, flakesShown, "a full field")
         assertTrue(scope.calls >= STEPS * (2 + FestiveRules.SPARKLE_MAX + flakesShown + 2 + stage.trailDots), "draw calls ${scope.calls}")
     }
 
@@ -268,7 +270,7 @@ class FestiveFrameAllocationTests {
         const val SHAPE_DRAWS = 8
         const val RING = 2f
         const val SEED = 7
-        const val SNOW_SLOTS = 64
+        const val SNOW_SLOTS = 96 // The layer's own: FestiveSnow.kt SNOW_SLOTS.
         const val TRAIL_DOTS = 64
         const val TRAIL_SPACING = 20f
         const val FINGER = 1L

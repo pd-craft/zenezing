@@ -90,9 +90,9 @@ class EngineHolder private constructor(
     private val scope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, failure -> onProgrammerError(failure) })
 
-    /** The loader: one background thread for file reads and decodes (bank loads). */
+    /** The loader: one background thread for file reads and decodes (bank loads, Stage images, the demo's take). */
     @Suppress("InjectDispatcher") // Composition root: EngineHolder is where dispatchers are created and injected.
-    private val loader = Dispatchers.IO.limitedParallelism(1, "loader")
+    internal val loader = Dispatchers.IO.limitedParallelism(1, "loader")
     @Suppress("ForbiddenMethodCall") // Platform clock boundary: feeds the monotonic clock into the pure store.
     private val clock = Clock { System.nanoTime() }
     private val engine = NativeAudioEngine.create(extras, BuildConfig.COMMIT)

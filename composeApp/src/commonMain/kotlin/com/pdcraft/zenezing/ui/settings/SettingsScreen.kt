@@ -11,10 +11,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
+import com.pdcraft.zenezing.domain.festive.SnowMode
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.settings.AnimationRate
+import com.pdcraft.zenezing.domain.settings.AppLanguage
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.touch.HitStrength
@@ -25,6 +27,7 @@ import com.pdcraft.zenezing.services.state.api.Layer
 import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
 import com.pdcraft.zenezing.services.state.api.ResetPreset
+import com.pdcraft.zenezing.services.state.api.ResetToFactory
 import com.pdcraft.zenezing.services.state.api.SetAnimationRate
 import com.pdcraft.zenezing.services.state.api.SetCpuReadout
 import com.pdcraft.zenezing.services.state.api.SetFormHits
@@ -32,12 +35,14 @@ import com.pdcraft.zenezing.services.state.api.SetFormInMs
 import com.pdcraft.zenezing.services.state.api.SetFormOutMs
 import com.pdcraft.zenezing.services.state.api.SetFullScreenSnow
 import com.pdcraft.zenezing.services.state.api.SetGestureSpan
+import com.pdcraft.zenezing.services.state.api.SetLanguage
 import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
+import com.pdcraft.zenezing.services.state.api.SetSnowMode
 import com.pdcraft.zenezing.services.state.api.SetSparkles
 import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
@@ -64,11 +69,13 @@ import com.pdcraft.zenezing.ui.resources.common_done
 import com.pdcraft.zenezing.ui.resources.common_off
 import com.pdcraft.zenezing.ui.resources.common_on
 import com.pdcraft.zenezing.ui.resources.common_reset
+import com.pdcraft.zenezing.ui.resources.help_title
 import com.pdcraft.zenezing.ui.resources.pad_layout_note_names
 import com.pdcraft.zenezing.ui.resources.settings_about_caption
 import com.pdcraft.zenezing.ui.resources.settings_about_label
-import com.pdcraft.zenezing.ui.resources.settings_cpu_readout_label
-import com.pdcraft.zenezing.ui.resources.settings_export_state_label
+import com.pdcraft.zenezing.ui.resources.settings_factory_reset_label
+import com.pdcraft.zenezing.ui.resources.settings_factory_reset_text
+import com.pdcraft.zenezing.ui.resources.settings_factory_reset_title
 import com.pdcraft.zenezing.ui.resources.settings_full_screen_snow_hint
 import com.pdcraft.zenezing.ui.resources.settings_full_screen_snow_label
 import com.pdcraft.zenezing.ui.resources.settings_gesture_span_extra_long
@@ -76,7 +83,7 @@ import com.pdcraft.zenezing.ui.resources.settings_gesture_span_label
 import com.pdcraft.zenezing.ui.resources.settings_gesture_span_long
 import com.pdcraft.zenezing.ui.resources.settings_gesture_span_medium
 import com.pdcraft.zenezing.ui.resources.settings_gesture_span_short
-import com.pdcraft.zenezing.ui.resources.settings_import_state_label
+import com.pdcraft.zenezing.ui.resources.settings_help_caption
 import com.pdcraft.zenezing.ui.resources.settings_layers_hint
 import com.pdcraft.zenezing.ui.resources.settings_layers_label
 import com.pdcraft.zenezing.ui.resources.settings_layers_loud_desc
@@ -94,7 +101,6 @@ import com.pdcraft.zenezing.ui.resources.settings_slide_effect_crosshair
 import com.pdcraft.zenezing.ui.resources.settings_slide_effect_label
 import com.pdcraft.zenezing.ui.resources.settings_slide_effect_magic_trail
 import com.pdcraft.zenezing.ui.resources.settings_slide_effect_off
-import com.pdcraft.zenezing.ui.resources.settings_sparkles_label
 import com.pdcraft.zenezing.ui.resources.settings_stage_background_drawn
 import com.pdcraft.zenezing.ui.resources.settings_stage_background_label
 import com.pdcraft.zenezing.ui.resources.settings_stage_background_moonlit_cabin
@@ -121,26 +127,24 @@ private const val LAYER_GAP = 1
 
 /**
  * Settings screen root: reads the settings slice from [state], passes values down, and turns callbacks into store actions;
- * [onPreviewNote] plays a velocity preview at a hit strength. [cpuReadoutAvailable] (debug and measure builds) shows the CPU readout's
- * switch; [stateFile] (debug and measure builds; null in release) shows the Export state and Import state rows. [stageImages] are the
- * owner's Stage images this build carries (empty: no Stage background row).
+ * [onPreviewNote] plays a velocity preview at a hit strength. [stateFile] (debug and measure builds; null in release) shows the
+ * developer block at the page's bottom. [stageImages] are the owner's Stage images this build carries (empty: no Stage background row).
  */
-@Suppress("LongParameterList") // The screen root's store, platform hooks and build-type flag.
+@Suppress("LongParameterList") // The screen root's store and platform hooks.
 @Composable
 fun SettingsScreen(
     state: State,
     dispatch: (Action) -> Unit,
     onPreviewNote: (strength: Int) -> Unit,
     uiLog: UiLog?,
-    padLayoutChoices: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    cpuReadoutAvailable: Boolean = false,
     stateFile: StateFileActions? = null,
     stageImages: List<StageBackground> = emptyList(),
 ) {
     SettingsContent(
         settings = state.settings,
         onTheme = { dispatch(SetTheme(it, ActionSource.User)) },
+        onLanguage = { dispatch(SetLanguage(it, ActionSource.User)) },
         onShowFxTabs = { dispatch(SetShowFxTabs(it, ActionSource.User)) },
         onShowPro = { dispatch(SetShowPro(it, ActionSource.User)) },
         onShowNoteLabels = { dispatch(SetShowNoteLabels(it, ActionSource.User)) },
@@ -155,6 +159,7 @@ fun SettingsScreen(
         onFormHits = { dispatch(SetFormHits(it, ActionSource.User)) },
         onSparkles = { dispatch(SetSparkles(it, ActionSource.User)) },
         onFullScreenSnow = { dispatch(SetFullScreenSnow(it, ActionSource.User)) },
+        onSnowMode = { dispatch(SetSnowMode(it, ActionSource.User)) },
         stageImages = stageImages,
         onStageBackground = { dispatch(SetStageBackground(it, ActionSource.User)) },
         onAnimationRate = { dispatch(SetAnimationRate(it, ActionSource.User)) },
@@ -162,25 +167,27 @@ fun SettingsScreen(
         onResetCurrent = { resettablePlayingSound(state)?.let { dispatch(ResetPreset(it.id, ActionSource.User)) } },
         resetAllShown = canResetAllSounds(state),
         onResetAll = { dispatch(ResetAllPresets(ActionSource.User)) },
-        onCpuReadout = if (cpuReadoutAvailable) ({ dispatch(SetCpuReadout(it, ActionSource.User)) }) else null,
+        onFactoryReset = { dispatch(ResetToFactory(ActionSource.User)) },
+        onCpuReadout = { dispatch(SetCpuReadout(it, ActionSource.User)) },
         stateFile = stateFile,
+        onHelp = { dispatch(OpenLayer(Layer.Help, ActionSource.User)) },
         onAbout = { dispatch(OpenLayer(Layer.About, ActionSource.User)) },
         onDone = { dispatch(Back(ActionSource.User)) },
         uiLog = uiLog,
-        padLayoutChoices = padLayoutChoices,
         modifier = modifier,
     )
 }
 
-@Suppress("LongParameterList", "LongMethod") // Internal stateless content composable for SettingsScreen and previews: a column of rows.
+// Internal stateless content composable for SettingsScreen and previews: a column of rows, some shown by a condition.
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun SettingsContent(
     settings: Settings,
     onTheme: (ThemeMode) -> Unit,
+    onLanguage: (AppLanguage) -> Unit,
     onShowFxTabs: (Boolean) -> Unit,
     onShowPro: (Boolean) -> Unit,
     onShowNoteLabels: (Boolean) -> Unit,
-    padLayoutChoices: @Composable () -> Unit,
     onVelocityRange: (min: Int, max: Int) -> Unit,
     onLayerStarts: (mediumFrom: Int, loudFrom: Int) -> Unit,
     onPreviewVelocity: (strength: Int) -> Unit,
@@ -192,6 +199,7 @@ internal fun SettingsContent(
     onFormHits: (Int) -> Unit,
     onSparkles: (Boolean) -> Unit,
     onFullScreenSnow: (Boolean) -> Unit,
+    onSnowMode: (SnowMode) -> Unit,
     // Empty hides the Stage background row (a build without the owner's images).
     stageImages: List<StageBackground>,
     onStageBackground: (StageBackground) -> Unit,
@@ -201,10 +209,11 @@ internal fun SettingsContent(
     onResetCurrent: () -> Unit,
     resetAllShown: Boolean,
     onResetAll: () -> Unit,
-    // Null hides the CPU readout's switch (release builds).
-    onCpuReadout: ((Boolean) -> Unit)?,
-    // Null hides the Export state and Import state rows (release builds).
+    onFactoryReset: () -> Unit,
+    onCpuReadout: (Boolean) -> Unit,
+    // Developer mode, the debug and measure builds: shows the developer block at the page's bottom; null in release hides it.
     stateFile: StateFileActions?,
+    onHelp: () -> Unit,
     onAbout: () -> Unit,
     onDone: () -> Unit,
     uiLog: UiLog?,
@@ -255,6 +264,19 @@ internal fun SettingsContent(
                 onDismiss = { pendingReset = null },
                 confirmModifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsResetConfirm"),
             )
+        } else if (pending == PendingReset.Factory) {
+            ConfirmDialog(
+                title = shown(stringResource(Res.string.settings_factory_reset_title)),
+                text = shown(stringResource(Res.string.settings_factory_reset_text)),
+                confirmText = shown(stringResource(Res.string.common_reset)),
+                cancelText = shown(stringResource(Res.string.common_cancel)),
+                onConfirm = {
+                    pendingReset = null
+                    onFactoryReset()
+                },
+                onDismiss = { pendingReset = null },
+                confirmModifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsResetConfirm"),
+            )
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             SegmentedRow(
@@ -265,29 +287,10 @@ internal fun SettingsContent(
                 modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsTheme"),
             )
             Divider()
-            // The festive effects' rows under the theme, only where the theme draws them (owner 2026-12-18).
-            val theme = AppTheme.values
-            if (theme.padSkin != null) {
-                PadShapeRows(
-                    settings.padShape,
-                    settings.formInMs,
-                    settings.formOutMs,
-                    settings.formHits,
-                    onPadShape,
-                    onFormInMs,
-                    onFormOutMs,
-                    onFormHits,
-                    uiLog,
-                    shown,
-                )
-                Divider()
-            }
-            if (theme.hitEffect != null) {
-                OnOffRow(Res.string.settings_sparkles_label, settings.sparkles, onSparkles, uiLog, "settingsSparkles", shown)
-                Divider()
-            }
+            LanguageRow(settings.language, onLanguage, uiLog, shown)
+            Divider()
             // Only where the theme has a Stage: the snow is the Stage's festive effect (the Stage scene's area or the whole window).
-            if (theme.stage != null) {
+            if (AppTheme.values.stage != null) {
                 OnOffRow(
                     Res.string.settings_full_screen_snow_label,
                     settings.fullScreenSnow,
@@ -297,6 +300,8 @@ internal fun SettingsContent(
                     shown,
                     hint = shown(stringResource(Res.string.settings_full_screen_snow_hint)),
                 )
+                Divider()
+                SnowModeRow(settings.snowMode, onSnowMode, uiLog, shown)
                 Divider()
                 if (stageImages.isNotEmpty()) {
                     StageBackgroundRow(settings.stageBackground, stageImages, onStageBackground, uiLog, shown)
@@ -309,8 +314,6 @@ internal fun SettingsContent(
             Divider()
             // The same setting as the pad layout picker's switch, so it is found without opening the picker (owner 2026-12-17).
             OnOffRow(Res.string.pad_layout_note_names, settings.showNoteLabels, onShowNoteLabels, uiLog, "settingsNoteNames", shown)
-            Divider()
-            padLayoutChoices()
             Divider()
             RangeSliderRow(
                 label = shown(stringResource(Res.string.settings_velocity_label)),
@@ -334,12 +337,6 @@ internal fun SettingsContent(
             Divider()
             GestureSpanRow(settings.gestureSpan, onGestureSpan, uiLog, shown)
             Divider()
-            SlideEffectRow(settings.slideEffect, onSlideEffect, uiLog, shown)
-            Divider()
-            if (onCpuReadout != null) {
-                OnOffRow(Res.string.settings_cpu_readout_label, settings.cpuReadout, onCpuReadout, uiLog, "settingsCpuReadout", shown)
-                Divider()
-            }
             AnimationRateRow(
                 settings.animationRate,
                 onAnimationRate,
@@ -363,33 +360,47 @@ internal fun SettingsContent(
                 )
                 Divider()
             }
-            if (stateFile != null) {
-                ActionRow(
-                    text = shown(stringResource(Res.string.settings_export_state_label)),
-                    onClick = stateFile.onExport,
-                    modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsExportState"),
-                )
-                Divider()
-                ActionRow(
-                    text = shown(stringResource(Res.string.settings_import_state_label)),
-                    onClick = stateFile.onImport,
-                    modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsImportState"),
-                )
-                Divider()
-            }
+            ActionRow(
+                text = shown(stringResource(Res.string.settings_factory_reset_label)),
+                onClick = { pendingReset = PendingReset.Factory },
+                modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsFactoryReset"),
+            )
+            Divider()
+            NavRow(
+                label = shown(stringResource(Res.string.help_title)),
+                caption = shown(stringResource(Res.string.settings_help_caption)),
+                onClick = onHelp,
+                modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsHelp"),
+            )
+            Divider()
             NavRow(
                 label = shown(stringResource(Res.string.settings_about_label)),
                 caption = shown(stringResource(Res.string.settings_about_caption)),
                 onClick = onAbout,
                 modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsAbout"),
             )
+            if (stateFile != null) {
+                DeveloperRows(
+                    settings = settings,
+                    onPadShape = onPadShape,
+                    onFormInMs = onFormInMs,
+                    onFormOutMs = onFormOutMs,
+                    onFormHits = onFormHits,
+                    onSparkles = onSparkles,
+                    onSlideEffect = onSlideEffect,
+                    onCpuReadout = onCpuReadout,
+                    stateFile = stateFile,
+                    uiLog = uiLog,
+                    shown = shown,
+                )
+            }
         }
     }
 }
 
 @Composable
 @Suppress("LongParameterList") // The row's value, callback and log target, and the preview's text hook.
-private fun OnOffRow(
+internal fun OnOffRow(
     label: StringResource,
     on: Boolean,
     onChange: (Boolean) -> Unit,
@@ -429,7 +440,7 @@ private fun GestureSpanRow(span: GestureSpan, onGestureSpan: (GestureSpan) -> Un
 }
 
 @Composable
-private fun SlideEffectRow(effect: SlideEffect, onSlideEffect: (SlideEffect) -> Unit, uiLog: UiLog?, shown: (String) -> String) {
+internal fun SlideEffectRow(effect: SlideEffect, onSlideEffect: (SlideEffect) -> Unit, uiLog: UiLog?, shown: (String) -> String) {
     val effects = SlideEffect.entries
     SegmentedRow(
         label = shown(stringResource(Res.string.settings_slide_effect_label)),
@@ -481,7 +492,7 @@ private fun stageBackgroundName(background: StageBackground): StringResource =
     }
 
 /** Which Reset confirm is open; the screen keeps it, the store does not. */
-private enum class PendingReset { Current, All }
+private enum class PendingReset { Current, All, Factory }
 
 // The medium and loud layer starts on the velocity scale; releasing a thumb plays the centre pad at that start, so its sample sounds.
 @Composable

@@ -29,10 +29,10 @@ data class HitEnvelope(val formInMs: Int, val formOutMs: Int) {
         // and 3 s).
         const val FORM_IN_MIN_MS = 0
         const val FORM_IN_MAX_MS = 3_000
-        const val FORM_IN_DEFAULT_MS = 1_200
+        const val FORM_IN_DEFAULT_MS = 720
         const val FORM_OUT_MIN_MS = 50
         const val FORM_OUT_MAX_MS = 3_000
-        const val FORM_OUT_DEFAULT_MS = 3_000
+        const val FORM_OUT_DEFAULT_MS = 1_850
 
         fun clampFormInMs(ms: Int): Int = ms.coerceIn(FORM_IN_MIN_MS, FORM_IN_MAX_MS)
 

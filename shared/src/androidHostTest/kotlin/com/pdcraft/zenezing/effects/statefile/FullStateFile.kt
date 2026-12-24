@@ -11,11 +11,13 @@ internal val FULL_STATE_FILE: String =
       "version": 2,
       "settings": {
         "play.velocity_max": 110, "play.velocity_min": 25, "play.layer_medium_from": 30, "play.layer_loud_from": 100,
-        "play.pad_layout": "wicki_full", "play.gesture_span": "long",
+        "play.pad_layout": "wicki_full", "play.gesture_span": "long", "play.demo_played": true,
+        "app.language": "hu",
         "look.theme": "light", "look.note_labels": true, "look.slide_effect": "crosshair", "look.animation_hz": 90,
-        "look.show_fx_tabs": false, "look.show_pro": false,
+        "look.show_fx_tabs": false, "look.show_pro": true,
         "festive.pad_shape": "pop", "festive.form_in_ms": 350, "festive.form_out_ms": 2400, "festive.form_hits": 7,
-        "festive.sparkles": true, "festive.snow_full_screen": true, "festive.stage_background": "drawn",
+        "festive.sparkles": true, "festive.snow_full_screen": true, "festive.snow_mode": "hits_and_background",
+        "festive.stage_background": "drawn",
         "debug.cpu_readout": true
       },
       "phoneRows": { "output.lowcut": "on", "output.limiter": "minus_3_db" },

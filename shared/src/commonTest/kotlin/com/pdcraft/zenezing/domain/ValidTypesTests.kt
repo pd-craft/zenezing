@@ -4,6 +4,11 @@ import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.MacroStrengths
+import com.pdcraft.zenezing.domain.demo.DemoLayout
+import com.pdcraft.zenezing.domain.demo.DemoTake
+import com.pdcraft.zenezing.domain.demo.DemoTakeTouch
+import com.pdcraft.zenezing.domain.demo.FINGER_COUNT
+import com.pdcraft.zenezing.domain.demo.MAX_TAKE_MS
 import com.pdcraft.zenezing.domain.gesture.GestureMath
 import com.pdcraft.zenezing.domain.gesture.GestureRelease
 import com.pdcraft.zenezing.domain.gesture.GestureSlot
@@ -136,5 +141,22 @@ class ValidTypesTests {
             refused("form out $value") { settings.copy(formOutMs = value) }
             refused("form hits $value") { settings.copy(formHits = value) }
         }
+    }
+
+    @Test
+    fun DemoTake_WithinItsLimits() {
+        val touch = DemoTakeTouch(downMs = 0, finger = 0, pad = 0, xFraction = 0f, yFraction = 1f, holdMs = 1, moves = emptyList())
+        assertEquals(1, DemoTake(listOf(touch)).touches.size)
+        refused("finger") { DemoTake(listOf(touch.copy(finger = FINGER_COUNT))) }
+        refused("pad") { DemoTake(listOf(touch.copy(pad = 9))) }
+        refused("place") { DemoTake(listOf(touch.copy(xFraction = Float.NaN))) }
+        refused("hold") { DemoTake(listOf(touch.copy(holdMs = 0))) }
+        refused("lift after the limit") { DemoTake(listOf(touch.copy(downMs = MAX_TAKE_MS))) }
+        refused("finger down twice") { DemoTake(listOf(touch, touch)) }
+    }
+
+    @Test
+    fun DemoLayout_NinePadPlaces() {
+        refused("pads") { DemoLayout(padLeftPx = listOf(0f), padTopPx = listOf(0f), padWidthPx = 1f, padHeightPx = 1f, pxPerDp = 1f) }
     }
 }

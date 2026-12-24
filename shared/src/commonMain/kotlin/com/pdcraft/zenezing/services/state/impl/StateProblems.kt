@@ -11,6 +11,7 @@ import com.pdcraft.zenezing.services.state.api.GestureState
 import com.pdcraft.zenezing.services.state.api.Lane
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.currentBankId
+import com.pdcraft.zenezing.services.state.api.demoMayPlay
 import com.pdcraft.zenezing.services.state.api.isShownBy
 import kotlin.math.abs
 
@@ -32,8 +33,13 @@ internal fun stateProblems(state: State, before: State? = null): List<String> {
     if (factory != null && factory !== before?.presets?.factory) addSoundProblems(factory, state.rows, problems)
     if (libraryChanged || state.bank !== before?.bank || state.engineBank !== before.engineBank) addBankProblems(state, problems)
     if (state.gesture !== before?.gesture) addGestureProblems(state.gesture, problems)
-    if (!state.playView.isShownBy(state.settings)) problems.add("${state.playView} on screen, but the settings hide it")
+    addPlayScreenProblems(state, problems)
     return problems
+}
+
+private fun addPlayScreenProblems(state: State, problems: MutableList<String>) {
+    if (!state.playView.isShownBy(state.settings)) problems.add("${state.playView} on screen, but the settings hide it")
+    if (state.demoPlaying && !demoMayPlay(state)) problems.add("a demo plays without the bare Stage, its layout or a playing bank")
 }
 
 private fun addValueProblems(state: State, problems: MutableList<String>) {

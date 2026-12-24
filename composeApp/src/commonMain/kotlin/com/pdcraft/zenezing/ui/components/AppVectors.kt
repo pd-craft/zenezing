@@ -37,6 +37,8 @@ private const val EYE_PUPIL = "M9 12 A3 3 0 1 0 15 12 A3 3 0 1 0 9 12 Z"
 private const val EYE_SLASH = "M4.5 19.5 L19.5 4.5"
 private const val CHEVRON_RIGHT = "M9.5 6 L15.5 12 L9.5 18"
 private const val CHEVRON_DOWN = "M6 9.5 L12 15.5 L18 9.5"
+private const val PLAY = "M8.5 5.5 L18.5 12 L8.5 18.5 Z"
+private const val STOP = "M7 7 H17 V17 H7 Z"
 private const val GRID_3X3_FRAME =
     "M5.5 3.5 H18.5 Q20.5 3.5 20.5 5.5 V18.5 Q20.5 20.5 18.5 20.5 H5.5 Q3.5 20.5 3.5 18.5 V5.5 Q3.5 3.5 5.5 3.5 Z"
 private const val GRID_3X3_LINES = "M9.17 3.5 V20.5 M14.83 3.5 V20.5 M3.5 9.17 H20.5 M3.5 14.83 H20.5"
@@ -67,6 +69,12 @@ internal val ChevronRightIcon: ImageVector = vectorArt("chevron-right", GLYPH_VI
 
 /** A chevron pointing down: a card open, a list open. */
 internal val ChevronDownIcon: ImageVector = vectorArt("chevron-down", GLYPH_VIEWPORT) { line(CHEVRON_DOWN) }
+
+/** A triangle pointing right: play. */
+internal val PlayIcon: ImageVector = vectorArt("play", GLYPH_VIEWPORT) { line(PLAY) }
+
+/** A square: stop. */
+internal val StopIcon: ImageVector = vectorArt("stop", GLYPH_VIEWPORT) { line(STOP) }
 
 /** The pad layout of a 3 × 3 grid of pads, the glyph of both rectangle layouts (3 × 3 and 15-pad) at this size. */
 internal val Grid3x3Icon: ImageVector =

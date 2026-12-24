@@ -31,7 +31,7 @@ class StateFileCodecTests {
 
     private val file =
         StateFile(
-            Settings(ThemeMode.Dark, padLayout = PadLayoutMode.WickiFull, animationRate = AnimationRate.Hz30, showPro = false),
+            Settings(ThemeMode.Dark, padLayout = PadLayoutMode.WickiFull, animationRate = AnimationRate.Hz30, showPro = true),
             phoneRows = mapOf("output.lowcut" to 1f, "output.limiter" to 0f),
             library = factory.with(edited).copy(activeId = edited.id),
         )

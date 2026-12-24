@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo (composeApp's composeResources/drawable/logo.xml, copied by the build) on the 108 dp icon layer. The inset is a
+    share of the layer, not dp, because launchers draw the layer at their own sizes. At 25.73 % the logo's square is 52.4 dp
+    wide and its mark reaches 30 dp from the centre, inside the 33 dp safe circle. androidApp/tools/app_icon.py reads the inset
+    here; LOGO_SHARE_OF_CIRCLE in composeApp's ui/components/LogoMark.kt follows it. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/logo"
+    android:inset="25.73%" />

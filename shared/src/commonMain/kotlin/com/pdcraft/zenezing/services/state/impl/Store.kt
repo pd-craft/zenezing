@@ -24,11 +24,13 @@ import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RenamePreset
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
 import com.pdcraft.zenezing.services.state.api.ResetPreset
+import com.pdcraft.zenezing.services.state.api.ResetToFactory
 import com.pdcraft.zenezing.services.state.api.ResultReleaser
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SelectPreset
 import com.pdcraft.zenezing.services.state.api.SetAnimationRate
 import com.pdcraft.zenezing.services.state.api.SetCpuReadout
+import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.SetFineTuneCents
 import com.pdcraft.zenezing.services.state.api.SetFxTabVisible
@@ -49,6 +51,7 @@ import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
+import com.pdcraft.zenezing.services.state.api.SetSnowMode
 import com.pdcraft.zenezing.services.state.api.SetSparkles
 import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
@@ -68,6 +71,7 @@ import com.pdcraft.zenezing.domain.festive.FestiveRules
 import com.pdcraft.zenezing.domain.pitch.NO_MIDI
 import com.pdcraft.zenezing.domain.touch.PadConfig
 import com.pdcraft.zenezing.domain.touch.PadIndex
+import com.pdcraft.zenezing.services.state.api.SetLanguage
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -473,7 +477,9 @@ private fun loggedValue(state: State, action: Action): Float =
         // Never logged: a hit changes no state.
         is PadHit -> Float.NaN
         is Celebrate -> state.celebration.toFloat()
+        is SetDemoPlaying -> if (state.demoPlaying) 1f else 0f
         is SetTheme -> state.settings.theme.ordinal.toFloat()
+        is SetLanguage -> state.settings.language.ordinal.toFloat()
         is SetVelocityRange -> (state.settings.minVelocity * VELOCITY_LOG_SCALE + state.settings.maxVelocity).toFloat()
         is SetLayerStarts -> (state.settings.mediumFrom * VELOCITY_LOG_SCALE + state.settings.loudFrom).toFloat()
         is SettingsLoaded -> state.settings.theme.ordinal.toFloat()
@@ -491,6 +497,7 @@ private fun loggedValue(state: State, action: Action): Float =
         is SetSparkles -> if (state.settings.sparkles) 1f else 0f
         is SetCpuReadout -> if (state.settings.cpuReadout) 1f else 0f
         is SetFullScreenSnow -> if (state.settings.fullScreenSnow) 1f else 0f
+        is SetSnowMode -> state.settings.snowMode.ordinal.toFloat()
         is SetStageBackground -> state.settings.stageBackground.ordinal.toFloat()
         is SetAnimationRate -> state.settings.animationRate.hz.toFloat()
         is SetSlideEffect -> state.settings.slideEffect.ordinal.toFloat()
@@ -498,7 +505,7 @@ private fun loggedValue(state: State, action: Action): Float =
         is SetOctave -> state.pitch.octave.toFloat()
         is SetFineTuneCents -> state.pitch.fineTuneCents.toFloat()
         is PresetsLoaded, is SelectPreset, is RenamePreset,
-        is DuplicatePreset, is DeletePreset, is ResetPreset, is ResetAllPresets, is StateImported,
+        is DuplicatePreset, is DeletePreset, is ResetPreset, is ResetAllPresets, is ResetToFactory, is StateImported,
         -> (state.presets.library?.presets?.size ?: 0).toFloat()
         is SetGestureSlot -> state.gestureSlots.of(action.direction).amount
         is SetMacro -> state.macros.of(action.macro)
@@ -519,10 +526,11 @@ private fun requestedValue(action: Action): Float =
         is SetTheme, is SetVelocityRange, is SettingsLoaded, is SetFxTabVisible, is SetShowFxTabs, is SetPadLayout, is SetShowNoteLabels,
         is SetLayerStarts,
         is SetTranspose, is SetOctave, is SetFineTuneCents, is PresetsLoaded, is SelectPreset,
-        is RenamePreset, is DuplicatePreset, is DeletePreset, is ResetPreset, is ResetAllPresets,
+        is RenamePreset, is DuplicatePreset, is DeletePreset, is ResetPreset, is ResetAllPresets, is ResetToFactory,
         is SetGestureSlot, is GestureStarted, is GestureMoved, is GestureEnded, is GestureTick, is SetGestureSpan,
         is SetPadShape, is SetFormInMs, is SetFormOutMs, is SetFormHits, is SetSparkles, is SetCpuReadout, is SetAnimationRate,
         is SetSlideEffect, is ShowView, is SetShowPro, is SetFullScreenSnow, is SetStageBackground, is StateImported,
+        is SetDemoPlaying, is SetSnowMode, is SetLanguage,
         -> Float.NaN
         is SetMacro -> action.position
         is SetMacroStrength -> action.percent

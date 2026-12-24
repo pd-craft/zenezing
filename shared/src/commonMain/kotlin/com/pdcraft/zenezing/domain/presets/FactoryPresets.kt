@@ -20,7 +20,7 @@ import com.pdcraft.zenezing.domain.json.JsonProblem
 import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.pitch.PitchState
 
-/** Bundled factory library: four pinned favourites, one bank each (owner's phone state, 2026-12-23). */
+/** Bundled factory library: four pinned favourites, one bank each (owner's phone state, 2026-12-24). */
 object FactoryPresets {
     const val ASSET_PATH = "presets/factory.v1.json"
 
@@ -70,15 +70,16 @@ object FactoryPresets {
                                 "reverb.mix" to 30f,
                                 "chorus.rate" to 0.6505155f,
                                 "chorus.depth" to 96.726776f,
-                                "compressor.amount" to 20.347408f,
                                 "compressor.release" to 179.39075f,
                                 "input.volume_min" to -8f,
+                                "master.volume" to -6.9977226f,
                             ),
                         visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                         pitch = PitchState(),
                         gestures =
                             GestureSlots.FACTORY.copy(
                                 down = GestureSlot(GestureTarget.MacroTarget(Macro.Space)),
+                                left = GestureSlot(GestureTarget.MacroTarget(Macro.Crunch), 33f),
                                 right = GestureSlot(GestureTarget.MacroTarget(Macro.Magic)),
                             ),
                     ),
@@ -94,6 +95,7 @@ object FactoryPresets {
                                 "input.volume_min" to -27f,
                                 "input.damping_curve" to DampingCurve.HoldTwoThirds.ordinal.toFloat(),
                                 "input.choke" to 1120.3636f,
+                                "master.volume" to -2.5105438f,
                             ),
                         visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                         pitch = PitchState(),
@@ -132,8 +134,9 @@ object FactoryPresets {
                                 "chorus.depth" to 51.296246f,
                                 "eq.out.treble" to 0f,
                                 "input.volume_min" to -26f,
+                                "master.volume" to -0.596962f,
                             ),
-                        visibleFxTabs = setOf(FxCardId.Shape, FxCardId.Gestures),
+                        visibleFxTabs = FxCardId.DEFAULT_VISIBLE,
                         pitch = PitchState(),
                         gestures =
                             GestureSlots.FACTORY.copy(

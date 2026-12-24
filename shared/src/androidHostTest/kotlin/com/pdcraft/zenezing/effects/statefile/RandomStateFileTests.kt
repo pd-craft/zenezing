@@ -274,7 +274,10 @@ private class RandomStates(private val random: Random, private val rows: List<Pa
             animationRate = entry(),
             showPro = random.nextBoolean(),
             fullScreenSnow = random.nextBoolean(),
+            snowMode = entry(),
             stageBackground = entry(),
+            demoPlayed = random.nextBoolean(),
+            language = entry(),
         )
     }
 

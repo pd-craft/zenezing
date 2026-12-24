@@ -24,11 +24,10 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The pad layouts by family with [current] chosen; each row is tagged `<rowTag>.<wireKey>`. The one place the layout names live. */
+/** The pad layouts by family with [current] chosen; each row is tagged `padLayoutRow.<wireKey>`. The one place the layout names live. */
 @Composable
 internal fun PadLayoutChoices(
     current: PadLayoutMode,
-    rowTag: String,
     uiLog: UiLog?,
     onPick: (PadLayoutMode) -> Unit,
     shown: (String) -> String = { it },
@@ -49,7 +48,7 @@ internal fun PadLayoutChoices(
                 selected = modes.indexOf(current),
                 onSelect = { onPick(modes[it]) },
                 modifier = Modifier.fillMaxWidth(),
-                itemModifier = { Modifier.uiTarget(line, "$rowTag.${modes[it].wireKey}") },
+                itemModifier = { Modifier.uiTarget(line, "padLayoutRow.${modes[it].wireKey}") },
             )
         }
     }

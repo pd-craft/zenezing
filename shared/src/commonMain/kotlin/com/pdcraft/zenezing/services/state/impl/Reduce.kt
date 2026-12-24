@@ -25,6 +25,7 @@ import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RenamePreset
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
 import com.pdcraft.zenezing.services.state.api.ResetPreset
+import com.pdcraft.zenezing.services.state.api.ResetToFactory
 import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SelectPreset
@@ -34,6 +35,7 @@ import com.pdcraft.zenezing.services.state.api.SetFxTabVisible
 import com.pdcraft.zenezing.services.state.api.SetGestureSlot
 import com.pdcraft.zenezing.services.state.api.SetAnimationRate
 import com.pdcraft.zenezing.services.state.api.SetCpuReadout
+import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
 import com.pdcraft.zenezing.services.state.api.SetFormHits
 import com.pdcraft.zenezing.services.state.api.SetFormInMs
 import com.pdcraft.zenezing.services.state.api.SetFormOutMs
@@ -50,6 +52,7 @@ import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
+import com.pdcraft.zenezing.services.state.api.SetSnowMode
 import com.pdcraft.zenezing.services.state.api.SetSparkles
 import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
@@ -61,6 +64,9 @@ import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.services.state.api.consumesBack
 import com.pdcraft.zenezing.services.state.api.currentBankId
+import com.pdcraft.zenezing.services.state.api.demoMayPlay
+import com.pdcraft.zenezing.services.state.api.hitsPlay
+import com.pdcraft.zenezing.services.state.api.isDemoLayout
 import com.pdcraft.zenezing.services.state.api.isShownBy
 import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
@@ -72,6 +78,7 @@ import com.pdcraft.zenezing.domain.festive.PadShapeStyle
 import com.pdcraft.zenezing.domain.pitch.PitchMath
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.touch.PadConfig
+import com.pdcraft.zenezing.services.state.api.SetLanguage
 
 /** Outcome of [reduce]; only [Applied] carries a new state, so a no-change or a rejection allocates nothing. */
 sealed interface Result {
@@ -82,9 +89,16 @@ sealed interface Result {
     data object Rejected : Result
 }
 
-/** The store's rules: pure, never writes [state]. */
-@Suppress("CyclomaticComplexMethod") // Exhaustive dispatch over sealed Action subtypes.
-fun reduce(state: State, action: Action): Result =
+/** The store's rules: pure, never writes [state]. An action that takes away what a playing demo needs ([demoMayPlay]) also stops it. */
+fun reduce(state: State, action: Action): Result {
+    val result = reduceAction(state, action)
+    // The first check ends it for every hit and move while no demo plays.
+    if (!state.demoPlaying || result !is Result.Applied || demoMayPlay(result.state)) return result
+    return Result.Applied(result.state.withDemoPlaying(false))
+}
+
+@Suppress("LongMethod", "CyclomaticComplexMethod") // Exhaustive dispatch over sealed Action subtypes.
+private fun reduceAction(state: State, action: Action): Result =
     when (action) {
         is SetParameter -> reduceParameter(state, action)
         is SetEffect -> reduceEffect(state, action)
@@ -102,7 +116,9 @@ fun reduce(state: State, action: Action): Result =
         is PadHit -> if (action.pad.value in 0 until PadConfig.MAX_PAD_COUNT) Result.NoChange else Result.Rejected
         is Celebrate ->
             if (action.index <= state.celebration) Result.NoChange else Result.Applied(state.withCelebration(action.index))
+        is SetDemoPlaying -> reduceDemoPlaying(state, action)
         is SetTheme -> reduceTheme(state, action)
+        is SetLanguage -> reduceSettings(state, state.settings.copy(language = action.language))
         is SetVelocityRange -> reduceVelocityRange(state, action)
         is SetLayerStarts -> reduceLayerStarts(state, action)
         is SettingsLoaded -> reduceSettingsLoaded(state, action)
@@ -120,6 +136,7 @@ fun reduce(state: State, action: Action): Result =
         is SetSparkles -> reduceSettings(state, state.settings.copy(sparkles = action.on))
         is SetCpuReadout -> reduceSettings(state, state.settings.copy(cpuReadout = action.on))
         is SetFullScreenSnow -> reduceSettings(state, state.settings.copy(fullScreenSnow = action.on))
+        is SetSnowMode -> reduceSettings(state, state.settings.copy(snowMode = action.mode))
         is SetStageBackground -> reduceSettings(state, state.settings.copy(stageBackground = action.background))
         is SetAnimationRate -> reduceSettings(state, state.settings.copy(animationRate = action.rate))
         is SetSlideEffect -> reduceSettings(state, state.settings.copy(slideEffect = action.effect))
@@ -131,6 +148,7 @@ fun reduce(state: State, action: Action): Result =
         is SelectPreset -> reduceSelectPreset(state, action)
         is ResetPreset -> reduceResetPreset(state, action)
         is ResetAllPresets -> reduceResetAllPresets(state)
+        is ResetToFactory -> reduceResetToFactory(state)
         is RenamePreset -> reduceRenamePreset(state, action)
         is DuplicatePreset -> reduceDuplicatePreset(state, action)
         is DeletePreset -> reduceDeletePreset(state, action)
@@ -313,6 +331,30 @@ private fun reduceBack(state: State): Result =
         !consumesBack(state) -> Result.NoChange
         state.layers.isNotEmpty() -> Result.Applied(state.withLayers(state.layers.dropLast(1)))
         else -> Result.Applied(state.withPlayView(PlayView.Stage))
+    }
+
+private fun reduceDemoPlaying(state: State, action: SetDemoPlaying): Result =
+    when {
+        !action.on -> reduceDemoOff(state)
+        state.demoPlaying -> Result.NoChange
+        !hitsPlay(state) || !isDemoLayout(state) -> Result.NoChange
+        else ->
+            Result.Applied(
+                state.withDemoPlaying(
+                    demoPlaying = true,
+                    settings = state.settings.copy(demoPlayed = true),
+                    layers = emptyList(),
+                    playView = PlayView.Stage,
+                ),
+            )
+    }
+
+private fun reduceDemoOff(state: State): Result =
+    when {
+        !state.settings.demoPlayed ->
+            Result.Applied(state.withDemoPlaying(demoPlaying = false, settings = state.settings.copy(demoPlayed = true)))
+        state.demoPlaying -> Result.Applied(state.withDemoPlaying(false))
+        else -> Result.NoChange
     }
 
 private fun reducePadLayout(state: State, action: SetPadLayout): Result =

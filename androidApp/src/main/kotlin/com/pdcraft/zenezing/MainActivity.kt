@@ -11,10 +11,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.SoundEffectOnInteraction
+import androidx.lifecycle.lifecycleScope
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
 import com.pdcraft.zenezing.ui.app.App
 import com.pdcraft.zenezing.ui.app.collectForViews
@@ -22,12 +25,16 @@ import com.pdcraft.zenezing.ui.markers.UiLog
 import com.pdcraft.zenezing.ui.settings.AppInfo
 import com.pdcraft.zenezing.ui.settings.StateFileActions
 import com.pdcraft.zenezing.ui.theme.WindowLook
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var holder: EngineHolder
 
     // Takes back what still waits for the start-up loads.
     private var stopWaiting: () -> Unit = {}
+
+    private lateinit var demo: DemoControl
 
     // Settings' Export state and Import state (debug and measure builds): the system pickers here, the file IO in the holder.
     private val exportState =
@@ -53,7 +60,8 @@ class MainActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         holder = EngineHolder.obtain(intent, applicationContext.assets, applicationContext.filesDir)
         holder.traceDisplay(this)
-        val uiLog = if (BuildConfig.DIAGNOSTICS) UiLog { Log.i(EngineHolder.TAG, it) } else null
+        demo = createDemo(isRecreated = savedInstanceState != null)
+        val uiLog = createUiLog()
         val appInfo =
             AppInfo(
                 appName = getString(R.string.app_name),
@@ -80,24 +88,62 @@ class MainActivity : ComponentActivity() {
                     // An instrument must not click on every tap; this silences the system click of Compose clickables app-wide.
                     SoundEffectOnInteraction(enabled = false) {
                         val state by holder.store.state.collectForViews()
-                        App(
-                            state = state,
-                            dispatch = holder.store::dispatch,
-                            notes = holder.notes,
-                            appInfo = appInfo,
-                            uiLog = uiLog,
-                            traceScreen = holder::traceScreen,
-                            traceFlash = holder.traceFlash,
-                            backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
-                            hits = holder.store.hits,
-                            windowLook = windowLook,
-                            cpuLoad = holder.cpuSampler?.readouts,
-                            stateFile = stateFile,
-                            stageImages = holder.stageImages,
-                        )
+                        ProvideLanguage(state.settings.language) {
+                            App(
+                                state = state,
+                                dispatch = holder.store::dispatch,
+                                notes = holder.notes,
+                                appInfo = appInfo,
+                                uiLog = uiLog,
+                                traceScreen = holder::traceScreen,
+                                traceFlash = holder.traceFlash,
+                                backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
+                                hits = holder.store.hits,
+                                windowLook = windowLook,
+                                cpuLoad = holder.cpuSampler?.readouts,
+                                stateFile = stateFile,
+                                stageImages = holder.stageImages,
+                                onDemoPads = demo::setPads,
+                                onDemoButtonDown = demo::onButtonDown,
+                            )
+                        }
+                        FollowDemo(demoPhase(state))
                     }
                 }
             }
+    }
+
+    @Composable
+    private fun FollowDemo(phase: DemoPhase) {
+        LaunchedEffect(phase) { demo.follow(phase) }
+    }
+
+    // Dispatchers.Main, not the scope's immediate one: a state's reader must not run inside the dispatch that made it.
+    @Suppress("InjectDispatcher") // The shell is where dispatchers are created.
+    private fun createDemo(isRecreated: Boolean): DemoControl {
+        val named = if (BuildConfig.DEBUG) namedTake(this) else null
+        val control =
+            DemoControl(window, holder.store.state, holder.store::dispatch, holder.loader, takeName = named?.name ?: DEMO_TAKE_ASSET) {
+                named?.inputStream() ?: assets.open(DEMO_TAKE_ASSET)
+            }
+        // Not again on an Activity re-created with the same intent.
+        if (named != null && !isRecreated) {
+            lifecycleScope.launch(Dispatchers.Main) {
+                control.startWhenReady()
+                logSlides(holder.store.state)
+            }
+        }
+        return control
+    }
+
+    private fun createUiLog(): UiLog? {
+        // Debug builds only, asked by the `demo_record` start extra; else null.
+        val recorderUiLine = startDemoRecorder(this)
+        if (!BuildConfig.DIAGNOSTICS) return null
+        return UiLog {
+            Log.i(EngineHolder.TAG, it)
+            recorderUiLine?.invoke(it)
+        }
     }
 
     private fun applyWindowLook(isDark: Boolean, pageColor: Color) {
@@ -113,7 +159,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showResult(@StringRes text: Int) {
-        Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+        val configuration = resources.configuration.inLanguage(holder.store.state.value.settings.language)
+        Toast.makeText(applicationContext, createConfigurationContext(configuration).getText(text), Toast.LENGTH_SHORT).show()
     }
 
     override fun onStart() {
@@ -124,10 +171,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        demo.setInFront(hasFocus)
         if (hasFocus) holder.renewCoresLater() else holder.endGesture()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Back without a focus change, which would tell it: the pause took it out of front.
+        demo.setInFront(hasWindowFocus())
+    }
+
     override fun onPause() {
+        demo.setInFront(false)
         holder.flushPersistenceSync()
         super.onPause()
     }

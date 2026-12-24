@@ -45,6 +45,8 @@ class State internal constructor(
     val celebration: Int = 0,
     /** The Play screen's view: Stage at start, never saved. */
     val playView: PlayView = PlayView.Stage,
+    /** The demo song plays ([SetDemoPlaying]); only on the bare Stage, the 3 × 3 layout and with a playing bank. Never saved. */
+    val demoPlaying: Boolean = false,
 ) {
     /** The value set for the row (by the user, a preset or the start state); what the engine gets is [output]. */
     fun base(id: ParameterId): Float = base[id.index]
@@ -62,19 +64,19 @@ class State internal constructor(
     internal fun with(base: FloatArray, lastOn: FloatArray = this.lastOn, presets: PresetState = this.presets): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withLayers(layers: List<Layer>): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withPlayView(playView: PlayView): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withBank(
@@ -84,67 +86,79 @@ class State internal constructor(
     ): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withSettings(settings: Settings, playView: PlayView = this.playView): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withSettingsAndBase(settings: Settings, base: FloatArray, playView: PlayView): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withVisibleFxTabs(visibleFxTabs: Set<FxCardId>, presets: PresetState = this.presets): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withPitch(pitch: PitchState, presets: PresetState = this.presets): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withPresets(presets: PresetState): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withGesture(gesture: GestureState): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withGestureSlots(gestureSlots: GestureSlots, gesture: GestureState, presets: PresetState): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withCelebration(celebration: Int): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
+        )
+
+    /** [demoPlaying] with the settings, layers and view that go with it. */
+    internal fun withDemoPlaying(
+        demoPlaying: Boolean,
+        settings: Settings = this.settings,
+        layers: List<Layer> = this.layers,
+        playView: PlayView = this.playView,
+    ): State =
+        State(
+            rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withMacros(macros: MacroPositions, presets: PresetState): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     internal fun withMacroStrengths(macroStrengths: MacroStrengths, presets: PresetState): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            gesture, celebration, playView,
+            gesture, celebration, playView, demoPlaying,
         )
 
     @Suppress("LongParameterList") // Atomic preset apply updates sound, bank, gestures, macros, tabs, pitch, and preset slice together.
@@ -161,7 +175,7 @@ class State internal constructor(
     ): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,
-            GestureState.NONE, celebration, playView,
+            GestureState.NONE, celebration, playView, demoPlaying,
         )
 
     companion object {

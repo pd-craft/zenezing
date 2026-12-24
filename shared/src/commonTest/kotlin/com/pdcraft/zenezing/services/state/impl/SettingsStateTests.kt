@@ -4,11 +4,13 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.festive.HitEnvelope
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
+import com.pdcraft.zenezing.domain.festive.SnowMode
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.settings.AnimationRate
+import com.pdcraft.zenezing.domain.settings.AppLanguage
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.touch.HitStrength
@@ -22,12 +24,14 @@ import com.pdcraft.zenezing.services.state.api.SetFormHits
 import com.pdcraft.zenezing.services.state.api.SetFormOutMs
 import com.pdcraft.zenezing.services.state.api.SetFullScreenSnow
 import com.pdcraft.zenezing.services.state.api.SetGestureSpan
+import com.pdcraft.zenezing.services.state.api.SetLanguage
 import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
+import com.pdcraft.zenezing.services.state.api.SetSnowMode
 import com.pdcraft.zenezing.services.state.api.SetSparkles
 import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
@@ -196,14 +200,14 @@ class SettingsStateTests {
         assertEquals(true, loaded.settings.showNoteLabels)
     }
 
-    // Pro's switch is on by default; the same value is NoChange, a change applies.
+    // Pro's switch is off by default; the same value is NoChange, a change applies.
     @Test
-    fun ShowPro_SetIgnoresSameAndDefaultsOn() {
+    fun ShowPro_SetIgnoresSameAndDefaultsOff() {
         val initial = State.initial(ParameterCatalogue.rows)
-        assertEquals(true, initial.settings.showPro)
-        assertSame(Result.NoChange, reduce(initial, SetShowPro(show = true, ActionSource.User)))
-        val hidden = assertIs<Result.Applied>(reduce(initial, SetShowPro(show = false, ActionSource.User))).state
-        assertEquals(false, hidden.settings.showPro)
+        assertEquals(false, initial.settings.showPro)
+        assertSame(Result.NoChange, reduce(initial, SetShowPro(show = false, ActionSource.User)))
+        val shown = assertIs<Result.Applied>(reduce(initial, SetShowPro(show = true, ActionSource.User))).state
+        assertEquals(true, shown.settings.showPro)
     }
 
     // The full-screen snow starts off (the Stage area only, the lower-CPU default); a change applies, the same value is NoChange.
@@ -244,8 +248,8 @@ class SettingsStateTests {
     @Test
     fun FormTimes_ClampedToTheirRanges_EqualAfterClampIsNoChange() {
         val initial = State.initial(ParameterCatalogue.rows)
-        assertEquals(1_200, initial.settings.formInMs)
-        assertEquals(3_000, initial.settings.formOutMs)
+        assertEquals(720, initial.settings.formInMs)
+        assertEquals(1_850, initial.settings.formOutMs)
         assertSame(Result.NoChange, reduce(initial, SetFormInMs(HitEnvelope.FORM_IN_DEFAULT_MS, ActionSource.User)))
         val formIn = assertIs<Result.Applied>(reduce(initial, SetFormInMs(5_000, ActionSource.User))).state
         assertEquals(3_000, formIn.settings.formInMs)
@@ -324,6 +328,28 @@ class SettingsStateTests {
         val back =
             assertIs<Result.Applied>(reduce(village, SetStageBackground(StageBackground.MoonlitCabin, ActionSource.User))).state
         assertEquals(initial.settings, back.settings)
+    }
+
+    // The snow starts with a flake per hit (owner 2026-12-24); another mode applies, the same value is NoChange.
+    @Test
+    fun SnowMode_DefaultEveryHit_SetAppliesAndIgnoresSame() {
+        val initial = State.initial(ParameterCatalogue.rows)
+        assertEquals(SnowMode.EveryHit, initial.settings.snowMode)
+        assertSame(Result.NoChange, reduce(initial, SetSnowMode(SnowMode.EveryHit, ActionSource.User)))
+        val background = assertIs<Result.Applied>(reduce(initial, SetSnowMode(SnowMode.HitsAndBackground, ActionSource.User))).state
+        assertEquals(initial.settings.copy(snowMode = SnowMode.HitsAndBackground), background.settings)
+        assertSame(Result.NoChange, reduce(background, SetSnowMode(SnowMode.HitsAndBackground, ActionSource.User)))
+    }
+
+    // The texts follow the phone until the player chooses (owner 2026-12-24); another language applies, the same value is NoChange.
+    @Test
+    fun Language_DefaultSystem_SetAppliesAndIgnoresSame() {
+        val initial = State.initial(ParameterCatalogue.rows)
+        assertEquals(AppLanguage.System, initial.settings.language)
+        assertSame(Result.NoChange, reduce(initial, SetLanguage(AppLanguage.System, ActionSource.User)))
+        val hungarian = assertIs<Result.Applied>(reduce(initial, SetLanguage(AppLanguage.Hungarian, ActionSource.User))).state
+        assertEquals(initial.settings.copy(language = AppLanguage.Hungarian), hungarian.settings)
+        assertSame(Result.NoChange, reduce(hungarian, SetLanguage(AppLanguage.Hungarian, ActionSource.User)))
     }
 
     // A load carries every phone setting, the festive ones too (the pad shape and its times were dropped before P13).

@@ -14,8 +14,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.pdcraft.zenezing.ui.components.AppText
 import com.pdcraft.zenezing.ui.components.ButtonStyle
 import com.pdcraft.zenezing.ui.components.Divider
+import com.pdcraft.zenezing.ui.components.LogoMark
 import com.pdcraft.zenezing.ui.components.Page
-import com.pdcraft.zenezing.ui.components.PadGridMark
 import com.pdcraft.zenezing.ui.components.PageActionButton
 import com.pdcraft.zenezing.ui.components.TextRole
 import com.pdcraft.zenezing.ui.markers.UiLog
@@ -77,7 +77,7 @@ fun AboutScreen(
             verticalArrangement = Arrangement.spacedBy(spacing.large),
             horizontalAlignment = Alignment.Start,
         ) {
-            PadGridMark()
+            LogoMark(description = null)
             AboutAppInfo(appInfo = appInfo, shown = shown)
             Column(verticalArrangement = Arrangement.spacedBy(spacing.medium)) {
                 AppText(shown(stringResource(Res.string.about_dedication)), TextRole.Body)

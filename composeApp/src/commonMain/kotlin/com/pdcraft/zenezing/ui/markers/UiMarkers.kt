@@ -19,7 +19,7 @@ import androidx.compose.ui.layout.positionOnScreen
 //     instrumentRow = the Pro Instrument row (opens the picker); bankRow.<bank id> = a row of the picker; viewStage, viewQuick, viewPro =
 //     the segments of the header's view switch; padLayoutButton = the pad layout button; settingsButton = the Settings gear;
 //     presetButton<index> = a favourite button (0-based); slider.<catalogue key> = an FX list slider (the whole slider, its track spans
-//     its width); settingsShowPro = the Show Pro switch in Settings; settingsPadLayoutRow.<wire key> = a pad layout row in Settings
+//     its width); settingsShowPro = the Show Pro switch in Settings; padLayoutRow.<wire key> = a row of the pad layout button's menu
 //   ZENEZING ui: gesture drift dx=<dp> dy=<dp>
 //     at the gesture finger's lift: its largest offset from its hit point on each axis (dp); sets the slide's dead zone
 

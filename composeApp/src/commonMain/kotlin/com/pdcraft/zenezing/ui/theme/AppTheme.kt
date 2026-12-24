@@ -92,6 +92,12 @@ data class AppColors(
     val scrollbarThumb: Color,
     /** The magic trail's dot colours, one picked at random per dot (owner 2026-12-18, wave 8 P30). */
     val trailDots: List<Color>,
+    /**
+     * The logo's mark as the first letter on the Zing button, in every state of it. The values repeat the logo's own, whose first site is
+     * its drawing files: the mark's amber (`drawable/logo.xml`) on a dark theme, the ground's plum (`drawable/logo_background.xml`) on
+     * the light one, where the amber would not show.
+     */
+    val logoLetter: Color,
 )
 
 /** Type scale in sp (caption, body, control, title, display) plus the theme's [fontFamily]. */
@@ -132,6 +138,8 @@ enum class WindowSizeClassBucket { Compact, Medium, Expanded }
 class AppSizes(
     val touchTarget: Dp,
     val glyph: Dp,
+    /** The drawn circle of a small round button, inside its [touchTarget]. */
+    val roundButton: Dp,
     val targetGap: Dp,
     val controlRow: Dp,
     val controlRowWithCaption: Dp,
@@ -141,7 +149,7 @@ class AppSizes(
     val minFxPanelHeight: Dp,
     /** Maximum width of the Settings side pane on medium/expanded screens (keeps pads playable beside it). */
     val settingsPaneMaxWidth: Dp,
-    /** Placeholder logo size on the About screen. */
+    /** The diameter of the logo's circle on the About screen. */
     val aboutLogo: Dp,
     /** Fixed minimum width for the right-aligned value + unit box inside a compact SliderRow. */
     val sliderValueWidth: Dp,
@@ -352,6 +360,7 @@ private val DarkColors = AppColors(
         Color(0xFFFF5252), Color(0xFFFFA040), Color(0xFFFFE040), Color(0xFF5CF08A), Color(0xFF40E8FF), Color(0xFF5C9DFF),
         Color(0xFFF05CFF),
     ),
+    logoLetter = Color(0xFFFFC24A),
 )
 
 private val LightColors = AppColors(
@@ -386,6 +395,7 @@ private val LightColors = AppColors(
         Color(0xFFD32F2F), Color(0xFFE65100), Color(0xFFD99A00), Color(0xFF2E9E4F), Color(0xFF00838F), Color(0xFF1E5FD0),
         Color(0xFFB0179E),
     ),
+    logoLetter = Color(0xFF4A1942),
 )
 
 private val BaseTypeScale = AppTypeScale(caption = 12.sp, body = 14.sp, control = 16.sp, title = 20.sp, display = 28.sp)
@@ -408,13 +418,14 @@ private val DefaultPadStyle =
 private val BaseSizes = AppSizes(
     touchTarget = 48.dp,
     glyph = 24.dp,
+    roundButton = 40.dp,
     targetGap = 8.dp,
     controlRow = 48.dp,
     controlRowWithCaption = 64.dp,
     sideMargin = 16.dp,
     minFxPanelHeight = 200.dp,
     settingsPaneMaxWidth = 420.dp,
-    aboutLogo = 72.dp,
+    aboutLogo = 96.dp,
     sliderValueWidth = 88.dp,
     activeDotSize = 4.5.dp,
     liveMarkStroke = 2.dp,

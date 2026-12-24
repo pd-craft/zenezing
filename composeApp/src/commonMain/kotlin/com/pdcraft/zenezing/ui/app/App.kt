@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import com.pdcraft.zenezing.domain.cpu.CpuLoad
+import com.pdcraft.zenezing.domain.demo.DemoLayout
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.festive.padShapeStyle
 import com.pdcraft.zenezing.domain.settings.Settings
@@ -46,6 +47,7 @@ import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
+import com.pdcraft.zenezing.services.state.api.DemoCause
 import com.pdcraft.zenezing.services.state.api.HitCounter
 import com.pdcraft.zenezing.services.state.api.hitVolumeDb
 import com.pdcraft.zenezing.services.state.api.Layer
@@ -55,8 +57,11 @@ import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SelectPreset
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.consumesBack
+import com.pdcraft.zenezing.services.state.api.demoOffered
+import com.pdcraft.zenezing.services.state.api.isDemoLayout
 import com.pdcraft.zenezing.services.state.api.isShownBy
 import com.pdcraft.zenezing.services.state.api.shownPadNotes
+import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.ShowView
@@ -64,12 +69,14 @@ import com.pdcraft.zenezing.ui.components.Divider
 import com.pdcraft.zenezing.ui.components.DividerAxis
 import com.pdcraft.zenezing.ui.fx.DEFAULT_PITCH_PREVIEW_STRENGTH
 import com.pdcraft.zenezing.ui.fx.FxListScreen
+import com.pdcraft.zenezing.ui.help.HelpScreen
 import com.pdcraft.zenezing.ui.instrument.BankPickerOverlay
 import com.pdcraft.zenezing.ui.instrument.bankName
 import com.pdcraft.zenezing.ui.instrument.StageImages
 import com.pdcraft.zenezing.ui.instrument.StagePicture
 import com.pdcraft.zenezing.ui.instrument.StageScene
 import com.pdcraft.zenezing.ui.instrument.CpuReadout
+import com.pdcraft.zenezing.ui.instrument.DemoButton
 import com.pdcraft.zenezing.ui.instrument.FestiveSnow
 import com.pdcraft.zenezing.ui.instrument.FlashFrameWriter
 import com.pdcraft.zenezing.ui.instrument.HitTotal
@@ -101,7 +108,9 @@ import kotlin.math.roundToInt
  * first drawn flash frames (the trace's `F1`; null while the trace is off). [hits] is the store's hit counter, read by the festive
  * effects. [windowLook] applies the theme's system bars. [cpuLoad] feeds the CPU readout (debug and measure builds; null in release).
  * [stateFile] runs Settings' Export state and Import state (debug and measure builds; null in release). [stageImages] holds the owner's
- * Stage images this build carries and decodes them (null: none).
+ * Stage images this build carries and decodes them (null: none). [onDemoPads] hears where the 3 × 3 pads stand in the window, for the
+ * demo song's player (null while they do not show); [onDemoButtonDown] hears a finger's down on the song's Stage button, so that touch
+ * does not count as the real touch that stops the song.
  */
 @Suppress("CyclomaticComplexMethod", "LongParameterList", "LongMethod", "ModifierMissing")
 // App shell root receives store slices and platform hooks directly and owns its adaptive scaffold.
@@ -120,6 +129,8 @@ fun App(
     cpuLoad: Flow<CpuLoad>? = null,
     stateFile: StateFileActions? = null,
     stageImages: StageImages? = null,
+    onDemoPads: ((DemoLayout?) -> Unit)? = null,
+    onDemoButtonDown: (() -> Unit)? = null,
 ) {
     val currentTraceScreen by rememberUpdatedState(traceScreen)
     if (uiLog != null) {
@@ -151,13 +162,13 @@ fun App(
             val padNotes = remember(state.engineBank, state.settings.padLayout) { shownPadNotes(state) }
             val pickerOpen = Layer.BankPicker in state.layers
             val padLayoutOpen = Layer.PadLayoutPicker in state.layers
+            val page = openPage(state.layers)
+            // Read here, not in the gear's lambda: a lambda that holds the State is new on each slide step and recomposes the header.
             val settingsOpen = Layer.Settings in state.layers
-            val aboutOpen = Layer.About in state.layers
-            val settingsLayerOpen = settingsOpen || aboutOpen
-            val settingsFullScreen = sizeClass == WindowSizeClassBucket.Compact
+            val pageFullScreen = sizeClass == WindowSizeClassBucket.Compact
             // No pop-up or full-screen layer over the instrument: the snow and the Stage scene run only then (animations never tick under
             // a cover).
-            val uncovered = !pickerOpen && !padLayoutOpen && !(settingsLayerOpen && settingsFullScreen)
+            val uncovered = !pickerOpen && !padLayoutOpen && !(page != null && pageFullScreen)
             val stageShown = state.playView == PlayView.Stage && uncovered
             // The snow's area: the whole window in every view (Settings' full-screen snow) or the Stage scene only. A played hit starts a
             // run there when none falls (a new run number); the snow ends it once faded and reads the number itself, so a run recomposes
@@ -218,6 +229,8 @@ fun App(
                             snowRun = currentSnowRun,
                             onSnowEnd = onSnowEnd,
                             cycleHits = cycleHits,
+                            hitTotal = hitTotal,
+                            mode = state.settings.snowMode,
                             animationRate = state.settings.animationRate,
                         )
                     }
@@ -252,7 +265,7 @@ fun App(
                     !pickerOpen &&
                         !padLayoutOpen &&
                         !(viewOpen && arrangement.usesFullScreenFxOverlay()) &&
-                        !(settingsLayerOpen && settingsFullScreen)
+                        !(page != null && pageFullScreen)
                 if (uiLog != null) {
                     DisposableEffect(instrumentPlayable, uiLog) {
                         if (instrumentPlayable) uiLog.write(instrumentMarker(showing = true))
@@ -277,7 +290,7 @@ fun App(
                             showPro = PlayView.Pro.isShownBy(state.settings),
                             padTiling = state.settings.padLayout.tiling,
                             padLayoutOpen = padLayoutOpen,
-                            settingsOpen = settingsLayerOpen,
+                            settingsOpen = page != null,
                             onShowView = { dispatch(ShowView(it, ActionSource.User)) },
                             onTogglePadLayout = {
                                 if (padLayoutOpen) {
@@ -287,7 +300,7 @@ fun App(
                                 }
                             },
                             onToggleSettings = {
-                                if (aboutOpen) dispatch(Back(ActionSource.User))
+                                if (page != null && page != Layer.Settings) dispatch(Back(ActionSource.User))
                                 if (settingsOpen) {
                                     dispatch(Back(ActionSource.User))
                                 } else {
@@ -314,7 +327,7 @@ fun App(
                             animationSpec = theme.motion.spec(theme.motion.viewFadeMs),
                         ) { view ->
                             when (view) {
-                                PlayView.Stage ->
+                                PlayView.Stage -> {
                                     if (stageShown && stageLook != null && theme.garland != null) {
                                         StageScene(
                                             look = stageLook,
@@ -327,6 +340,15 @@ fun App(
                                             onBackdropPlace = if (state.settings.fullScreenSnow) onStageBackdropPlace else null,
                                         )
                                     }
+                                    if (demoOffered(state)) {
+                                        DemoButton(
+                                            playing = state.demoPlaying,
+                                            onSetPlaying = { dispatch(SetDemoPlaying(it, DemoCause.PlayButton)) },
+                                            onTouchDown = onDemoButtonDown,
+                                            uiLog = uiLog,
+                                        )
+                                    }
+                                }
                                 PlayView.Quick ->
                                     FxListScreen(
                                         state = state,
@@ -386,6 +408,7 @@ fun App(
                                 onPlay = onPlay,
                                 padShape = padShape,
                                 sparkles = state.settings.sparkles,
+                                modifier = onDemoPads?.let { demoPadPlaces(state.settings.padLayout, it) } ?: Modifier,
                                 animationRate = state.settings.animationRate,
                                 slideEffect = state.settings.slideEffect,
                             )
@@ -408,27 +431,18 @@ fun App(
                         }
                     },
                     overlay = {
-                        if (settingsLayerOpen) {
-                            SettingsOverlay(
+                        if (page != null) {
+                            PageOverlay(
                                 state = state,
-                                aboutOpen = aboutOpen,
-                                fullScreen = settingsFullScreen,
+                                page = page,
+                                fullScreen = pageFullScreen,
                                 alignStart = arrangement == ScreenArrangement.ExpandedLandscape,
                                 appInfo = appInfo,
                                 onPreviewNote = { previewCentrePad(notes, state.settings, it, hitVolumeDb(state)) },
                                 dispatch = dispatch,
                                 uiLog = uiLog,
-                                cpuReadoutAvailable = cpuLoad != null,
                                 stateFile = stateFile,
                                 stageImages = stageImages?.available.orEmpty(),
-                                padLayoutChoices = {
-                                    PadLayoutChoices(
-                                        current = state.settings.padLayout,
-                                        rowTag = "settingsPadLayoutRow",
-                                        uiLog = uiLog,
-                                        onPick = { layout -> dispatch(SetPadLayout(layout, ActionSource.User)) },
-                                    )
-                                },
                             )
                         }
                         if (pickerOpen) {
@@ -450,7 +464,6 @@ fun App(
                                 layouts = {
                                     PadLayoutChoices(
                                         current = state.settings.padLayout,
-                                        rowTag = "padLayoutRow",
                                         uiLog = uiLog,
                                         onPick = { layout ->
                                             dispatch(SetPadLayout(layout, ActionSource.User))
@@ -470,41 +483,41 @@ fun App(
     }
 }
 
-/** Adaptive Settings/About host: full-screen layer on compact width, side pane opposite the pads on medium/expanded. */
+/** Adaptive host of the open [page]: full-screen layer on compact width, side pane opposite the pads on medium/expanded. */
 @Suppress("LongParameterList") // Internal shell helper forwarding state and platform callbacks.
 @Composable
-private fun SettingsOverlay(
+private fun PageOverlay(
     state: State,
-    aboutOpen: Boolean,
+    page: Layer,
     fullScreen: Boolean,
     alignStart: Boolean,
     appInfo: AppInfo,
     onPreviewNote: (strength: Int) -> Unit,
     dispatch: (Action) -> Unit,
     uiLog: UiLog?,
-    cpuReadoutAvailable: Boolean,
     stateFile: StateFileActions?,
     stageImages: List<StageBackground>,
-    padLayoutChoices: @Composable () -> Unit,
 ) {
     val content: @Composable () -> Unit = {
-        if (aboutOpen) {
-            AboutScreen(
-                appInfo = appInfo,
-                onBack = { dispatch(Back(ActionSource.User)) },
-                uiLog = uiLog,
-            )
-        } else {
-            SettingsScreen(
-                state = state,
-                dispatch = dispatch,
-                onPreviewNote = onPreviewNote,
-                uiLog = uiLog,
-                cpuReadoutAvailable = cpuReadoutAvailable,
-                stateFile = stateFile,
-                stageImages = stageImages,
-                padLayoutChoices = padLayoutChoices,
-            )
+        when (page) {
+            Layer.Settings ->
+                SettingsScreen(
+                    state = state,
+                    dispatch = dispatch,
+                    onPreviewNote = onPreviewNote,
+                    uiLog = uiLog,
+                    stateFile = stateFile,
+                    stageImages = stageImages,
+                )
+            Layer.About -> AboutScreen(appInfo = appInfo, onBack = { dispatch(Back(ActionSource.User)) }, uiLog = uiLog)
+            Layer.Help ->
+                HelpScreen(
+                    onBack = { dispatch(Back(ActionSource.User)) },
+                    onPlayDemo = if (isDemoLayout(state)) ({ dispatch(SetDemoPlaying(on = true, DemoCause.HelpPage)) }) else null,
+                    uiLog = uiLog,
+                )
+            // Pop-ups, which openPage never returns.
+            Layer.BankPicker, Layer.PadLayoutPicker -> Unit
         }
     }
     if (fullScreen) {
@@ -531,16 +544,15 @@ private fun previewCentrePad(notes: NoteSender, settings: Settings, strength: In
 }
 
 // Lays the node out at [bounds] in the root (null: nothing), read at layout so a move re-lays it out without recomposing the app.
-// The node is the root's direct child, so the root's coordinates are its parent's.
+// The node is the root's direct child, so the root's coordinates are its parent's. It takes the whole window: the theme's Surface passes
+// the window's size down as the minimum, and Compose centres a node that reports less, which would shift the picture.
 private fun Modifier.placedAt(bounds: () -> Rect?): Modifier =
-    layout { measurable, _ ->
+    layout { measurable, constraints ->
         val at = bounds()
         if (at == null) {
             layout(0, 0) {}
         } else {
-            val widthPx = at.width.roundToInt()
-            val heightPx = at.height.roundToInt()
-            val placeable = measurable.measure(Constraints.fixed(widthPx, heightPx))
-            layout(widthPx, heightPx) { placeable.place(at.left.roundToInt(), at.top.roundToInt()) }
+            val placeable = measurable.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt()))
+            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(at.left.roundToInt(), at.top.roundToInt()) }
         }
     }

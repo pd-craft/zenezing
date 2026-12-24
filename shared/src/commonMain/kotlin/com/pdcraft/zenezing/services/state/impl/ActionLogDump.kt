@@ -18,11 +18,13 @@ import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RenamePreset
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
 import com.pdcraft.zenezing.services.state.api.ResetPreset
+import com.pdcraft.zenezing.services.state.api.ResetToFactory
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SetFullScreenSnow
 import com.pdcraft.zenezing.services.state.api.SelectPreset
 import com.pdcraft.zenezing.services.state.api.SetAnimationRate
 import com.pdcraft.zenezing.services.state.api.SetCpuReadout
+import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.SetFineTuneCents
 import com.pdcraft.zenezing.services.state.api.SetFxTabVisible
@@ -42,6 +44,7 @@ import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
+import com.pdcraft.zenezing.services.state.api.SetSnowMode
 import com.pdcraft.zenezing.services.state.api.SetSparkles
 import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
@@ -51,6 +54,7 @@ import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
+import com.pdcraft.zenezing.services.state.api.SetLanguage
 
 private const val NS_PER_MS = 1_000_000L
 private const val MS_PER_S = 1000L
@@ -86,7 +90,9 @@ internal fun actionTarget(action: Action, rows: List<ParameterRow>): String =
         is BankApplied -> "BankApplied"
         is PadHit -> "PadHit ${action.pad.value}"
         is Celebrate -> "Celebrate ${action.index}"
+        is SetDemoPlaying -> "SetDemoPlaying ${if (action.on) "on" else "off"} ${action.cause.name}"
         is SetTheme -> "SetTheme ${action.theme.name}"
+        is SetLanguage -> "SetLanguage ${action.language.wireKey}"
         is SetVelocityRange -> "SetVelocityRange ${action.minVelocity}..${action.maxVelocity}"
         is SetLayerStarts -> "SetLayerStarts ${action.mediumFrom} ${action.loudFrom}"
         is SettingsLoaded -> "SettingsLoaded ${action.settings.theme.name}"
@@ -103,6 +109,7 @@ internal fun actionTarget(action: Action, rows: List<ParameterRow>): String =
         is SetSparkles -> "SetSparkles"
         is SetCpuReadout -> "SetCpuReadout"
         is SetFullScreenSnow -> "SetFullScreenSnow"
+        is SetSnowMode -> "SetSnowMode ${action.mode.wireKey}"
         is SetStageBackground -> "SetStageBackground ${action.background.wireKey}"
         is SetAnimationRate -> "SetAnimationRate ${action.rate.hz}"
         is SetSlideEffect -> "SetSlideEffect ${action.effect.wireKey}"
@@ -114,6 +121,7 @@ internal fun actionTarget(action: Action, rows: List<ParameterRow>): String =
         is SelectPreset -> "SelectPreset ${action.id.value}"
         is ResetPreset -> "ResetPreset ${action.id.value}"
         is ResetAllPresets -> "ResetAllPresets"
+        is ResetToFactory -> "ResetToFactory"
         is RenamePreset -> "RenamePreset ${action.id.value}"
         is DuplicatePreset -> "DuplicatePreset ${action.sourceId.value}"
         is DeletePreset -> "DeletePreset ${action.id.value}"

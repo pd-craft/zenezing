@@ -44,6 +44,8 @@ val samplesDirPath = rootProject.extra["zenezingSamplesDir"] as String?
 tasks.withType<Test>().matching { it.name == "testAndroidHostTest" }.configureEach {
     // FactoryPresetsParityTests, SamplesManifestTests: the bundled factory file (bundledFactoryFile in the test sources).
     inputs.file(rootProject.file("androidApp/src/main/assets/presets/factory.v1.json")).withPropertyName("factoryFile")
+    // BundledDemoTakeTests: the demo song.
+    inputs.file(rootProject.file("androidApp/src/main/assets/demo/demo.txt")).withPropertyName("demoTake")
     // PadFormArtParityTests: the pad-form art.
     inputs.dir(rootProject.file("art/pad-forms/v1")).withPropertyName("padFormArt").withPathSensitivity(PathSensitivity.RELATIVE)
     samplesDirPath?.let { path ->

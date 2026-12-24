@@ -13,6 +13,7 @@ import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
+import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
@@ -83,7 +84,7 @@ class StateImportedTests {
 
     @Test
     fun StateImported_HidingTheViewOnScreen_ReturnsToStage() {
-        val onPro = applied(loaded(), ShowView(PlayView.Pro, ActionSource.User))
+        val onPro = applied(applied(loaded(), SetShowPro(show = true, ActionSource.User)), ShowView(PlayView.Pro, ActionSource.User))
         val after = applied(onPro, StateImported(Settings(showPro = false), emptyMap(), library = imported))
         assertEquals(PlayView.Stage, after.playView)
     }

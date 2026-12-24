@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.domain.settings
 import com.pdcraft.zenezing.domain.festive.HitEnvelope
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
 import com.pdcraft.zenezing.domain.festive.PadShapeStyle
+import com.pdcraft.zenezing.domain.festive.SnowMode
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
@@ -64,6 +65,8 @@ object SettingsCodec {
             number("play.layer_loud_from", Settings::loudFrom) { s, v -> s.copy(loudFrom = Settings.clampLoudFrom(v, s.mediumFrom)) },
             choice("play.pad_layout", PadLayoutMode.entries, Settings::padLayout) { s, v -> s.copy(padLayout = v) },
             choice("play.gesture_span", GestureSpan.entries, Settings::gestureSpan) { s, v -> s.copy(gestureSpan = v) },
+            switch("play.demo_played", Settings::demoPlayed) { s, v -> s.copy(demoPlayed = v) },
+            choice("app.language", AppLanguage.entries, Settings::language) { s, v -> s.copy(language = v) },
             choice("look.theme", ThemeMode.entries, Settings::theme) { s, v -> s.copy(theme = v) },
             switch("look.note_labels", Settings::showNoteLabels) { s, v -> s.copy(showNoteLabels = v) },
             choice("look.slide_effect", SlideEffect.entries, Settings::slideEffect) { s, v -> s.copy(slideEffect = v) },
@@ -78,6 +81,7 @@ object SettingsCodec {
             number("festive.form_hits", Settings::formHits) { s, v -> s.copy(formHits = PadShapeStyle.clampFormHits(v)) },
             switch("festive.sparkles", Settings::sparkles) { s, v -> s.copy(sparkles = v) },
             switch("festive.snow_full_screen", Settings::fullScreenSnow) { s, v -> s.copy(fullScreenSnow = v) },
+            choice("festive.snow_mode", SnowMode.entries, Settings::snowMode) { s, v -> s.copy(snowMode = v) },
             choice("festive.stage_background", StageBackground.entries, Settings::stageBackground) { s, v -> s.copy(stageBackground = v) },
             switch("debug.cpu_readout", Settings::cpuReadout) { s, v -> s.copy(cpuReadout = v) },
         )

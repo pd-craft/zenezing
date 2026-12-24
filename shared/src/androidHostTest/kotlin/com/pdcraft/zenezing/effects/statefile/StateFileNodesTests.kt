@@ -6,6 +6,7 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterUnit
 import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.toJson
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
+import com.pdcraft.zenezing.domain.festive.SnowMode
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureDirection
 import com.pdcraft.zenezing.domain.gesture.GestureMath
@@ -18,6 +19,7 @@ import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.json.writeJson
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.settings.AnimationRate
+import com.pdcraft.zenezing.domain.settings.AppLanguage
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.statefile.StateFile
@@ -101,6 +103,8 @@ class StateFileNodesTests {
         assertEquals(listOf("short", "medium", "long", "extra_long"), GestureSpan.entries.map { it.wireKey })
         assertEquals(listOf("off", "crosshair", "magic_trail"), SlideEffect.entries.map { it.wireKey })
         assertEquals(listOf("off", "glow", "pop", "by_hits", "glow_by_hits"), PadShapeMode.entries.map { it.wireKey })
+        assertEquals(listOf("system", "hu", "en"), AppLanguage.entries.map { it.wireKey })
+        assertEquals(listOf("every_hit", "hits_and_background"), SnowMode.entries.map { it.wireKey })
         assertEquals(listOf("drawn", "painted_village", "moonlit_cabin"), StageBackground.entries.map { it.wireKey })
         val layouts = listOf("grid_3x3", "major_15", "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full")
         assertEquals(layouts, PadLayoutMode.entries.map { it.wireKey })

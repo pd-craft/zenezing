@@ -27,6 +27,7 @@ import com.pdcraft.zenezing.domain.presets.withinPinLimit
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.touch.PadConfig
 import com.pdcraft.zenezing.domain.touch.PadIndex
+import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
@@ -36,6 +37,7 @@ import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.BankPayload
 import com.pdcraft.zenezing.services.state.api.Celebrate
 import com.pdcraft.zenezing.services.state.api.DeletePreset
+import com.pdcraft.zenezing.services.state.api.DemoCause
 import com.pdcraft.zenezing.services.state.api.DuplicatePreset
 import com.pdcraft.zenezing.services.state.api.GestureEnded
 import com.pdcraft.zenezing.services.state.api.GestureMoved
@@ -48,10 +50,12 @@ import com.pdcraft.zenezing.services.state.api.RenamePreset
 import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
 import com.pdcraft.zenezing.services.state.api.ResetPreset
+import com.pdcraft.zenezing.services.state.api.ResetToFactory
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SelectPreset
 import com.pdcraft.zenezing.services.state.api.SetAnimationRate
 import com.pdcraft.zenezing.services.state.api.SetCpuReadout
+import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.SetFineTuneCents
 import com.pdcraft.zenezing.services.state.api.SetFormHits
@@ -61,6 +65,7 @@ import com.pdcraft.zenezing.services.state.api.SetFullScreenSnow
 import com.pdcraft.zenezing.services.state.api.SetFxTabVisible
 import com.pdcraft.zenezing.services.state.api.SetGestureSlot
 import com.pdcraft.zenezing.services.state.api.SetGestureSpan
+import com.pdcraft.zenezing.services.state.api.SetLanguage
 import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetMacro
 import com.pdcraft.zenezing.services.state.api.SetMacroStrength
@@ -72,6 +77,7 @@ import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
+import com.pdcraft.zenezing.services.state.api.SetSnowMode
 import com.pdcraft.zenezing.services.state.api.SetSparkles
 import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
@@ -150,6 +156,7 @@ private class HostileActions(private val random: Random) {
             { PadHit(PadIndex(index(PadConfig.MAX_PAD_COUNT)), source()) },
             { Celebrate(int(), source()) },
             { SetTheme(entry(), source()) },
+            { SetLanguage(entry(), source()) },
             { SetVelocityRange(int(), int(), source()) },
             { SetLayerStarts(int(), int(), source()) },
             { SettingsLoaded(settings(), values()) },
@@ -157,7 +164,7 @@ private class HostileActions(private val random: Random) {
             { SetShowFxTabs(random.nextBoolean(), source()) },
             { ShowView(entry(), source()) },
             { SetShowPro(random.nextBoolean(), source()) },
-            { SetPadLayout(entry(), source()) },
+            { SetPadLayout(layout(), source()) },
             { SetShowNoteLabels(random.nextBoolean(), source()) },
             { SetGestureSpan(entry(), source()) },
             { SetPadShape(entry(), source()) },
@@ -169,6 +176,7 @@ private class HostileActions(private val random: Random) {
             { SetAnimationRate(entry(), source()) },
             { SetCpuReadout(random.nextBoolean(), source()) },
             { SetFullScreenSnow(random.nextBoolean(), source()) },
+            { SetSnowMode(entry(), source()) },
             { SetStageBackground(entry(), source()) },
             { SetTranspose(int(), source()) },
             { SetOctave(int(), source()) },
@@ -178,6 +186,7 @@ private class HostileActions(private val random: Random) {
             { SelectPreset(soundIds.random(random), source()) },
             { state -> ResetPreset(soundOf(state), source()) },
             { ResetAllPresets(source()) },
+            { ResetToFactory(source()) },
             { RenamePreset(soundIds.random(random), text(), source()) },
             { DuplicatePreset(soundIds.random(random), soundIds.random(random), source()) },
             { DeletePreset(soundIds.random(random), source()) },
@@ -186,16 +195,18 @@ private class HostileActions(private val random: Random) {
             { SetMacroStrength(entry(), float(), source()) },
         )
 
-    // Picked more often: a glide needs a start, a move, a lift and a tick with little between them.
-    private val gestures: List<(State) -> Action> =
+    // Picked more often: a glide needs a start, a move, a lift and a tick with little between them; a demo starts only in the few steps
+    // while a bank plays on the grid.
+    private val frequent: List<(State) -> Action> =
         listOf(
             { point().let { (x, y) -> GestureStarted(pointer(), x, y, source()) } },
             { point().let { (x, y) -> GestureMoved(pointer(), x, y, source()) } },
             { GestureEnded(if (random.nextBoolean()) pointer() else null, source()) },
             { GestureTick(long(), source()) },
+            { SetDemoPlaying(on = random.nextBoolean(), cause = entry<DemoCause>()) },
         )
 
-    fun next(state: State): Action = (if (random.nextInt(GESTURE_SHARE) == 0) gestures else generators).random(random)(state)
+    fun next(state: State): Action = (if (random.nextInt(FREQUENT_SHARE) == 0) frequent else generators).random(random)(state)
 
     private fun float(): Float =
         when (random.nextInt(FLOAT_KINDS)) {
@@ -221,6 +232,9 @@ private class HostileActions(private val random: Random) {
     private fun source(): ActionSource = entry()
 
     private inline fun <reified T : Enum<T>> entry(): T = enumEntries<T>().random(random)
+
+    // The grid half of the time: a demo starts on no other layout.
+    private fun layout(): PadLayoutMode = if (random.nextBoolean()) PadLayoutMode.Grid3x3 else entry()
 
     private fun request(state: State): RequestId = if (random.nextBoolean()) state.bank.request else RequestId(long())
 
@@ -250,7 +264,13 @@ private class HostileActions(private val random: Random) {
     // Field by field, so one refused value does not take the others back to their defaults.
     private fun settings(): Settings {
         val start =
-            Settings(theme = entry(), showFxTabs = random.nextBoolean(), showPro = random.nextBoolean(), padLayout = entry())
+            Settings(
+                theme = entry(),
+                showFxTabs = random.nextBoolean(),
+                showPro = random.nextBoolean(),
+                padLayout = layout(),
+                demoPlayed = random.nextBoolean(),
+            )
         return start
             .orIf { it.copy(maxVelocity = int()) }
             .orIf { it.copy(minVelocity = int()) }
@@ -302,7 +322,7 @@ private class HostileActions(private val random: Random) {
     }
 
     private companion object {
-        const val GESTURE_SHARE = 3
+        const val FREQUENT_SHARE = 3
         const val FLOAT_KINDS = 4
         const val HALF = 0.5f
         const val SPREAD = 500f

@@ -1,5 +1,6 @@
 package com.pdcraft.zenezing.ui.instrument
 
+import androidx.compose.runtime.mutableLongStateOf
 import com.pdcraft.zenezing.domain.festive.FestiveRules
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,14 +52,33 @@ class SnowFieldTests {
     }
 
     @Test
-    fun Hits_StartAtMostTheirRateOfFlakes() {
+    fun Hits_EachHitOfAStepStartsAFlake() {
         val snow = field()
-        var nowNs = 0L
-        repeat(FRAMES_PER_S) {
-            snow.hit(nowNs, TOP_TOTAL)
-            nowNs += FRAME_NS
-        }
-        assertEquals(FestiveRules.HIT_FLAKES_PER_S, snow.used())
+        repeat(CHORD_HITS) { snow.hit(0L, TOP_TOTAL) }
+        assertEquals(CHORD_HITS, snow.used())
+    }
+
+    // The chord's last finger brings the celebration, so the hits since it are 0 again; the session total goes on.
+    @Test
+    fun NewHits_EachStartsOneFlakeOnce_AlsoAtACelebration() {
+        val snow = field()
+        var total = HITS_BEFORE_THE_LAYER
+        var cycle = HITS_BEFORE_THE_LAYER
+        val seen = mutableLongStateOf(total)
+        val step = { hitFlakes(snow, 0L, { total }, seen, { cycle }) }
+        assertEquals(0L, step(), "hits before the layer")
+        total += CHORD_HITS
+        cycle = 0L
+        assertEquals(CHORD_HITS.toLong(), step(), "the chord")
+        assertEquals(0L, step(), "the chord again")
+        assertEquals(CHORD_HITS, snow.used())
+    }
+
+    @Test
+    fun Hits_AFullFieldDropsTheRest() {
+        val snow = field(capacity = 2)
+        repeat(CHORD_HITS) { snow.hit(0L, TOP_TOTAL) }
+        assertEquals(2, snow.used())
     }
 
     @Test
@@ -136,6 +156,9 @@ class SnowFieldTests {
         const val FLAKE_PX = 36f
         const val FRAME_NS = 16_666_667L
         const val FRAMES_PER_S = 60
+        // Hits played in one grid step: a chord.
+        const val CHORD_HITS = 3
+        const val HITS_BEFORE_THE_LAYER = 7L
         // 60 s of frames: long enough for flakes to land, lie and end.
         const val FRAMES = 3_600
         const val TOP_TOTAL = FestiveRules.HITS_PER_CELEBRATION - 1L

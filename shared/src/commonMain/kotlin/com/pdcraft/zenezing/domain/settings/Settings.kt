@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.domain.settings
 import com.pdcraft.zenezing.domain.festive.HitEnvelope
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
 import com.pdcraft.zenezing.domain.festive.PadShapeStyle
+import com.pdcraft.zenezing.domain.festive.SnowMode
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
@@ -48,12 +49,17 @@ data class Settings(
     val cpuReadout: Boolean = false,
     /** The rate every decorative motion steps at (owner 2026-12-17, P17). */
     val animationRate: AnimationRate = AnimationRate.DEFAULT,
-    /** Shows the Pro view's header segment; off hides it. */
-    val showPro: Boolean = true,
+    /** Shows the Pro view's header segment; off for a fresh install (owner 2026-12-24). */
+    val showPro: Boolean = false,
     /** The Christmas snow over the whole window (on) or in the Stage scene only (off, the default: lower CPU; owner 2026-12-18). */
     val fullScreenSnow: Boolean = false,
+    /** Which flakes the Christmas snow drops: of played hits, and the steady snow. */
+    val snowMode: SnowMode = SnowMode.DEFAULT,
     /** The Christmas Stage's drawn sky or an owner image (the moonlit cabin by default). */
     val stageBackground: StageBackground = StageBackground.DEFAULT,
+    /** Whether the demo song ever started on this phone or a touch gave its first start up; it starts by itself only before that. */
+    val demoPlayed: Boolean = false,
+    val language: AppLanguage = AppLanguage.DEFAULT,
 ) {
     init {
         require(formInMs == HitEnvelope.clampFormInMs(formInMs)) { "formInMs out of range: $formInMs" }

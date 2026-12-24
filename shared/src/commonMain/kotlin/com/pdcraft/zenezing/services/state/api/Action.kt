@@ -6,6 +6,7 @@ import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
+import com.pdcraft.zenezing.domain.festive.SnowMode
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.gesture.GestureDirection
 import com.pdcraft.zenezing.domain.gesture.GestureSlot
@@ -15,6 +16,7 @@ import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.presets.PresetId
 import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.domain.settings.AnimationRate
+import com.pdcraft.zenezing.domain.settings.AppLanguage
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.touch.PadIndex
@@ -70,8 +72,25 @@ data class PadHit(val pad: PadIndex, override val source: ActionSource) : Action
  */
 data class Celebrate(val index: Int, override val source: ActionSource) : Action
 
+/**
+ * Why the demo song starts or stops; for the action log only. A view, layer, layout or bank change stops it in the reducer. PadsMoved:
+ * the pads' places in the window changed. TakeEnd: the take ended or could not be read.
+ */
+enum class DemoCause { FirstStart, PlayButton, HelpPage, Touch, LeftApp, PadsMoved, TakeEnd }
+
+/**
+ * Starts or stops the demo song. On: closes the open layers, shows Stage and sets `Settings.demoPlayed`; NoChange while no bank plays,
+ * off the 3 × 3 layout, and while it plays already. Off before its first start gives that start up: it sets `Settings.demoPlayed` too.
+ */
+data class SetDemoPlaying(val on: Boolean, val cause: DemoCause) : Action {
+    override val source = ActionSource.User
+}
+
 /** Switches the app theme immediately. */
 data class SetTheme(val theme: ThemeMode, override val source: ActionSource) : Action
+
+/** Sets the language of the app's texts (a phone setting). */
+data class SetLanguage(val language: AppLanguage, override val source: ActionSource) : Action
 
 /** Sets the pad velocity range (clamped to 1–127 and ordered so min <= max; equal values give fixed velocity). */
 data class SetVelocityRange(val minVelocity: Int, val maxVelocity: Int, override val source: ActionSource) : Action
@@ -135,6 +154,9 @@ data class SetCpuReadout(val on: Boolean, override val source: ActionSource) : A
 /** Turns the Christmas snow over the whole window on or off (off: the Stage scene's area only; a phone setting). */
 data class SetFullScreenSnow(val on: Boolean, override val source: ActionSource) : Action
 
+/** Sets which flakes the Christmas snow drops (a phone setting). */
+data class SetSnowMode(val mode: SnowMode, override val source: ActionSource) : Action
+
 /** Sets what the Christmas Stage shows behind its snow: the drawn sky or an owner image (a phone setting). */
 data class SetStageBackground(val background: StageBackground, override val source: ActionSource) : Action
 
@@ -168,6 +190,9 @@ data class ResetPreset(val id: PresetId, override val source: ActionSource) : Ac
 
 /** Replaces the library with the factory file as it ships, its active Sound included; own Sounds are deleted. */
 data class ResetAllPresets(override val source: ActionSource) : Action
+
+/** Settings, phone rows and Sounds as a first start has them, on the bare Stage; own Sounds are deleted, session counters stay. */
+data class ResetToFactory(override val source: ActionSource) : Action
 
 /** Renames [id] to a trimmed, surrogate-safe `Typed` name of at most 12 code points. */
 data class RenamePreset(val id: PresetId, val newName: String, override val source: ActionSource) : Action

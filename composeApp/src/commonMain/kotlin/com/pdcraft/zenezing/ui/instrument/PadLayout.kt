@@ -107,7 +107,8 @@ private fun hexLayout(width: Float, height: Float, gap: Float, mode: PadLayoutMo
     // An end side lies on (along / 2) · a + step · c = reach · step; half the gap moves it in by its normal's length.
     val endSide = reach * step - gap / 2f * hypot(along / 2f, step)
     val halfAlong = ((along - gap) / 2f).coerceAtLeast(0f)
-    val reachInside = (endSide / step).coerceAtLeast(0f)
+    // No step on a canvas of no size (the first frame, before its layout pass): 0 / 0 would hand a NaN to the pad's gradient.
+    val reachInside = if (step > 0f) (endSide / step).coerceAtLeast(0f) else 0f
     val shoulder = ((endSide - along / 2f * halfAlong) / step).coerceIn(0f, reachInside)
     val alongSize = 2f * halfAlong
     val acrossSize = 2f * reachInside

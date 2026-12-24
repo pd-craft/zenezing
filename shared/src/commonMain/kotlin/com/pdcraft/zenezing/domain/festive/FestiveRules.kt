@@ -53,10 +53,7 @@ object FestiveRules {
     /** A flake fades out over the last this-much of its life. */
     const val FLAKE_FADE_MS = 3_000L
 
-    /** Played hits start a flake each, at most this many per second. */
-    const val HIT_FLAKES_PER_S = 3
-
-    /** Falling flakes at once: one, plus one per [HITS_PER_FLAKE] hits since the last celebration; played hits add theirs on top. */
+    /** The steady snow's flakes at once: one, plus one per [HITS_PER_FLAKE] hits since the last celebration; hits add theirs on top. */
     const val HITS_PER_FLAKE = 10
 
     /** An average flake's fall at snow level 0 and at the top level, in dp per second; each flake strays by [FLAKE_SPEED_SPREAD]. */
@@ -180,7 +177,7 @@ object FestiveRules {
     /** The snow level [cycleHits] hits after a celebration: 0 right after it, rising by 1 / [HITS_PER_CELEBRATION] per hit. */
     fun snowLevel(cycleHits: Long): Float = cycleHits.toFloat() / HITS_PER_CELEBRATION
 
-    /** How many flakes fall at once [cycleHits] hits after a celebration. */
+    /** How many flakes of the steady snow fall at once [cycleHits] hits after a celebration. */
     fun flakeTarget(cycleHits: Long): Int = 1 + (cycleHits / HITS_PER_FLAKE).toInt()
 
     /** New flakes still start [sinceHitNs] after the last hit: until [SNOW_STOP_MS]. */

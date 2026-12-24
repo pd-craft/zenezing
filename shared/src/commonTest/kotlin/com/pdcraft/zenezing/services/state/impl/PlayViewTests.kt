@@ -22,7 +22,8 @@ import kotlin.test.assertTrue
 
 @Suppress("FunctionName")
 class PlayViewTests {
-    private val initial = State.initial(ParameterCatalogue.rows)
+    // Both optional views shown: Pro is off by default.
+    private val initial = State.initial(ParameterCatalogue.rows).withSettings(Settings(showPro = true))
 
     @Test
     fun ShowView_SwitchesBetweenShownViews() {
@@ -93,7 +94,7 @@ class PlayViewTests {
         for (phoneRows in listOf(emptyMap(), mapOf("output.limiter" to 0f))) {
             val loaded = assertIs<Result.Applied>(reduce(pro, SettingsLoaded(Settings(showPro = false), phoneRows))).state
             assertEquals(PlayView.Stage, loaded.playView, "$phoneRows")
-            val kept = assertIs<Result.Applied>(reduce(pro, SettingsLoaded(Settings(showFxTabs = false), phoneRows))).state
+            val kept = assertIs<Result.Applied>(reduce(pro, SettingsLoaded(Settings(showFxTabs = false, showPro = true), phoneRows))).state
             assertEquals(PlayView.Pro, kept.playView, "$phoneRows")
         }
     }
