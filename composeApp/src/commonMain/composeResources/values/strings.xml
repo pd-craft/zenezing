@@ -286,7 +286,7 @@
     <string name="help_slides_title">Sliding on a pad</string>
     <string name="help_slides_body">Keep your finger on a pad and slide it up, down, left or right: the sound changes, and stays that way until you touch a pad again. Up adds echo and space; the other directions depend on the Sound. You can change all four in the Pro view, under Gestures.</string>
     <string name="help_sounds_title">Sounds and favourites</string>
-    <string name="help_sounds_body">The buttons with instrument names are your favourite Sounds: tap one to switch to it. To give it another instrument, tap Instrument in the Quick view; the app remembers your choice. To get the original back, use Reset this Sound in Settings.</string>
+    <string name="help_sounds_body">The buttons with instrument names are your favourite Sounds: tap one to switch to it. To give it another instrument, turn on Show Pro in Settings, then tap Instrument in the Pro view; the app remembers your choice. To get the original back, use Reset this Sound in Settings.</string>
     <string name="help_views_title">Zing, Quick and Pro</string>
     <string name="help_views_body">Zing is just for playing. Quick keeps a few controls at hand, and Pro has all the effects; tap the eye next to one to show or hide it in Quick. Pro is off at first; you can turn Quick and Pro on or off in Settings.</string>
     <string name="help_dropouts_title">If the sound crackles</string>

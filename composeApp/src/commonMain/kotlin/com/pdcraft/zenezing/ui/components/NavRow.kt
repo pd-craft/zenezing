@@ -15,10 +15,9 @@ import androidx.compose.ui.semantics.Role
 import com.pdcraft.zenezing.ui.theme.AppTheme
 
 /**
- * A row that opens a sub-page: its label, an optional [caption] under it, the Visible eye when [onToggleVisible] is set (a Pro head
- * item), and an arrow at the end ([chevronDown]: a dropdown's arrow).
+ * A row that opens a sub-page: its label, an optional [caption] under it, and an arrow at the end ([chevronDown]: a dropdown's
+ * arrow).
  */
-@Suppress("LongParameterList") // Flat optional parts: each is its value and its callback, unset when the row lacks it.
 @Composable
 fun NavRow(
     label: String,
@@ -26,9 +25,6 @@ fun NavRow(
     modifier: Modifier = Modifier,
     caption: String? = null,
     chevronDown: Boolean = false,
-    visible: Boolean = true,
-    visibleDescription: String = "",
-    onToggleVisible: (() -> Unit)? = null,
 ) {
     val theme = AppTheme.values
     val tint = theme.colors.muted
@@ -46,7 +42,6 @@ fun NavRow(
             Text(label, style = theme.text.label)
             if (caption != null) Text(caption, style = theme.text.hint)
         }
-        if (onToggleVisible != null) VisibleEye(visible, visibleDescription, onToggleVisible)
         GlyphIcon(art = if (chevronDown) ChevronDownIcon else ChevronRightIcon, tint = tint)
     }
 }

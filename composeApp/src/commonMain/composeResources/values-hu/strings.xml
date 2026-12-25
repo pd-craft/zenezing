@@ -285,7 +285,7 @@
     <string name="help_slides_title">Csúsztatás a padon</string>
     <string name="help_slides_body">Tartsd az ujjad a padon, és csúsztasd felfelé, lefelé, balra vagy jobbra: a hang megváltozik, és úgy is marad, amíg újra meg nem érintesz egy padot. Felfelé visszhangosabb és tágasabb lesz, a többi irány hangzásonként más. Mind a négyet átállíthatod a Pro nézetben, a Gesztusoknál.</string>
     <string name="help_sounds_title">Hangzások és kedvencek</string>
-    <string name="help_sounds_body">A hangszerek nevét viselő gombok a kedvenc hangzásaid: koppints arra, amelyiken játszani szeretnél. Ha másik hangszert szeretnél rá, a Gyors nézetben koppints a Hangszer sorra; az app megjegyzi, mit választottál. Az eredetit a Beállításokban kapod vissza, a „Hangzás visszaállítása” gombbal.</string>
+    <string name="help_sounds_body">A hangszerek nevét viselő gombok a kedvenc hangzásaid: koppints arra, amelyiken játszani szeretnél. Ha másik hangszert szeretnél rá, kapcsold be a Beállításokban a Pro nézetet, és ott koppints a Hangszer sorra; az app megjegyzi, mit választottál. Az eredetit a Beállításokban kapod vissza, a „Hangzás visszaállítása” gombbal.</string>
     <string name="help_views_title">Zing, Gyors és Pro</string>
     <string name="help_views_body">A Zing nézetben semmi más dolgod, csak játszani. A Gyors nézetben kéznél van néhány beállítás, a Pro nézetben pedig ott az összes effekt; a mellettük lévő szem ikonnal döntöd el, melyik látsszon a Gyors nézetben is. A Pro nézet eleinte ki van kapcsolva; a Gyors és a Pro nézetet a Beállításokban ki- és bekapcsolhatod.</string>
     <string name="help_dropouts_title">Ha recseg a hang</string>

@@ -56,7 +56,7 @@ fun cardsFor(
                 hasSwitch = hasSwitch,
                 on = on,
                 sounding = effect != null && isSounding(state, effect),
-                visible = cardId in state.visibleFxTabs,
+                visible = cardId in state.visibleFxTabs && cardId !in FxCardId.PRO_ONLY,
                 rowIds = rowIds,
                 chips = cardChips,
                 pickedChipIndex = picked,

@@ -89,7 +89,6 @@ internal fun FxList(
     // A head item's body: under its Pro head, and its Quick tab's open card.
     val headBody: @Composable (FxCardId) -> Unit = { item ->
         when (item) {
-            FxCardId.Instrument -> InstrumentRow(currentBankName, onOpenInstrument, shown, uiLog)
             FxCardId.Shape ->
                 ShapeSection(state.macros, { macro, position -> dispatch(SetMacro(macro, position, ActionSource.User)) }, shown)
             FxCardId.Gestures ->
@@ -101,7 +100,8 @@ internal fun FxList(
                     state.rows,
                     shown,
                 )
-            // The cards draw their bodies through FxCardBody.
+            // Instrument is a Pro row without a body; the cards draw theirs through FxCardBody.
+            FxCardId.Instrument,
             FxCardId.Pitch, FxCardId.Input, FxCardId.Filter, FxCardId.InputEq, FxCardId.LoFi, FxCardId.Distortion, FxCardId.Delay,
             FxCardId.Chorus, FxCardId.Shimmer, FxCardId.Reverb, FxCardId.OutputEq, FxCardId.Compressor, FxCardId.Output,
             -> Unit

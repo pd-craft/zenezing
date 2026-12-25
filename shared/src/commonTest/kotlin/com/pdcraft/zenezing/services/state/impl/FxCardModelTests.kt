@@ -103,31 +103,40 @@ class FxCardModelTests {
     }
 
     @Test
-    fun CardsFor_StartStateShowsOutputEqOnAndInstrumentShapeVisible() {
+    fun CardsFor_StartStateShowsOutputEqOnAndShapeVisible() {
         val store = testStore(ParameterCatalogue.rows)
         val cards = cardsFor(ParameterCatalogue.rows, store.state.value)
         val visibleIds = cards.filter { it.visible }.map { it.id }.toSet()
         assertEquals(FxCardId.DEFAULT_VISIBLE, visibleIds)
-        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape), visibleIds)
+        assertEquals(setOf(FxCardId.Shape), visibleIds)
 
         val onSwitchable = cards.filter { it.hasSwitch && it.on }.map { it.id }
         assertEquals(listOf(FxCardId.OutputEq), onSwitchable)
     }
 
     @Test
-    fun HeadItems_InstrumentAndShapeShownAtStart_ShownAndHiddenByTheirEyeLikeACard() {
+    fun HeadItems_ShapeShownAtStart_ShownAndHiddenByTheirEyeLikeACard() {
         val store = testStore(ParameterCatalogue.rows)
         val head = cardsFor(ParameterCatalogue.rows, store.state.value).filter { it.id in FxCardId.HEAD_ITEMS }
         assertEquals(listOf(FxCardId.Instrument, FxCardId.Shape, FxCardId.Gestures), head.map { it.id })
-        assertEquals(listOf(FxCardId.Instrument, FxCardId.Shape), head.filter { it.visible }.map { it.id })
+        assertEquals(listOf(FxCardId.Shape), head.filter { it.visible }.map { it.id })
         assertTrue(head.none { it.on || it.hasSwitch || it.sounding || it.rowIds.isNotEmpty() })
 
         store.dispatch(SetFxTabVisible(FxCardId.Gestures, visible = true, source = ActionSource.User))
-        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape, FxCardId.Gestures), store.state.value.visibleFxTabs)
+        assertEquals(setOf(FxCardId.Shape, FxCardId.Gestures), store.state.value.visibleFxTabs)
         assertTrue(cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Gestures }.visible)
 
         store.dispatch(SetFxTabVisible(FxCardId.Gestures, visible = false, source = ActionSource.User))
-        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape), store.state.value.visibleFxTabs)
+        assertEquals(setOf(FxCardId.Shape), store.state.value.visibleFxTabs)
+    }
+
+    @Test
+    fun CardsFor_InstrumentNamedByASavedSound_IsNoQuickTab_TheOthersStay() {
+        val store = testStore(ParameterCatalogue.rows)
+        store.dispatch(SetFxTabVisible(FxCardId.Instrument, visible = true, source = ActionSource.User))
+        assertTrue(FxCardId.Instrument in store.state.value.visibleFxTabs)
+        val visible = cardsFor(ParameterCatalogue.rows, store.state.value).filter { it.visible }.map { it.id }
+        assertEquals(listOf(FxCardId.Shape), visible)
     }
 
     @Test
@@ -135,11 +144,10 @@ class FxCardModelTests {
         val store = testStore(ParameterCatalogue.rows)
         val before = store.state.value
         // NoChange when already visible.
-        store.dispatch(SetFxTabVisible(FxCardId.Instrument, visible = true, source = ActionSource.User))
+        store.dispatch(SetFxTabVisible(FxCardId.Shape, visible = true, source = ActionSource.User))
         assertSame(before, store.state.value)
 
-        // Hide Instrument & Shape -> empty visible set allowed.
-        store.dispatch(SetFxTabVisible(FxCardId.Instrument, visible = false, source = ActionSource.User))
+        // Hide Shape -> empty visible set allowed.
         store.dispatch(SetFxTabVisible(FxCardId.Shape, visible = false, source = ActionSource.User))
         assertTrue(store.state.value.visibleFxTabs.isEmpty())
 
