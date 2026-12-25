@@ -18,11 +18,11 @@ Snow falls, garland lights glow, and the pads take festive forms, from a snowman
 More when you want it
 • Zing is the view for just playing. Quick keeps a few controls at hand. Pro, which you can turn on in Settings, shows all the effects.
 • Shape your Sounds with reverb, delay, shimmer, chorus, filter, distortion, lo-fi, resonator, EQ and more. Your changes are saved as you make them, and you can always go back to the original.
-• Choose your pads: a 3 × 3 grid, a 3 × 5 grid in C major, or Wicki-Hayden and Harmonic Table hexagons.
+• Choose your pads, with layouts like a 3 × 3 grid, a 3 × 5 grid in C major, or Wicki-Hayden and Harmonic Table hexagons.
 • Use the app in English or Hungarian.
 
 Why it exists
-I made Zenezing as a hobby, as a present for my family, my friends and everyone who loves music. I wanted an instrument that sounds good from the first touch, stays simple and playful, and brings a little Christmas feeling.
+I made Zenezing as a hobby, as a present for my wife, my family, my friends and everyone who loves music. I wanted an instrument that sounds good from the first touch, stays simple and playful, and brings a little Christmas feeling.
 
 The recordings come from two public domain (CC0) collections by Versilian Studios: VSCO 2 Community Edition and the Versilian Community Sample Library. Music you make with Zenezing is yours.
 
