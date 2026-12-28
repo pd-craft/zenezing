@@ -8,11 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.domain.catalogue.EffectChip
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
+import com.pdcraft.zenezing.domain.catalogue.OffOn
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.catalogue.ParameterUnit
-import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.clamp
 import com.pdcraft.zenezing.domain.catalogue.fromNormalised
 import com.pdcraft.zenezing.domain.catalogue.toNormalised
@@ -140,8 +140,8 @@ private fun CardParameterRow(
         )
     val sliderLine = rememberUiLineWriter(uiLog)
     when {
-        // Freeze: a live switch, not a saved choice.
-        row.saved == RowSaved.Never ->
+        // An Off/On choice row is a switch, wherever it is saved (Freeze, Low Cut).
+        row.choices == OffOn.entries ->
             ToggleRow(
                 label = label,
                 stateText = shown(shownText(shownValue(row, value, glyphs))),

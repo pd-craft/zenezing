@@ -92,6 +92,8 @@ void touch_clips(JNIEnv*, jclass, jlong engine) { zenezing_engine_touch_clips(en
 
 jlong clip_memory_bytes(JNIEnv*, jclass, jlong engine) { return zenezing_engine_clip_memory_bytes(engine_of(engine)); }
 
+jlong dropped_commands(JNIEnv*, jclass, jlong engine) { return zenezing_engine_dropped_commands(engine_of(engine)); }
+
 // Loader thread. facts = {status, file frames, channels, sample rate, bits}; 0 unless decoded.
 jlong decode_clip(JNIEnv* env, jclass, jbyteArray wav, jint start_trim_frames, jint end_trim_frames, jintArray facts) {
     if (env->GetArrayLength(facts) != kClipFactCount) return 0;
@@ -185,7 +187,7 @@ JNINativeMethod native(const char* name, const char* signature, Function* functi
 extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
-    const std::array<JNINativeMethod, 27> methods{
+    const std::array<JNINativeMethod, 28> methods{
         native("createEngine", "(JIZ)J", create_engine),
         native("destroyEngine", "(J)V", destroy_engine),
         native("noteOn", "(JIIFJ)V", note_on),
@@ -197,6 +199,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
         native("collectRetired", "(J)I", collect_retired),
         native("touchClips", "(J)V", touch_clips),
         native("clipMemoryBytes", "(J)J", clip_memory_bytes),
+        native("droppedCommands", "(J)J", dropped_commands),
         native("decodeClip", "([BII[I)J", decode_clip),
         native("freeClip", "(J)V", free_clip),
         native("createOutput", "(JIZZLjava/lang/String;)J", create_output),

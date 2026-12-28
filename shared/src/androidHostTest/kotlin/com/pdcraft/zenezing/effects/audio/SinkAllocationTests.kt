@@ -81,6 +81,8 @@ class SinkAllocationTests {
 
         override fun clipMemoryBytes(): Long = 0L
 
+        override fun droppedCommands(): Long = 0L
+
         override fun decodeClip(wav: ByteArray, startTrimFrames: Int, endTrimFrames: Int): ClipDecodeResult = error("not used")
 
         override fun freeClip(clip: DecodedClip) = Unit

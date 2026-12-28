@@ -15,6 +15,7 @@ import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.GestureEnded
 import com.pdcraft.zenezing.services.state.api.GestureMoved
 import com.pdcraft.zenezing.services.state.api.GestureStarted
+import com.pdcraft.zenezing.services.state.api.GestureState
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.SetFxTabVisible
@@ -24,11 +25,15 @@ import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.cardsFor
 import com.pdcraft.zenezing.services.state.api.isEffectOn
+import com.pdcraft.zenezing.services.state.api.isSounding
+import com.pdcraft.zenezing.services.state.api.sharesCardValues
+import com.pdcraft.zenezing.services.state.api.staticCardsFor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -36,10 +41,9 @@ import kotlin.test.assertTrue
 class FxCardModelTests {
     @Test
     fun Resting_value_of_a_macro_row_is_its_base_with_no_saved_macro() {
-        val rows = ParameterCatalogue.rows
         val id = macroRowId()
         val state = testStore(rows).state.value
-        val card = cardsFor(rows, state).first { id in it.rowIds }
+        val card = cardsOf(state).first { id in it.rowIds }
         assertEquals(state.base(id), card.resting[card.rowIds.indexOf(id)])
     }
 
@@ -50,7 +54,7 @@ class FxCardModelTests {
         val macro = assertIs<MacroLink>(rows[id.index].macro).macro
         val state = testStore(rows).state.value
         val moved = state.withMacros(MacroPositions().with(macro, 1f), state.presets)
-        val card = cardsFor(rows, moved).first { id in it.rowIds }
+        val card = cardsOf(moved).first { id in it.rowIds }
         assertNotEquals(moved.base(id), card.resting[card.rowIds.indexOf(id)])
     }
 
@@ -63,7 +67,7 @@ class FxCardModelTests {
     @Test
     fun CardsFor_ReturnsHeadItemsThen13CardsInSignalPathOrderWithSeparateEqs() {
         val store = testStore(ParameterCatalogue.rows)
-        val cards = cardsFor(ParameterCatalogue.rows, store.state.value)
+        val cards = cardsOf(store.state.value)
         assertEquals(
             listOf(
                 FxCardId.Instrument,
@@ -104,31 +108,40 @@ class FxCardModelTests {
     }
 
     @Test
-    fun CardsFor_StartStateShowsOutputEqOnAndInstrumentShapeVisible() {
+    fun CardsFor_StartStateShowsOutputEqOnAndShapeVisible() {
         val store = testStore(ParameterCatalogue.rows)
-        val cards = cardsFor(ParameterCatalogue.rows, store.state.value)
+        val cards = cardsOf(store.state.value)
         val visibleIds = cards.filter { it.visible }.map { it.id }.toSet()
         assertEquals(FxCardId.DEFAULT_VISIBLE, visibleIds)
-        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape), visibleIds)
+        assertEquals(setOf(FxCardId.Shape), visibleIds)
 
         val onSwitchable = cards.filter { it.hasSwitch && it.on }.map { it.id }
         assertEquals(listOf(FxCardId.OutputEq), onSwitchable)
     }
 
     @Test
-    fun HeadItems_InstrumentAndShapeShownAtStart_ShownAndHiddenByTheirEyeLikeACard() {
+    fun HeadItems_ShapeShownAtStart_ShownAndHiddenByTheirEyeLikeACard() {
         val store = testStore(ParameterCatalogue.rows)
-        val head = cardsFor(ParameterCatalogue.rows, store.state.value).filter { it.id in FxCardId.HEAD_ITEMS }
+        val head = cardsOf(store.state.value).filter { it.id in FxCardId.HEAD_ITEMS }
         assertEquals(listOf(FxCardId.Instrument, FxCardId.Shape, FxCardId.Gestures), head.map { it.id })
-        assertEquals(listOf(FxCardId.Instrument, FxCardId.Shape), head.filter { it.visible }.map { it.id })
-        assertTrue(head.none { it.on || it.hasSwitch || it.sounding || it.rowIds.isNotEmpty() })
+        assertEquals(listOf(FxCardId.Shape), head.filter { it.visible }.map { it.id })
+        assertTrue(head.none { it.on || it.hasSwitch || it.rowIds.isNotEmpty() })
 
         store.dispatch(SetFxTabVisible(FxCardId.Gestures, visible = true, source = ActionSource.User))
-        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape, FxCardId.Gestures), store.state.value.visibleFxTabs)
-        assertTrue(cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Gestures }.visible)
+        assertEquals(setOf(FxCardId.Shape, FxCardId.Gestures), store.state.value.visibleFxTabs)
+        assertTrue(cardsOf(store.state.value).first { it.id == FxCardId.Gestures }.visible)
 
         store.dispatch(SetFxTabVisible(FxCardId.Gestures, visible = false, source = ActionSource.User))
-        assertEquals(setOf(FxCardId.Instrument, FxCardId.Shape), store.state.value.visibleFxTabs)
+        assertEquals(setOf(FxCardId.Shape), store.state.value.visibleFxTabs)
+    }
+
+    @Test
+    fun CardsFor_InstrumentNamedByASavedSound_IsNoQuickTab_TheOthersStay() {
+        val store = testStore(ParameterCatalogue.rows)
+        store.dispatch(SetFxTabVisible(FxCardId.Instrument, visible = true, source = ActionSource.User))
+        assertTrue(FxCardId.Instrument in store.state.value.visibleFxTabs)
+        val visible = cardsOf(store.state.value).filter { it.visible }.map { it.id }
+        assertEquals(listOf(FxCardId.Shape), visible)
     }
 
     @Test
@@ -136,18 +149,17 @@ class FxCardModelTests {
         val store = testStore(ParameterCatalogue.rows)
         val before = store.state.value
         // NoChange when already visible.
-        store.dispatch(SetFxTabVisible(FxCardId.Instrument, visible = true, source = ActionSource.User))
+        store.dispatch(SetFxTabVisible(FxCardId.Shape, visible = true, source = ActionSource.User))
         assertSame(before, store.state.value)
 
-        // Hide Instrument & Shape -> empty visible set allowed.
-        store.dispatch(SetFxTabVisible(FxCardId.Instrument, visible = false, source = ActionSource.User))
+        // Hide Shape -> empty visible set allowed.
         store.dispatch(SetFxTabVisible(FxCardId.Shape, visible = false, source = ActionSource.User))
         assertTrue(store.state.value.visibleFxTabs.isEmpty())
 
         // Show Pitch and Delay while Delay is still off -> visible = true, on = false.
         store.dispatch(SetFxTabVisible(FxCardId.Pitch, visible = true, source = ActionSource.User))
         store.dispatch(SetFxTabVisible(FxCardId.Delay, visible = true, source = ActionSource.User))
-        val delay = cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Delay }
+        val delay = cardsOf(store.state.value).first { it.id == FxCardId.Delay }
         assertTrue(delay.visible)
         assertFalse(delay.on)
 
@@ -161,7 +173,7 @@ class FxCardModelTests {
     @Test
     fun ReverbChips_MatchExpectedValuesAndPickIndex() {
         val store = testStore(ParameterCatalogue.rows)
-        val reverbCard = cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Reverb }
+        val reverbCard = cardsOf(store.state.value).first { it.id == FxCardId.Reverb }
         assertEquals(listOf("room", "hall", "cave", "infinite"), reverbCard.chips.map { it.key })
         // Default reverb is Hall (50 % / 2 s / 20 ms).
         assertEquals(1, reverbCard.pickedChipIndex)
@@ -171,12 +183,12 @@ class FxCardModelTests {
             val id = ParameterCatalogue.idOf(ParameterCatalogue.rows, key)
             store.dispatch(SetParameter(id, value, ActionSource.User))
         }
-        assertEquals(2, cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Reverb }.pickedChipIndex)
+        assertEquals(2, cardsOf(store.state.value).first { it.id == FxCardId.Reverb }.pickedChipIndex)
 
         // Tweak size away -> no chip matches (-1).
         val sizeId = ParameterCatalogue.idOf(ParameterCatalogue.rows, "reverb.size")
         store.dispatch(SetParameter(sizeId, 42f, ActionSource.User))
-        assertEquals(-1, cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Reverb }.pickedChipIndex)
+        assertEquals(-1, cardsOf(store.state.value).first { it.id == FxCardId.Reverb }.pickedChipIndex)
     }
 
     @Test
@@ -209,44 +221,94 @@ class FxCardModelTests {
     @Test
     fun CardsFor_ACardSoundsWhileASlidePushesItsEffect_ItsSwitchKeepsTheSavedState() {
         val down = factoryDown()
-        val atDown = cardsFor(rows, down).associateBy { it.id }
+        val atDown = cardsOf(down).associateBy { it.id }
         for (id in listOf(FxCardId.Shimmer, FxCardId.Chorus, FxCardId.Reverb)) {
             assertFalse(atDown.getValue(id).on, "$id")
-            assertFalse(atDown.getValue(id).sounding, "$id")
+        }
+        for (effect in listOf(Effect.Shimmer, Effect.Chorus, Effect.Reverb)) {
+            assertFalse(isSounding(down, effect), "$effect")
         }
         // Down is Magic on the factory Sounds: Shimmer and Chorus pushed, the Off Reverb opened for the Shimmer.
-        val byId = cardsFor(rows, down.slideDown()).associateBy { it.id }
+        val slid = down.slideDown()
+        val byId = cardsOf(slid).associateBy { it.id }
         for (id in listOf(FxCardId.Shimmer, FxCardId.Chorus, FxCardId.Reverb)) {
             assertFalse(byId.getValue(id).on, "$id")
-            assertTrue(byId.getValue(id).sounding, "$id")
         }
-        assertFalse(byId.getValue(FxCardId.Distortion).sounding)
+        for (effect in listOf(Effect.Shimmer, Effect.Chorus, Effect.Reverb)) {
+            assertTrue(isSounding(slid, effect), "$effect")
+        }
+        assertFalse(isSounding(slid, Effect.Distortion))
     }
 
     @Test
     fun CardsFor_AfterAHoldReleaseOverAnOffReverb_ItsSwitchReadsOffAndTurnsItOn() {
         // The factory slots release with Hold: the push stays after the lift.
         val held = factoryDown().slideDown().then(GestureEnded(1L, ActionSource.User))
-        val reverb = cardsFor(rows, held).single { it.id == FxCardId.Reverb }
+        val reverb = cardsOf(held).single { it.id == FxCardId.Reverb }
         assertFalse(reverb.on)
-        assertTrue(reverb.sounding)
+        assertTrue(isSounding(held, Effect.Reverb))
         // A tap on the switch sends the toggled saved state (FxListScreen onToggleOn).
         val switched = held.then(SetEffect(Effect.Reverb, on = !reverb.on, source = ActionSource.User))
         assertTrue(isEffectOn(switched, Effect.Reverb))
-        assertTrue(cardsFor(rows, switched).single { it.id == FxCardId.Reverb }.on)
+        assertTrue(cardsOf(switched).single { it.id == FxCardId.Reverb }.on)
     }
 
     @Test
     fun CardsFor_ShimmerSwitchedOnOverAnOffReverb_TheReverbSoundsAndItsSwitchReadsOff() {
         val shimmer = factoryDown().then(SetEffect(Effect.Shimmer, on = true, source = ActionSource.User))
-        val reverb = cardsFor(rows, shimmer).single { it.id == FxCardId.Reverb }
+        val reverb = cardsOf(shimmer).single { it.id == FxCardId.Reverb }
         assertFalse(reverb.on)
-        assertTrue(reverb.sounding)
+        assertTrue(isSounding(shimmer, Effect.Reverb))
         val off = shimmer.then(SetEffect(Effect.Shimmer, on = false, source = ActionSource.User))
-        assertFalse(cardsFor(rows, off).single { it.id == FxCardId.Reverb }.sounding)
+        assertFalse(isSounding(off, Effect.Reverb))
+    }
+
+    @Test
+    fun StaticPart_HoldsTheRowsOnlyFieldsOfEveryCard_ForAnyValues() {
+        val statics = staticCardsFor(rows)
+        for (state in listOf(State.initial(rows), factoryDown())) {
+            val cards = cardsFor(statics, state)
+            assertEquals(statics.map { it.id }, cards.map { it.id })
+            assertEquals(statics.map { it.hasSwitch }, cards.map { it.hasSwitch })
+            assertEquals(statics.map { it.rowIds }, cards.map { it.rowIds })
+            assertEquals(statics.map { it.chips }, cards.map { it.chips })
+        }
+    }
+
+    @Test
+    fun SharesCardValues_TrueAcrossAGestureOnlyChange() {
+        val before = factoryDown()
+        val slid = before.slideDown()
+        assertNotSame(before, slid)
+        assertTrue(sharesCardValues(before, slid))
+    }
+
+    @Test
+    fun SharesCardValues_FalseWhenAnyCardValueChanges() {
+        val before = factoryDown()
+        val macro = assertIs<MacroLink>(rows[macroRowId().index].macro).macro
+        val changed =
+            listOf(
+                "base value" to before.then(SetParameter(ParameterCatalogue.idOf(rows, "reverb.size"), 42f, ActionSource.User)),
+                "macro position" to before.withMacros(MacroPositions().with(macro, 1f), before.presets),
+                "macro strength" to before.withMacroStrengths(before.macroStrengths.with(Effect.Reverb, 50f), before.presets),
+                "visible tab" to before.withVisibleFxTabs(before.visibleFxTabs - FxCardId.Shape),
+            )
+        for ((what, after) in changed) {
+            assertFalse(sharesCardValues(before, after), what)
+        }
+    }
+
+    @Test
+    fun ChangingPart_IsTheSameWithAndWithoutALiveGesture() {
+        val held = factoryDown().slideDown()
+        assertTrue(isSounding(held, Effect.Shimmer), "the slide must push a row, or the test shows nothing")
+        assertEquals(cardsOf(held.withGesture(GestureState.NONE)), cardsOf(held))
     }
 
     private val rows = ParameterCatalogue.rows
+
+    private fun cardsOf(state: State) = cardsFor(staticCardsFor(rows), state)
 
     private fun State.then(action: Action) = assertIs<Result.Applied>(reduce(this, action)).state
 

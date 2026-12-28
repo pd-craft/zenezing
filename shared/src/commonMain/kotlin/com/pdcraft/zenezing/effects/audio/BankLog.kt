@@ -9,10 +9,11 @@ package com.pdcraft.zenezing.effects.audio
 //   ZENEZING bank: failed id=<bank id> reason=<BankFailure name> <detail>
 //     the loader could not read or check the bank (bank loader); detail = free text for people (a file name, a header found)
 //   ZENEZING bank: retire refused clips=<count>
-//     the engine's command queue was full: that many clips stay in the engine until it closes (audio sink)
+//     the engine's command queue was full: that many clips stay in the engine until a later start or resume of the output retires
+//     them (audio sink)
 //   ZENEZING bank: layout id=<bank id> layout=<PadLayoutMode wire key> set=<true|false>
-//     a pad layout switch remapped the bank in the engine over its registered clips (audio sink); set=false: the engine's
-//     command queue was full and the old mapping still plays
+//     a pad layout switch, or the resend after refused commands, remapped the bank in the engine over its registered clips (audio
+//     sink); set=false: the engine's command queue was full and the old mapping still plays
 
 /** Where the bank loader and the audio sink write their `ZENEZING bank:` lines (logcat on Android). Any thread. */
 fun interface BankLog {

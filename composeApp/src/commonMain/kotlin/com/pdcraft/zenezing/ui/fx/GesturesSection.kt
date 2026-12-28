@@ -235,6 +235,7 @@ private fun ReleaseSlider(slot: GestureSlot, onSet: (GestureSlot) -> Unit, shown
         valueText = shown(releaseText(slot.release)),
         position = releasePosition(slot.release, snap),
         onPositionChange = { onSet(slot.copy(release = releaseAt(it, snap))) },
+        readerSteps = releaseReaderSteps(snap),
         trackModifier = Modifier.onSizeChanged { widthDp = with(density) { it.width.toDp().value } },
     )
 }

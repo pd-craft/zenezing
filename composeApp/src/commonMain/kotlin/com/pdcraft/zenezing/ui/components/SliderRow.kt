@@ -32,8 +32,11 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import com.pdcraft.zenezing.ui.theme.AppTheme
@@ -45,8 +48,9 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  * the sounding value while a slide moves the row (NaN: no marker; the bar keeps showing the saved [position]). [steps] > 1: the drag
  * stops at that many evenly spaced positions, both ends included. An optional [hint] sits under the bar. The bar takes the theme's drag
  * fill while dragged. The value line, where the fill ends, glows where the theme gives a slider glow. Zero per-frame work.
+ * A screen reader moves by [readerSteps] stops, the drag's own unless given; two stops stick (its step rounds back onto the same one).
  */
-@Suppress("LongParameterList") // Flat UI parameters avoid per-drag state-holder allocations.
+@Suppress("LongParameterList", "LongMethod") // Flat: no per-drag state holder; the drag and the semantics read the same providers.
 @Composable
 fun SliderRow(
     label: String,
@@ -58,6 +62,7 @@ fun SliderRow(
     livePositionProvider: () -> Float = { Float.NaN },
     onReset: (() -> Unit)? = null,
     steps: Int = 0,
+    readerSteps: Int = steps,
     hint: String? = null,
 ) {
     val theme = AppTheme.values
@@ -89,6 +94,12 @@ fun SliderRow(
                     .semantics {
                         contentDescription = label
                         stateDescription = valueText
+                        // Compose counts only the stops between the two ends; readerSteps counts the ends too.
+                        progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f, if (readerSteps > 1) readerSteps - 2 else 0)
+                        setProgress { target ->
+                            currentOnChange(steppedSliderPosition(target, currentSteps))
+                            true
+                        }
                     }
                     .dragOnlySliderInput(
                         touchSlopPx = touchSlopPx,

@@ -30,10 +30,13 @@ enum class FxCardId(
 
     companion object {
         /** The Quick tabs of a Sound whose saved form does not name any. */
-        val DEFAULT_VISIBLE: Set<FxCardId> = setOf(Instrument, Shape)
+        val DEFAULT_VISIBLE: Set<FxCardId> = setOf(Shape)
 
-        /** The Pro view's head items: above the cards in Pro, a Quick tab each while visible. */
+        /** The Pro view's head items: above the cards in Pro; all but [PRO_ONLY] a Quick tab each while visible. */
         val HEAD_ITEMS: Set<FxCardId> = setOf(Instrument, Shape, Gestures)
+
+        /** Never a Quick tab, even when a saved Sound names it (0.4.0 and earlier saved Instrument as visible). */
+        val PRO_ONLY: Set<FxCardId> = setOf(Instrument)
     }
 }
 

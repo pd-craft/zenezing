@@ -6,6 +6,7 @@
 
 #include "api/zenezing_engine.h"
 #include "chain/chain_definition.h"
+#include "core/engine.h"
 #include "voice/wav_reader.h"
 
 namespace {
@@ -142,5 +143,21 @@ TEST(Api, TouchesAndCountsRegisteredClips) {
     EXPECT_EQ(handle, 0);
     zenezing_engine_touch_clips(engine);
     EXPECT_EQ(zenezing_engine_clip_memory_bytes(engine), kFrames * static_cast<int64_t>(sizeof(float)));
+    zenezing_engine_destroy(engine);
+}
+
+// The count the app reads after an output came back: refused commands only, a refused bank layout as its entries.
+TEST(Api, CountsTheCommandsAFullQueueRefused) {
+    zenezing_engine* engine = zenezing_engine_create(zenezing::chain::kTableFingerprint, kSubBlock, false);
+    ASSERT_NE(engine, nullptr);
+    for (uint32_t n = 0; n < zenezing::kCommandCapacity; n++) ASSERT_TRUE(zenezing_engine_set_param(engine, 0, 0, 500.0f));
+    EXPECT_FALSE(zenezing_engine_set_param(engine, -1, 0, 0.0f));
+    EXPECT_EQ(zenezing_engine_dropped_commands(engine), 0);
+    EXPECT_FALSE(zenezing_engine_set_param(engine, 0, 0, 500.0f));
+    EXPECT_EQ(zenezing_engine_dropped_commands(engine), 1);
+    Layout layout = every_entry(-1);
+    EXPECT_FALSE(zenezing_engine_set_bank(engine, layout.clips.data(), layout.gains.data(), layout.shifts.data(),
+                                          ZENEZING_BANK_ENTRIES));
+    EXPECT_EQ(zenezing_engine_dropped_commands(engine), 1 + ZENEZING_BANK_ENTRIES);
     zenezing_engine_destroy(engine);
 }

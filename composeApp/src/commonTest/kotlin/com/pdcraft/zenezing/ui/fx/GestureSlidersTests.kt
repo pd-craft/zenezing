@@ -6,6 +6,7 @@ import com.pdcraft.zenezing.domain.gesture.GestureTarget
 import com.pdcraft.zenezing.domain.gesture.Macro
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 @Suppress("FunctionName")
 class GestureSlidersTests {
@@ -37,6 +38,17 @@ class GestureSlidersTests {
         assertEquals(1f, releasePosition(GestureRelease.Hold, snap))
         for (ms in GestureMath.GLIDE_MIN_MS..GestureMath.GLIDE_MAX_MS) {
             assertEquals(GestureRelease.Glide(ms), releaseAt(releasePosition(GestureRelease.Glide(ms), snap), snap))
+        }
+    }
+
+    @Test
+    fun ReleaseReaderSteps_OneStepLeavesASnappingEnd_AtAnyTrackWidth() {
+        for (widthDp in listOf(0f, 64f, 200f, 320f, 380f, 640f, 1200f)) {
+            val share = releaseSnap(widthDp, SNAP_DP)
+            // How Compose moves a slider for a screen reader: one of the gaps between its stops.
+            val step = 1f / (releaseReaderSteps(share) - 1)
+            assertIs<GestureRelease.Glide>(releaseAt(0f + step, share), "from Off at $widthDp dp")
+            assertIs<GestureRelease.Glide>(releaseAt(1f - step, share), "from Hold at $widthDp dp")
         }
     }
 

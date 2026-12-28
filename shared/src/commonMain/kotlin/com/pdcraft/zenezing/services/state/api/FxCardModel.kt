@@ -1,4 +1,4 @@
-@file:Suppress("MatchingDeclarationName") // Holds FxCardState and the card-list selectors.
+@file:Suppress("MatchingDeclarationName") // Holds FxCardState, its rows-only part and the card-list selectors.
 
 package com.pdcraft.zenezing.services.state.api
 
@@ -20,8 +20,6 @@ data class FxCardState(
     val hasSwitch: Boolean,
     /** Saved activity state: [isEffectOn] for switchable cards, [anyAwayFromOff] for Input, false for Pitch, Output and the head items. */
     val on: Boolean,
-    /** True while a row of the card's effect sounds away from its base ([isSounding]; never saved): the header's live mark. */
-    val sounding: Boolean,
     /** Whether the card appears as a tab in Tab view (strictly independent of [on]). */
     val visible: Boolean,
     val rowIds: List<ParameterId>,
@@ -32,43 +30,70 @@ data class FxCardState(
     val resting: List<Float>,
 )
 
-/** Builds every FX panel item for [state]: the head items, then the 13 signal-path cards. Cold path. */
-fun cardsFor(
+/** The part of an FX panel item that depends on the rows only: the same for every state with those rows. */
+data class FxCardStatic(
+    val id: FxCardId,
+    val hasSwitch: Boolean,
+    val rowIds: List<ParameterId>,
+    val chips: List<EffectChip>,
+)
+
+/** The rows-only part of every FX panel item: the head items, then the 13 signal-path cards. Cold path. */
+fun staticCardsFor(
     rows: List<ParameterRow>,
-    state: State,
     allChips: List<EffectChip> = ParameterCatalogue.chips,
-): List<FxCardState> {
-    val cards = ArrayList<FxCardState>(FxCardId.entries.size)
-    val rest = state.withGesture(GestureState.NONE)
+): List<FxCardStatic> {
+    val cards = ArrayList<FxCardStatic>(FxCardId.entries.size)
     for (cardId in FxCardId.entries) {
         val effect = cardId.effect
         val rowIds = if (effect is Effect) rowIdsFor(rows, effect) else emptyList()
-        val hasSwitch = rowIds.any { rows[it.index].switch is RowSwitch.OffAt }
-        val on =
-            when {
-                effect !is Effect -> false
-                hasSwitch -> isEffectOn(state, effect)
-                isOffAtMaxCard(rows, effect) -> anyAwayFromOff(state, effect)
-                else -> false
-            }
-        val cardChips = allChips.filter { it.effect == effect }
-        val picked = if (cardChips.isEmpty()) -1 else pickedChipIndex(state, cardChips)
         cards.add(
-            FxCardState(
+            FxCardStatic(
                 id = cardId,
-                hasSwitch = hasSwitch,
-                on = on,
-                sounding = effect is Effect && isSounding(state, effect),
-                visible = cardId in state.visibleFxTabs,
+                hasSwitch = rowIds.any { rows[it.index].switch is RowSwitch.OffAt },
                 rowIds = rowIds,
-                chips = cardChips,
-                pickedChipIndex = picked,
-                resting = rowIds.map { id -> if (rows[id.index].macro is MacroLink) output(rest, id) else state.base(id) },
+                chips = allChips.filter { it.effect == effect },
             ),
         )
     }
     return cards
 }
+
+/** The FX panel items of [statics] for [state]: the values that follow base values, macros, strengths and visible tabs. Cold path. */
+fun cardsFor(statics: List<FxCardStatic>, state: State): List<FxCardState> {
+    val cards = ArrayList<FxCardState>(statics.size)
+    val rest = state.withGesture(GestureState.NONE)
+    val rows = state.rows
+    for (card in statics) {
+        val effect = card.id.effect
+        val on =
+            when {
+                effect !is Effect -> false
+                card.hasSwitch -> isEffectOn(state, effect)
+                isOffAtMaxCard(rows, effect) -> anyAwayFromOff(state, effect)
+                else -> false
+            }
+        val picked = if (card.chips.isEmpty()) -1 else pickedChipIndex(state, card.chips)
+        cards.add(
+            FxCardState(
+                id = card.id,
+                hasSwitch = card.hasSwitch,
+                on = on,
+                visible = card.id in state.visibleFxTabs && card.id !in FxCardId.PRO_ONLY,
+                rowIds = card.rowIds,
+                chips = card.chips,
+                pickedChipIndex = picked,
+                resting = card.rowIds.map { id -> if (rows[id.index].macro is MacroLink) output(rest, id) else state.base(id) },
+            ),
+        )
+    }
+    return cards
+}
+
+/** Whether [a] and [b] give the same card values; the live gesture is not compared, no card value reads it. */
+fun sharesCardValues(a: State, b: State): Boolean =
+    a.rows === b.rows && a.sharesValues(b) && a.macros == b.macros && a.macroStrengths == b.macroStrengths &&
+        a.visibleFxTabs == b.visibleFxTabs
 
 /** Index into [chips] of the first chip whose rows all hold its exact values in [state], or -1. */
 fun pickedChipIndex(state: State, chips: List<EffectChip>): Int {

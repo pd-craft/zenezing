@@ -7,6 +7,7 @@ import com.pdcraft.zenezing.services.assets.api.fakeAssets
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.EngineParameter
 import com.pdcraft.zenezing.domain.catalogue.EngineParameterId
+import com.pdcraft.zenezing.domain.catalogue.EngineTable
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.gesture.GestureDirection
@@ -19,6 +20,7 @@ import com.pdcraft.zenezing.domain.gesture.GestureTarget
 import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.pitch.PitchMath
 import com.pdcraft.zenezing.domain.pitch.PitchState
+import com.pdcraft.zenezing.services.audio.api.ClipHandle
 import com.pdcraft.zenezing.services.audio.api.FakeAudioEngine.Call
 import com.pdcraft.zenezing.services.audio.api.LayerClip
 import com.pdcraft.zenezing.services.state.api.ActionSource
@@ -36,6 +38,7 @@ import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.isEffectOn
+import com.pdcraft.zenezing.domain.touch.BANK_LAYOUT_SIZE
 import com.pdcraft.zenezing.domain.touch.LAYERS_PER_PAD
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
@@ -47,16 +50,21 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
+// engine/core/engine.h: kCommandCapacity and kClipCapacity.
+private const val ENGINE_COMMAND_CAPACITY = 512
+private const val ENGINE_CLIP_CAPACITY = 128
+
 @Suppress("FunctionName")
 class AudioSinkTests {
     private val bank = TestBank("bank")
+    private val nextBank = TestBank("next")
 
     // The Resonator's strings for a pitched bank: the C major triad over three octaves (C3 to G5).
     private val triadStrings = intArrayOf(48, 52, 55, 60, 64, 67, 72, 76, 79)
 
     private fun id(key: String): ParameterId = ParameterCatalogue.idOf(ParameterCatalogue.rows, key)
 
-    private fun TestScope.rig(): SinkRig = SinkRig(this, fakeAssets(bank))
+    private fun TestScope.rig(): SinkRig = SinkRig(this, fakeAssets(bank, nextBank))
 
     /** The rig with its bank ready and the engine's call list cleared. */
     private fun TestScope.readyRig(): SinkRig {
@@ -67,6 +75,24 @@ class AudioSinkTests {
         assertIs<BankState.Ready>(rig.store.state.value.bank)
         rig.engine.calls.clear()
         return rig
+    }
+
+    /** The output is back with an empty queue: the calls of the start alone. */
+    private fun SinkRig.startWithAnEmptyQueue(): List<Call> {
+        engine.queueRoom = ENGINE_COMMAND_CAPACITY
+        engine.calls.clear()
+        core.onStreamStarted()
+        return engine.calls.toList()
+    }
+
+    /** The next bank is set, but the queue is full before the old bank's clips are retired. */
+    private fun TestScope.switchBankWithRetiresRefused(rig: SinkRig) {
+        rig.engine.queueRoom = BANK_LAYOUT_SIZE
+        rig.store.dispatch(SelectBank(BankId(nextBank.id), ActionSource.User))
+        rig.store.flush()
+        testScheduler.runCurrent()
+        assertEquals(BankId(nextBank.id), assertIs<BankState.Ready>(rig.store.state.value.bank).bankId)
+        assertTrue(rig.engine.calls.none { it is Call.RetireClip })
     }
 
     @Test
@@ -320,5 +346,95 @@ class AudioSinkTests {
             rig.store.dispatch(SetEffect(Effect.Shimmer, on = false, source = user))
             rig.store.flush()
             assertEquals(0f, reverbMix())
+        }
+
+    @Test
+    fun ValuesChangedWhileTheQueueRefuses_ReachTheEngineAtTheNextStart() =
+        runTest {
+            val rig = readyRig()
+            rig.engine.queueRoom = 0
+            rig.store.dispatch(SetParameter(id("delay.mix"), 40f, ActionSource.User))
+            rig.store.dispatch(SetTranspose(2, ActionSource.User))
+            rig.store.flush()
+            assertEquals(emptyList(), rig.engine.calls)
+
+            val writes = rig.startWithAnEmptyQueue().filterIsInstance<Call.SetParam>()
+            assertEquals(0.4f, writes.last { it.id == EngineParameter.DELAY_MIX }.value)
+            val pitch = PitchState(transpose = 2)
+            assertEquals(PitchMath.globalShiftRatio(pitch), writes.last { it.id == EngineParameter.MASTER_PITCH_SHIFT }.value, 1e-6f)
+            val tunes = resonatorTuningHz(triadStrings, pitch)
+            for (string in tunes.indices) {
+                assertEquals(tunes[string], writes.last { it.id == EngineParameter.RESONATOR_TUNE && it.lane == string }.value, 1e-3f)
+            }
+            // Which commands were refused is not known: every row is sent, on each of its lanes.
+            val sent = writes.map { it.id to it.lane }.toSet()
+            for (target in EngineTable.targets.values.flatten()) {
+                for (lane in 0 until EngineTable.lanes[target.parameter.value]) assertTrue(target.parameter to lane in sent)
+            }
+        }
+
+    @Test
+    fun RefusedRetire_IsRepeatedAtTheNextStart_AndTheClipsAreFreed() =
+        runTest {
+            val rig = readyRig()
+            switchBankWithRetiresRefused(rig)
+
+            val calls = rig.startWithAnEmptyQueue()
+            val retires = calls.filterIsInstance<Call.RetireClip>().map { it.handle }
+            assertEquals(List(retires.size) { ClipHandle(it) }, retires)
+            // The new bank's clips follow the old one's: its layout names none of the retired.
+            val layout = calls.filterIsInstance<Call.SetBank>().single().layout
+            assertEquals(retires.size, layout.filter { it != LayerClip.SILENT }.minOf { it.clip.value })
+            assertTrue(calls.lastIndexOf(Call.CollectRetired) > calls.indexOfLast { it is Call.RetireClip })
+        }
+
+    @Test
+    fun RefusedLayoutSwitch_IsRepeatedAtTheNextStart() =
+        runTest {
+            val rig = readyRig()
+            rig.engine.queueRoom = 0
+            rig.store.dispatch(SetPadLayout(PadLayoutMode.Major15, ActionSource.User))
+            rig.store.flush()
+            assertEquals("ZENEZING bank: layout id=${bank.id} layout=major_15 set=false", rig.log.last())
+
+            assertEquals(1, rig.startWithAnEmptyQueue().count { it is Call.SetBank })
+            assertEquals("ZENEZING bank: layout id=${bank.id} layout=major_15 set=true", rig.log.last())
+        }
+
+    @Test
+    fun UnchangedRefusedCount_SendsNothing() =
+        runTest {
+            val rig = readyRig()
+            assertEquals(emptyList(), rig.startWithAnEmptyQueue())
+            switchBankWithRetiresRefused(rig)
+            assertTrue(rig.startWithAnEmptyQueue().isNotEmpty())
+            assertEquals(emptyList(), rig.startWithAnEmptyQueue())
+        }
+
+    @Test
+    fun RefusedResend_IsRepeatedAtTheNextStart() =
+        runTest {
+            val rig = readyRig()
+            switchBankWithRetiresRefused(rig)
+            rig.engine.queueRoom = 0
+            rig.core.onStreamStarted()
+
+            val calls = rig.startWithAnEmptyQueue()
+            assertTrue(calls.any { it is Call.SetParam })
+            assertTrue(calls.any { it is Call.SetBank })
+            assertTrue(calls.any { it is Call.RetireClip })
+        }
+
+    @Test
+    fun WholeResend_FitsAnEmptyQueue() =
+        runTest {
+            val rig = readyRig()
+            switchBankWithRetiresRefused(rig)
+            val refused = rig.engine.droppedCommands()
+            val retires = rig.startWithAnEmptyQueue().count { it is Call.RetireClip }
+            assertTrue(retires > 0)
+            assertEquals(refused, rig.engine.droppedCommands())
+            // Even with every clip the engine can hold waiting for its retire.
+            assertTrue(rig.engine.queueRoom >= ENGINE_CLIP_CAPACITY - retires)
         }
 }

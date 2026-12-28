@@ -4,7 +4,10 @@ import com.pdcraft.zenezing.domain.catalogue.EngineParameterId
 import com.pdcraft.zenezing.domain.touch.BANK_LAYOUT_SIZE
 import com.pdcraft.zenezing.domain.touch.PadIndex
 
-/** An [AudioEngine] that records every call in order. Decodes give tokens 1, 2, …; registrations give handles 0, 1, …; nothing sounds. */
+/**
+ * An [AudioEngine] that records every call in order, a command its full queue refused ([queueRoom]) left out. Decodes give tokens
+ * 1, 2, …; registrations give handles 0, 1, …; nothing sounds.
+ */
 class FakeAudioEngine : AudioEngine {
     sealed interface Call {
         data object Start : Call
@@ -50,6 +53,10 @@ class FakeAudioEngine : AudioEngine {
     /** What [clipMemoryBytes] answers. */
     var heldBytes = 0L
 
+    /** Commands the queue still takes (a [setBank] takes one per entry); the ones refused beyond it only raise [droppedCommands]. */
+    var queueRoom = Int.MAX_VALUE
+    private var refusedCommands = 0L
+
     /** The sample rate decodes report; a failure status makes every decode fail with it. */
     var decodeSampleRate = 48000
     var decodeFailure: ClipDecodeStatus? = null
@@ -73,6 +80,15 @@ class FakeAudioEngine : AudioEngine {
     private var nextHandle = 0
     private var retiredSinceCollect = 0
 
+    private fun queued(commands: Int): Boolean {
+        if (commands > queueRoom) {
+            refusedCommands += commands
+            return false
+        }
+        queueRoom -= commands
+        return true
+    }
+
     override fun start(): Boolean {
         calls.add(Call.Start)
         return startResult
@@ -92,18 +108,19 @@ class FakeAudioEngine : AudioEngine {
     }
 
     override fun noteOn(pad: PadIndex, layer: Int, gain: Float, eventTimeNanos: Long) {
-        calls.add(Call.NoteOn(pad, layer, gain, eventTimeNanos))
+        if (queued(1)) calls.add(Call.NoteOn(pad, layer, gain, eventTimeNanos))
     }
 
     override fun setParam(id: EngineParameterId, lane: Int, value: Float) {
-        calls.add(Call.SetParam(id, lane, value))
+        if (queued(1)) calls.add(Call.SetParam(id, lane, value))
     }
 
     override fun allNotesOff() {
-        calls.add(Call.AllNotesOff)
+        if (queued(1)) calls.add(Call.AllNotesOff)
     }
 
     override fun setBank(layout: List<LayerClip>): Boolean {
+        if (!queued(layout.size)) return false
         calls.add(Call.SetBank(layout.toList()))
         setBankFailure?.let { throw it }
         return layout.size == BANK_LAYOUT_SIZE
@@ -117,6 +134,7 @@ class FakeAudioEngine : AudioEngine {
     }
 
     override fun retireClip(handle: ClipHandle): Boolean {
+        if (!queued(1)) return false
         calls.add(Call.RetireClip(handle))
         retiredSinceCollect++
         return true
@@ -136,6 +154,8 @@ class FakeAudioEngine : AudioEngine {
     }
 
     override fun clipMemoryBytes(): Long = heldBytes
+
+    override fun droppedCommands(): Long = refusedCommands
 
     override fun decodeClip(wav: ByteArray, startTrimFrames: Int, endTrimFrames: Int): ClipDecodeResult {
         calls.add(Call.DecodeClip(wav.size, startTrimFrames, endTrimFrames))

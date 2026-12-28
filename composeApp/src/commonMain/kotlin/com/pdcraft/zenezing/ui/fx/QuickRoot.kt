@@ -53,6 +53,7 @@ internal fun QuickRoot(
     rows: List<ParameterRow>,
     valueOf: (ParameterId) -> Float,
     outputOf: (ParameterId) -> Float,
+    soundingOf: (FxCardId) -> Boolean,
     pitch: PitchState,
     dispatch: (Action) -> Unit,
     onApplyChip: (EffectChip) -> Unit,
@@ -90,7 +91,7 @@ internal fun QuickRoot(
                         title = shown(keyedText(cardTitleKey(card.id))),
                         selected = isSelected,
                         on = card.on,
-                        sounding = card.sounding,
+                        sounding = rememberSounding(card.id, soundingOf),
                         soundingDescription = liveState,
                         onSelect = { onSelectTab(card.id) },
                         modifier = Modifier.uiTarget(uiWriter, "fxTab.${card.id.key}"),
@@ -122,7 +123,7 @@ internal fun QuickRoot(
             ) {
                 CardShell(
                     title = shown(keyedText(cardTitleKey(activeCard.id))),
-                    sounding = activeCard.sounding,
+                    sounding = rememberSounding(activeCard.id, soundingOf),
                     soundingDescription = liveState,
                     on = activeCard.on,
                     onToggleOn = onToggleOnOf(activeCard, dispatch),

@@ -83,6 +83,10 @@ extern "C" void zenezing_engine_touch_clips(zenezing_engine* engine) { engine_of
 
 extern "C" int64_t zenezing_engine_clip_memory_bytes(zenezing_engine* engine) { return engine_of(engine)->clip_memory_bytes(); }
 
+extern "C" int64_t zenezing_engine_dropped_commands(const zenezing_engine* engine) {
+    return reinterpret_cast<const zenezing::Engine*>(engine)->dropped_commands();
+}
+
 extern "C" zenezing_clip* zenezing_clip_decode_wav(const uint8_t* bytes, size_t size, int32_t start_trim_frames,
                                         int32_t end_trim_frames, zenezing_clip_facts* facts) {
     zenezing::WavResult result = zenezing::read_wav(bytes, size, start_trim_frames, end_trim_frames);

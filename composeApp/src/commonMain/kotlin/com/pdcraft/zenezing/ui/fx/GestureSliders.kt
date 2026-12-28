@@ -4,6 +4,7 @@ import com.pdcraft.zenezing.domain.catalogue.MacroStrengths
 import com.pdcraft.zenezing.domain.gesture.GestureMath
 import com.pdcraft.zenezing.domain.gesture.GestureRelease
 import com.pdcraft.zenezing.domain.gesture.GestureTarget
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** The largest share of the track one snapping end may take (a very narrow track). */
@@ -35,6 +36,9 @@ fun releasePosition(release: GestureRelease, snap: Float): Float =
             (snap + (release.ms - GestureMath.GLIDE_MIN_MS).toFloat() / span * (1f - 2f * snap)).coerceIn(snap, 1f - snap)
         }
     }
+
+/** The stops a screen reader moves the Release by: as many as keep one step longer than a snapping end, which holds a shorter one. */
+fun releaseReaderSteps(snap: Float): Int = ceil(1f / snap).toInt()
 
 /** The Amount at slider [position] 0..1: whole percent for a macro, whole semitones 0–12 for pitch bend. */
 fun amountAt(target: GestureTarget, position: Float): Float =

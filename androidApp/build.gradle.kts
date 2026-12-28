@@ -231,6 +231,8 @@ dependencies {
     implementation(projects.shared)
     implementation(projects.composeApp)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.common)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.compose.ui)
     implementation(libs.oboe)
     debugImplementation(libs.androidx.compose.ui.tooling)

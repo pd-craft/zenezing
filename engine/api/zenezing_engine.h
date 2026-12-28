@@ -65,6 +65,8 @@ int32_t zenezing_engine_collect_retired(zenezing_engine* engine);
 void zenezing_engine_touch_clips(zenezing_engine* engine);
 // Main thread only: clip memory held, registered or waiting to be freed, in bytes.
 int64_t zenezing_engine_clip_memory_bytes(zenezing_engine* engine);
+// Main thread only: commands a full queue refused, cumulative since create (a bank layout counts ZENEZING_BANK_ENTRIES).
+int64_t zenezing_engine_dropped_commands(const zenezing_engine* engine);
 
 // What a decode found; status 0 = decoded, else the engine's WavStatus (engine/voice/wav_reader.h). `frames`: the file's,
 // before the trims.

@@ -3,6 +3,8 @@ package com.pdcraft.zenezing.ui.fx
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SnapshotMutationPolicy
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +32,10 @@ import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.cardsFor
+import com.pdcraft.zenezing.services.state.api.isSounding
 import com.pdcraft.zenezing.services.state.api.output
+import com.pdcraft.zenezing.services.state.api.sharesCardValues
+import com.pdcraft.zenezing.services.state.api.staticCardsFor
 import com.pdcraft.zenezing.ui.components.Panel
 import com.pdcraft.zenezing.ui.markers.UiLog
 
@@ -77,26 +82,38 @@ internal fun FxList(
     uiLog: UiLog?,
     modifier: Modifier = Modifier,
 ) {
-    val cards = remember(state) { cardsFor(state.rows, state) }
     // The sliders' live markers call this at draw time, so a slide redraws them without recomposing their rows.
     val currentState by rememberUpdatedState(state)
+    // The state of the last card change: a slide step keeps this instance, so the cards are built again only when a card value moves.
+    val cardState by remember { derivedStateOf(cardValuesPolicy) { currentState } }
+    val statics = remember(cardState.rows) { staticCardsFor(cardState.rows) }
+    val cards = remember(statics, cardState) { cardsFor(statics, cardState) }
+    val valueOf = remember(cardState) { cardState::base }
     val outputOf: (ParameterId) -> Float = remember { { id -> output(currentState, id) } }
+    // A card's live mark is read per item by rememberSounding; a head item never sounds.
+    val soundingOf: (FxCardId) -> Boolean =
+        remember {
+            { id ->
+                val effect = id.effect
+                effect is Effect && isSounding(currentState, effect)
+            }
+        }
     val visibleCards = remember(cards) { cards.filter { it.visible } }
     var selectedTab by remember { mutableStateOf(visibleCards.firstOrNull()?.id ?: FxCardId.Input) }
     val activeTab = if (visibleCards.any { it.id == selectedTab }) selectedTab else visibleCards.firstOrNull()?.id
     var expandedCard by remember { mutableStateOf<FxCardId?>(null) }
     val glyphs = numberGlyphs()
 
+    // Reads currentState: capturing state would make a new callback, and so recompose the whole panel, at every slide step.
     val applyChip: (EffectChip) -> Unit = { chip ->
         for ((key, value) in chip.values) {
-            val found = ParameterCatalogue.find(state.rows, key)
+            val found = ParameterCatalogue.find(currentState.rows, key)
             if (found is FoundRow.At) dispatch(SetParameter(found.id, value, ActionSource.User))
         }
     }
     // A head item's body: under its Pro head, and its Quick tab's open card.
     val headBody: @Composable (FxCardId) -> Unit = { item ->
         when (item) {
-            FxCardId.Instrument -> InstrumentRow(currentBankName, onOpenInstrument, shown, uiLog)
             FxCardId.Shape ->
                 ShapeSection(state.macros, { macro, position -> dispatch(SetMacro(macro, position, ActionSource.User)) }, shown)
             FxCardId.Gestures ->
@@ -108,7 +125,8 @@ internal fun FxList(
                     state.rows,
                     shown,
                 )
-            // The cards draw their bodies through FxCardBody.
+            // Instrument is a Pro row without a body; the cards draw theirs through FxCardBody.
+            FxCardId.Instrument,
             FxCardId.Pitch, FxCardId.Input, FxCardId.Filter, FxCardId.InputEq, FxCardId.LoFi, FxCardId.Distortion, FxCardId.Delay,
             FxCardId.Chorus, FxCardId.Shimmer, FxCardId.Reverb, FxCardId.OutputEq, FxCardId.Compressor, FxCardId.Output,
             -> Unit
@@ -125,8 +143,9 @@ internal fun FxList(
                     onOpenPro = { dispatch(ShowView(PlayView.Pro, ActionSource.User)) },
                     headBody = headBody,
                     rows = state.rows,
-                    valueOf = state::base,
+                    valueOf = valueOf,
                     outputOf = outputOf,
+                    soundingOf = soundingOf,
                     pitch = state.pitch,
                     dispatch = dispatch,
                     onApplyChip = applyChip,
@@ -143,8 +162,9 @@ internal fun FxList(
                     currentBankName = currentBankName,
                     onOpenInstrument = onOpenInstrument,
                     rows = state.rows,
-                    valueOf = state::base,
+                    valueOf = valueOf,
                     outputOf = outputOf,
+                    soundingOf = soundingOf,
                     pitch = state.pitch,
                     dispatch = dispatch,
                     onApplyChip = applyChip,
@@ -191,3 +211,14 @@ internal fun rememberCardBody(card: FxCardState, dispatch: (Action) -> Unit): Fx
         )
     }
 }
+
+/** Two states that give the same card values count as equal: a slide step keeps the cards of the state before it. */
+private val cardValuesPolicy: SnapshotMutationPolicy<State> =
+    object : SnapshotMutationPolicy<State> {
+        override fun equivalent(a: State, b: State): Boolean = sharesCardValues(a, b)
+    }
+
+/** A card's live mark at composition: a derived state, so the item recomposes only when its own Boolean flips. */
+@Composable
+internal fun rememberSounding(id: FxCardId, soundingOf: (FxCardId) -> Boolean): Boolean =
+    remember(id, soundingOf) { derivedStateOf { soundingOf(id) } }.value

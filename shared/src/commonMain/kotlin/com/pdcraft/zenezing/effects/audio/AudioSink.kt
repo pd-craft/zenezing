@@ -42,7 +42,8 @@ const val RETIRE_COLLECT_INTERVAL_MS = 1000L
  * The audio sink, the store's effect handler for the engine (main thread): a changed row → one `setParam` per engine target and lane
  * (an effect's on/off is its rows' values, so it follows the store's effect activity); a bank request → a load; a loaded bank → its
  * clips registered, the bank set on the pad layout ([BankApplied], or [BankLoadFailed]), the old bank retired, the Resonator tuned to
- * its notes; a pad layout switch → the bank in the engine remapped over the same clips and the Resonator retuned.
+ * its notes; a pad layout switch → the bank in the engine remapped over the same clips and the Resonator retuned; an output that came
+ * back after the engine refused commands → all of it sent once more.
  */
 // After warm-up a row change allocates nothing (StoreAllocationTests): it runs on the note path when NoteSender flushes.
 class AudioSink(
@@ -72,6 +73,12 @@ class AudioSink(
 
     // Clips retired and not yet freed; the collector runs while above 0 and the stream runs (only a render lets go of a clip).
     private var retiring = 0
+
+    // Clips whose retire a full command queue refused: the engine holds them until it is asked again.
+    private val refusedRetires = ArrayList<ClipHandle>()
+
+    // The engine's count of refused commands at the last resend.
+    private var refusedSeen = 0L
     private var streamRunning = false
     private var collector: Job? = null
 
@@ -99,8 +106,11 @@ class AudioSink(
     // No decode and no register or retire: one setBank over the clips already in the engine; ringing voices keep theirs.
     override fun onSettingsChanged(state: State) {
         val layout = state.settings.padLayout
-        val bank = liveBank
-        if (layout == liveLayout || bank == null) return
+        if (layout != liveLayout) setLayout(layout)
+    }
+
+    private fun setLayout(layout: PadLayoutMode) {
+        val bank = liveBank ?: return
         val set = engine.setBank(engineLayout(bank, bankFiles(bank), liveClips, layout))
         if (set) liveLayout = layout
         log.write("ZENEZING bank: layout id=${bank.id.value} layout=${layout.wireKey} set=$set")
@@ -114,10 +124,30 @@ class AudioSink(
         applyResonatorTuning(strings, state)
     }
 
-    /** The holder's stream started: frees what the engine let go of and resumes the collector while retired clips remain. */
-    fun onStreamStarted() {
+    /**
+     * The holder's stream started, or runs again or still after a resume: sends everything again if the engine refused commands since
+     * the last time, frees what it let go of and resumes the collector while retired clips remain.
+     */
+    fun onStreamStarted(state: State) {
         streamRunning = true
+        val refused = engine.droppedCommands()
+        if (refused != refusedSeen) {
+            // Before the resend, so commands refused during it are sent again at the next start or resume.
+            refusedSeen = refused
+            resend(state)
+        }
         if (retiring > 0) collect()
+    }
+
+    // The engine only counts what it refused, so everything goes again; the whole fits its empty queue (AudioSinkTests).
+    private fun resend(state: State) {
+        for (row in targets.indices) onParameterChanged(ParameterId(row), state)
+        onPitchChanged(state)
+        // Before the retires, as in apply: no pad may still name a clip that is let go of.
+        setLayout(state.settings.padLayout)
+        val again = refusedRetires.toList()
+        refusedRetires.clear()
+        retire(again)
     }
 
     /** The holder's stream stopped: no render lets go of a clip until the next start, so the collector stops. */
@@ -217,10 +247,10 @@ class AudioSink(
     }
 
     private fun retire(handles: List<ClipHandle>) {
-        var refused = 0
-        for (handle in handles) if (engine.retireClip(handle)) retiring++ else refused++
-        // A refused retire (full command queue) keeps the clip in the engine until the holder closes it.
-        if (refused > 0) log.write("ZENEZING bank: retire refused clips=$refused")
+        val refused = handles.filterNot(engine::retireClip)
+        retiring += handles.size - refused.size
+        refusedRetires.addAll(refused)
+        if (refused.isNotEmpty()) log.write("ZENEZING bank: retire refused clips=${refused.size}")
     }
 
     /**

@@ -35,6 +35,8 @@ internal object NativeEngine {
 
     @JvmStatic external fun clipMemoryBytes(engine: Long): Long
 
+    @JvmStatic external fun droppedCommands(engine: Long): Long
+
     /**
      * [facts] (size [CLIP_FACT_COUNT]) gets status, file frames, channels, sample rate, bits, in the order of the bindings' decode_clip.
      */

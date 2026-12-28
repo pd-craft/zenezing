@@ -78,8 +78,11 @@ class AppCore(private val ports: AppPorts) {
         store.flush()
     }
 
-    /** The engine's stream started: the clips of banks no longer played are collected again. */
-    fun onStreamStarted() = sink.onStreamStarted()
+    /**
+     * The engine's start or resume returned true: what a full command queue refused is sent again, and the clips of banks no longer
+     * played are collected again.
+     */
+    fun onStreamStarted() = sink.onStreamStarted(store.state.value)
 
     /** The engine's stream stopped. */
     fun onStreamStopped() = sink.onStreamStopped()

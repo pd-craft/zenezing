@@ -55,6 +55,7 @@ internal fun ProRoot(
     rows: List<ParameterRow>,
     valueOf: (ParameterId) -> Float,
     outputOf: (ParameterId) -> Float,
+    soundingOf: (FxCardId) -> Boolean,
     pitch: PitchState,
     dispatch: (Action) -> Unit,
     onApplyChip: (EffectChip) -> Unit,
@@ -77,16 +78,12 @@ internal fun ProRoot(
 
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         item(key = FxCardId.Instrument.key) {
-            val head = headOf(FxCardId.Instrument)
             Column(Modifier.fillMaxWidth()) {
                 InstrumentRow(
                     currentBankName = currentBankName,
                     onOpenInstrument = onOpenInstrument,
                     shown = shown,
                     uiLog = uiLog,
-                    visible = head.visible,
-                    visibleDescription = visibleDescription(head, shown(keyedText(cardTitleKey(head.id)))),
-                    onToggleVisible = toggleVisible(head, dispatch),
                 )
                 Divider()
             }
@@ -144,7 +141,7 @@ internal fun ProRoot(
             Column(Modifier.fillMaxWidth()) {
                 CardShell(
                     title = title,
-                    sounding = card.sounding,
+                    sounding = rememberSounding(card.id, soundingOf),
                     soundingDescription = liveState,
                     on = card.on,
                     onToggleOn = onToggleOnOf(card, dispatch),
@@ -173,17 +170,13 @@ internal fun ProRoot(
     }
 }
 
-/** The Instrument row: the playing bank's name; a tap opens the bank list. Pro passes its Visible eye. */
-@Suppress("LongParameterList") // The row's text, its tap, and the optional eye's three parts.
+/** The Instrument row: the playing bank's name; a tap opens the bank list. No Visible eye: it is never a Quick tab. */
 @Composable
-internal fun InstrumentRow(
+private fun InstrumentRow(
     currentBankName: String?,
     onOpenInstrument: () -> Unit,
     shown: (String) -> String,
     uiLog: UiLog?,
-    visible: Boolean = true,
-    visibleDescription: String = "",
-    onToggleVisible: (() -> Unit)? = null,
 ) {
     NavRow(
         label = shown(keyedText(cardTitleKey(FxCardId.Instrument))),
@@ -191,9 +184,6 @@ internal fun InstrumentRow(
         modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "instrumentRow"),
         caption = currentBankName?.let(shown),
         chevronDown = true,
-        visible = visible,
-        visibleDescription = visibleDescription,
-        onToggleVisible = onToggleVisible,
     )
 }
 

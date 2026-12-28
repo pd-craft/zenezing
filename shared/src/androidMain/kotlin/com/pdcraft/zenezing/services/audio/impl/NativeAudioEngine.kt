@@ -71,6 +71,8 @@ class NativeAudioEngine private constructor(private var engine: Long, private va
 
     override fun clipMemoryBytes(): Long = if (engine != 0L) NativeEngine.clipMemoryBytes(engine) else 0L
 
+    override fun droppedCommands(): Long = if (engine != 0L) NativeEngine.droppedCommands(engine) else 0L
+
     override fun decodeClip(wav: ByteArray, startTrimFrames: Int, endTrimFrames: Int): ClipDecodeResult {
         val facts = IntArray(NativeEngine.CLIP_FACT_COUNT)
         val token = NativeEngine.decodeClip(wav, startTrimFrames = startTrimFrames, endTrimFrames = endTrimFrames, facts = facts)

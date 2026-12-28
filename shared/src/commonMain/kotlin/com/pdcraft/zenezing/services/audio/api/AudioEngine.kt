@@ -59,6 +59,9 @@ interface AudioEngine {
     /** Clip memory the engine holds, registered or waiting to be freed. */
     fun clipMemoryBytes(): Long
 
+    /** Commands a full queue refused since the engine was made, a refused [setBank] counted once per layout entry; never falls. */
+    fun droppedCommands(): Long
+
     /**
      * Loader thread: a WAV file's bytes decoded into engine memory without its first [startTrimFrames] and last [endTrimFrames]
      * frames, owned by the caller until [registerClip] or [freeClip].

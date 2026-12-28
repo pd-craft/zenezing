@@ -280,7 +280,7 @@ class EngineHolder private constructor(
     private fun bringStreamUp() {
         if (streamRunning) {
             // A false needs nothing here: the engine logged it, and the next start or focus gain asks again.
-            val _ = engine.resume()
+            if (engine.resume()) core.onStreamStarted()
             return
         }
         if (!engine.start()) return
