@@ -5,7 +5,7 @@ import com.pdcraft.zenezing.domain.festive.PadShapeMode
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.settings.AnimationRate
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
-import com.pdcraft.zenezing.domain.wire.byWireKey
+import com.pdcraft.zenezing.domain.wire.WireKeyed
 
 /** The start extras in force: parsed once by the engine holder in debug and measure builds; release runs [RELEASE]. */
 data class StartExtras(
@@ -18,25 +18,31 @@ data class StartExtras(
     val performanceHint: Boolean,
     /** The audio thread leaves cpu0 where enough equal cores remain, on by default (the rule: engine/io/audio_cores.h). */
     val avoidCpu0: Boolean,
-    /** The pad layout set at start (a phone setting, so it stays); null keeps the saved one. Takes pass it, as they tap its pads. */
-    val padLayout: PadLayoutMode? = null,
+    /** The pad layout set at start (a phone setting, so it stays); Absent keeps the saved one. Takes pass it, as they tap its pads. */
+    val padLayout: StartExtra<PadLayoutMode> = StartExtra.Absent,
     /**
-     * The festive pad shape set at start (a phone setting, so it stays); null keeps the saved one. Takes pass it per mode. Not in
+     * The festive pad shape set at start (a phone setting, so it stays); Absent keeps the saved one. Takes pass it per mode. Not in
      * [describe]: with it the longest text passes the engine's extras capacity (StartExtrasTests); a take's own record names it.
      */
-    val padShape: PadShapeMode? = null,
-    /** The animation rate set at start (a phone setting, so it stays); null keeps the saved one. Takes pass it; not in [describe]. */
-    val animationRate: AnimationRate? = null,
-    /** The festive sparkles switch set at start (a phone setting, so it stays); null keeps the saved one. Not in [describe]. */
-    val sparkles: Boolean? = null,
-    /** The slide effect set at start (a phone setting, so it stays); null keeps the saved one. Not in [describe]. */
-    val slideEffect: SlideEffect? = null,
+    val padShape: StartExtra<PadShapeMode> = StartExtra.Absent,
+    /** The animation rate set at start (a phone setting, so it stays); Absent keeps the saved one. Takes pass it; not in [describe]. */
+    val animationRate: StartExtra<AnimationRate> = StartExtra.Absent,
+    /** The festive sparkles switch set at start (a phone setting, so it stays); Absent keeps the saved one. Not in [describe]. */
+    val sparkles: StartExtra<Boolean> = StartExtra.Absent,
+    /** The slide effect set at start (a phone setting, so it stays); Absent keeps the saved one. Not in [describe]. */
+    val slideEffect: StartExtra<SlideEffect> = StartExtra.Absent,
 ) {
     /** `key=value;…` under the extras' own keys: the stream log line and the trace's set-up record show it. */
-    fun describe(): String =
-        "$KEY_SUB_BLOCK=$subBlockFrames;$KEY_BURSTS=$bufferBursts;$KEY_TRACE=${flag(trace)};" +
+    fun describe(): String {
+        val padLayoutKey =
+            when (val layout = padLayout) {
+                StartExtra.Absent -> KEPT
+                is StartExtra.Given -> layout.value.wireKey
+            }
+        return "$KEY_SUB_BLOCK=$subBlockFrames;$KEY_BURSTS=$bufferBursts;$KEY_TRACE=${flag(trace)};" +
             "$KEY_EFFECT_TEST=${effectTest.key};$KEY_BYPASS=${flag(effectsBypassed)};$KEY_PERFORMANCE_HINT=${flag(performanceHint)};" +
-            "$KEY_AVOID_CPU0=${flag(avoidCpu0)};$KEY_PAD_LAYOUT=${padLayout?.wireKey ?: KEPT}"
+            "$KEY_AVOID_CPU0=${flag(avoidCpu0)};$KEY_PAD_LAYOUT=$padLayoutKey"
+    }
 
     companion object {
         // Extra names, as `adb shell am start` passes them (--ei subBlock 96, --ei bursts 4, --ez trace false, --es effectTest Reverb,
@@ -91,93 +97,100 @@ data class StartExtras(
         val RELEASE = DIAGNOSTICS.copy(trace = false)
 
         /**
-         * The raw extras (null = absent) over [DIAGNOSTICS]; a value outside its choices keeps the default and names its key in
+         * The raw extras (Absent = not given) over [DIAGNOSTICS]; a value outside its choices keeps the default and names its key in
          * [StartExtrasParse.rejectedKeys].
          */
         @Suppress("LongParameterList") // Public named-argument factory matching Android intent extras.
         fun parse(
-            subBlockFrames: Int?,
-            bufferBursts: Int?,
-            trace: Boolean?,
-            effectTest: String?,
-            effectsBypassed: Boolean?,
-            performanceHint: String?,
-            avoidCpu0: String? = null,
-            padLayout: String? = null,
-            padShape: String? = null,
-            animationHz: Int? = null,
-            sparkles: String? = null,
-            slideEffect: String? = null,
-            // Flag keys present with another extra type: their value is null, the default stays and the key is named like a refused value.
+            subBlockFrames: StartExtra<Int>,
+            bufferBursts: StartExtra<Int>,
+            trace: StartExtra<Boolean>,
+            effectTest: StartExtra<String>,
+            effectsBypassed: StartExtra<Boolean>,
+            performanceHint: StartExtra<String>,
+            avoidCpu0: StartExtra<String> = StartExtra.Absent,
+            padLayout: StartExtra<String> = StartExtra.Absent,
+            padShape: StartExtra<String> = StartExtra.Absent,
+            animationHz: StartExtra<Int> = StartExtra.Absent,
+            sparkles: StartExtra<String> = StartExtra.Absent,
+            slideEffect: StartExtra<String> = StartExtra.Absent,
+            // Flag keys present with another extra type: their value is Absent, the default stays and the key is named like
+            // a refused value.
             wrongTypeKeys: List<String> = emptyList(),
         ): StartExtrasParse {
             val rejected = ArrayList<String>(wrongTypeKeys)
+            val reject: (String) -> Unit = { rejected.add(it) }
             val defaults = DIAGNOSTICS
             val extras =
                 StartExtras(
-                    subBlockFrames = parseIntChoice(KEY_SUB_BLOCK, subBlockFrames, SUB_BLOCK_CHOICES, rejected),
-                    bufferBursts = parseIntChoice(KEY_BURSTS, bufferBursts, BURST_CHOICES, rejected),
-                    trace = trace ?: defaults.trace,
-                    effectTest = parseEffectTest(effectTest, defaults.effectTest, rejected),
-                    effectsBypassed = effectsBypassed ?: defaults.effectsBypassed,
-                    performanceHint = parseOnOff(KEY_PERFORMANCE_HINT, performanceHint, defaults.performanceHint, rejected),
-                    avoidCpu0 = parseOnOff(KEY_AVOID_CPU0, avoidCpu0, defaults.avoidCpu0, rejected),
-                    padLayout = parsePadLayout(padLayout, rejected),
-                    padShape = parsePadShape(padShape, rejected),
-                    animationRate = parseAnimationRate(animationHz, rejected),
-                    sparkles = parseSparkles(sparkles, rejected),
-                    slideEffect = parseSlideEffect(slideEffect, rejected),
+                    subBlockFrames = parseIntChoice(KEY_SUB_BLOCK, subBlockFrames, SUB_BLOCK_CHOICES, reject),
+                    bufferBursts = parseIntChoice(KEY_BURSTS, bufferBursts, BURST_CHOICES, reject),
+                    trace = trace.orDefault(defaults.trace),
+                    effectTest = parseEffectTest(effectTest, defaults.effectTest, reject),
+                    effectsBypassed = effectsBypassed.orDefault(defaults.effectsBypassed),
+                    performanceHint = parseOnOff(KEY_PERFORMANCE_HINT, performanceHint, reject).orDefault(defaults.performanceHint),
+                    avoidCpu0 = parseOnOff(KEY_AVOID_CPU0, avoidCpu0, reject).orDefault(defaults.avoidCpu0),
+                    padLayout = parseWireKey(KEY_PAD_LAYOUT, padLayout, PadLayoutMode.entries, reject),
+                    padShape = parseWireKey(KEY_PAD_SHAPE, padShape, PadShapeMode.entries, reject),
+                    animationRate = parseAnimationRate(animationHz, reject),
+                    sparkles = parseOnOff(KEY_SPARKLES, sparkles, reject),
+                    slideEffect = parseWireKey(KEY_SLIDE_EFFECT, slideEffect, SlideEffect.entries, reject),
                 )
             return StartExtrasParse(extras, rejected)
         }
 
-        private fun parseIntChoice(key: String, value: Int?, choices: List<Int>, rejected: MutableList<String>): Int =
-            when {
-                value == null -> choices[0]
-                value in choices -> value
-                else -> choices[0].also { rejected.add(key) }
-            }
-
-        private fun parseEffectTest(effectTest: String?, default: EffectTest, rejected: MutableList<String>): EffectTest =
-            if (effectTest == null) {
-                default
-            } else {
-                EffectTest.fromKey(effectTest) ?: default.also { rejected.add(KEY_EFFECT_TEST) }
-            }
-
-        private fun parseOnOff(key: String, value: String?, default: Boolean, rejected: MutableList<String>): Boolean =
+        private fun parseIntChoice(key: String, value: StartExtra<Int>, choices: List<Int>, reject: (String) -> Unit): Int =
             when (value) {
-                null -> default
-                PERFORMANCE_HINT_ON -> true
-                PERFORMANCE_HINT_OFF -> false
-                else -> default.also { rejected.add(key) }
+                StartExtra.Absent -> choices[0]
+                is StartExtra.Given -> if (value.value in choices) value.value else choices[0].also { reject(key) }
             }
 
-        // A wire key (PadLayoutMode.wireKey); an unknown one is refused rather than read as the 3 x 3 default.
-        private fun parsePadLayout(padLayout: String?, rejected: MutableList<String>): PadLayoutMode? =
-            padLayout?.let { key -> PadLayoutMode.entries.byWireKey(key) ?: null.also { rejected.add(KEY_PAD_LAYOUT) } }
+        private fun parseEffectTest(effectTest: StartExtra<String>, default: EffectTest, reject: (String) -> Unit): EffectTest =
+            when (effectTest) {
+                StartExtra.Absent -> default
+                is StartExtra.Given ->
+                    when (val key = effectTest.value) {
+                        EffectTest.Off.key -> EffectTest.Off
+                        EffectTest.Every.key -> EffectTest.Every
+                        else ->
+                            Effect.entries.firstOrNull { it.name == key }?.let { EffectTest.Single(it) }
+                                ?: default.also { reject(KEY_EFFECT_TEST) }
+                    }
+            }
 
-        // A wire key (PadShapeMode.wireKey); an unknown one is refused rather than read as the default.
-        private fun parsePadShape(padShape: String?, rejected: MutableList<String>): PadShapeMode? =
-            padShape?.let { key -> PadShapeMode.entries.byWireKey(key) ?: null.also { rejected.add(KEY_PAD_SHAPE) } }
+        // The on / off texts (performance hint, avoid-cpu0, sparkles): another text is refused rather than read as off.
+        private fun parseOnOff(key: String, value: StartExtra<String>, reject: (String) -> Unit): StartExtra<Boolean> =
+            when (value) {
+                StartExtra.Absent -> StartExtra.Absent
+                is StartExtra.Given ->
+                    when (value.value) {
+                        PERFORMANCE_HINT_ON -> StartExtra.Given(true)
+                        PERFORMANCE_HINT_OFF -> StartExtra.Given(false)
+                        else -> StartExtra.Absent.also { reject(key) }
+                    }
+            }
+
+        // A wire key (the entry's wireKey); an unknown one is refused rather than read as the default, so the saved setting stays.
+        private fun <E : WireKeyed> parseWireKey(
+            key: String,
+            value: StartExtra<String>,
+            entries: List<E>,
+            reject: (String) -> Unit,
+        ): StartExtra<E> =
+            when (value) {
+                StartExtra.Absent -> StartExtra.Absent
+                is StartExtra.Given ->
+                    entries.firstOrNull { it.wireKey == value.value }?.let { StartExtra.Given(it) }
+                        ?: StartExtra.Absent.also { reject(key) }
+            }
 
         // A rate in Hz (AnimationRate.hz); one no step has is refused rather than read as the default.
-        private fun parseAnimationRate(hz: Int?, rejected: MutableList<String>): AnimationRate? =
-            hz?.let { AnimationRate.ofHz(it) ?: null.also { rejected.add(KEY_ANIMATION_HZ) } }
-
-        // A wire key (SlideEffect.wireKey); an unknown one is refused rather than read as the default.
-        private fun parseSlideEffect(slideEffect: String?, rejected: MutableList<String>): SlideEffect? =
-            slideEffect?.let { key ->
-                SlideEffect.entries.byWireKey(key) ?: null.also { rejected.add(KEY_SLIDE_EFFECT) }
-            }
-
-        // The performance hint's texts, on or off; another text is refused rather than read as off.
-        private fun parseSparkles(sparkles: String?, rejected: MutableList<String>): Boolean? =
-            when (sparkles) {
-                null -> null
-                PERFORMANCE_HINT_ON -> true
-                PERFORMANCE_HINT_OFF -> false
-                else -> null.also { rejected.add(KEY_SPARKLES) }
+        private fun parseAnimationRate(hz: StartExtra<Int>, reject: (String) -> Unit): StartExtra<AnimationRate> =
+            when (hz) {
+                StartExtra.Absent -> StartExtra.Absent
+                is StartExtra.Given ->
+                    AnimationRate.entries.firstOrNull { it.hz == hz.value }?.let { StartExtra.Given(it) }
+                        ?: StartExtra.Absent.also { reject(KEY_ANIMATION_HZ) }
             }
 
         private fun flag(on: Boolean): String = if (on) "1" else "0"
@@ -186,6 +199,25 @@ data class StartExtras(
 
 /** What [StartExtras.parse] found: the extras in force and the keys whose value was refused. */
 class StartExtrasParse(val extras: StartExtras, val rejectedKeys: List<String>)
+
+/** A start extra as the intent holds it, or a setting it gives: [Absent] when none is given, else [Given] with its value. */
+sealed interface StartExtra<out T> {
+    data object Absent : StartExtra<Nothing>
+
+    data class Given<out T>(val value: T) : StartExtra<T>
+}
+
+/** Runs [use] with the value when one is given. */
+fun <T> StartExtra<T>.ifGiven(use: (T) -> Unit) {
+    if (this is StartExtra.Given) use(value)
+}
+
+/** The value when one is given, else [default]. */
+private fun <T> StartExtra<T>.orDefault(default: T): T =
+    when (this) {
+        StartExtra.Absent -> default
+        is StartExtra.Given -> value
+    }
 
 /** The effect-test extra: which effects' rows start at their test value (catalogue EffectTestRows). */
 sealed interface EffectTest {
@@ -201,15 +233,5 @@ sealed interface EffectTest {
 
     data class Single(val effect: Effect) : EffectTest {
         override val key: String get() = effect.name
-    }
-
-    companion object {
-        /** null for an unknown key. */
-        fun fromKey(key: String): EffectTest? =
-            when (key) {
-                Off.key -> Off
-                Every.key -> Every
-                else -> Effect.entries.firstOrNull { it.name == key }?.let { Single(it) }
-            }
     }
 }

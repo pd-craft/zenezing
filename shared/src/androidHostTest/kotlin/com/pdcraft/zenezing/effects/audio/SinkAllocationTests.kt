@@ -1,5 +1,7 @@
 package com.pdcraft.zenezing.effects.audio
 
+import com.pdcraft.zenezing.app.AppCore
+import com.pdcraft.zenezing.app.AppPorts
 import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.services.audio.api.LoadedBank
@@ -22,7 +24,10 @@ import com.pdcraft.zenezing.services.state.api.BankState
 import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SetParameter
-import com.pdcraft.zenezing.services.state.impl.testStore
+import com.pdcraft.zenezing.services.state.impl.ACTION_LOG_CAPACITY
+import com.pdcraft.zenezing.services.state.impl.CountingScheduler
+import com.pdcraft.zenezing.services.state.impl.TickingClock
+import com.pdcraft.zenezing.services.statefile.api.FakeStateFileStore
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import java.lang.management.ManagementFactory
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +52,8 @@ class SinkAllocationTests {
         var notes = 0
 
         override fun start(): Boolean = true
+
+        override fun resume(): Boolean = true
 
         override fun stop() = Unit
 
@@ -88,31 +95,37 @@ class SinkAllocationTests {
     // Built before measuring: a Pads row (nine lanes) and the four-target Compressor Amount, alternating values.
     private val changes: Array<Action> =
         arrayOf(
-            SetParameter(ParameterCatalogue.find(rows, "filter.cutoff")!!, 1000f, ActionSource.User),
-            SetParameter(ParameterCatalogue.find(rows, "compressor.amount")!!, 40f, ActionSource.User),
-            SetParameter(ParameterCatalogue.find(rows, "filter.cutoff")!!, 2000f, ActionSource.User),
-            SetParameter(ParameterCatalogue.find(rows, "compressor.amount")!!, 60f, ActionSource.User),
+            SetParameter(ParameterCatalogue.idOf(rows, "filter.cutoff"), 1000f, ActionSource.User),
+            SetParameter(ParameterCatalogue.idOf(rows, "compressor.amount"), 40f, ActionSource.User),
+            SetParameter(ParameterCatalogue.idOf(rows, "filter.cutoff"), 2000f, ActionSource.User),
+            SetParameter(ParameterCatalogue.idOf(rows, "compressor.amount"), 60f, ActionSource.User),
         )
 
     @Test
     @Suppress("InjectDispatcher") // Test fixture runs loader and collector synchronously in the allocation harness.
     fun ChangeThenNote_AllocatesNothing() {
         val engine = CountingEngine()
-        val store = testStore(rows)
-        val loader =
-            BankLoader(
-                { error("no load") },
-                engine,
-                com.pdcraft.zenezing.services.state.api.ResultSink(store::send),
-                CoroutineScope(Dispatchers.Unconfined),
-                Dispatchers.Unconfined,
-            ) {}
-        store.subscribe(AudioSink(engine, rows, loader, store::dispatch, CoroutineScope(Dispatchers.Unconfined)) {})
-        val notes = NoteSender(
-            store.state,
-            com.pdcraft.zenezing.services.state.api.PreNoteFlush { if (store.isDirty) store.flush() },
-            engine,
-        )
+        val core =
+            AppCore(
+                AppPorts(
+                    engine = engine,
+                    assets = { error("no load") },
+                    stateFile = FakeStateFileStore(),
+                    scope = CoroutineScope(Dispatchers.Unconfined),
+                    loaderDispatcher = Dispatchers.Unconfined,
+                    stateFileDispatcher = Dispatchers.Unconfined,
+                    flushScheduler = CountingScheduler(),
+                    clock = TickingClock(),
+                    actionLogCapacity = ACTION_LOG_CAPACITY,
+                    mainThreadCheck = null,
+                    failures = { throw it },
+                    checksState = true,
+                    bankLog = {},
+                    stateFileLog = {},
+                ),
+            )
+        val store = core.store
+        val notes = core.notes
         // To Ready without a load: the pick and its result in one pass, so the sink sees only the loaded bank.
         val definition = (parseManifest(manifestJson(TestBank("bank"))) as ManifestParse.Parsed).banks[0]
         val files = bankFiles(definition)

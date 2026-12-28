@@ -87,6 +87,7 @@ public:
     void sub_block_begin() noexcept [[clang::nonblocking]];
     // A traced note took voice `slot`; false when too many wait for their onset (recorded untraced, take no onset).
     bool note_started(int32_t id, int32_t slot, int64_t pop_ns) noexcept [[clang::nonblocking]];
+    // Also the thread that opens a stream, before the stream starts (Engine::apply_queued_without_notes).
     void note_dropped(int32_t id, NoteStatus status, int64_t pop_ns) noexcept [[clang::nonblocking]];
     // After each sub-block: the onsets of the waiting notes.
     void sub_block_rendered(MixerKernel& kernel) noexcept [[clang::nonblocking]];

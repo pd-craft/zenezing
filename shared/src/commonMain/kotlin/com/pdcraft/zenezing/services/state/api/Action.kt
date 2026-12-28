@@ -176,7 +176,7 @@ data class PresetsLoaded(val library: PresetLibrary, val factory: PresetLibrary)
 
 /**
  * A state file's settings, phone rows and library (Settings' Import state, the `state` start extra): applied as [SettingsLoaded] and
- * [PresetsLoaded] apply theirs (the factory stays the bundled one), but marked changed so they are saved.
+ * [PresetsLoaded] apply theirs (the factory stays the bundled one), but marked changed so they are saved. NoChange before [PresetsLoaded].
  */
 data class StateImported(val settings: Settings, val phoneRows: Map<String, Float>, val library: PresetLibrary) : Action {
     override val source = ActionSource.Settings
@@ -224,8 +224,11 @@ data class GestureStarted(val pointerId: Long, val xDp: Float, val yDp: Float, o
  */
 data class GestureMoved(val pointerId: Long, val xDp: Float, val yDp: Float, override val source: ActionSource) : Action
 
-/** The finger [pointerId] lifted or was cancelled (null: whichever is live; stop and focus loss): each lane follows its Release. */
-data class GestureEnded(val pointerId: Long?, override val source: ActionSource) : Action
+/** The finger [pointerId] lifted or was cancelled: each lane follows its Release; NoChange for any other finger. */
+data class GestureEnded(val pointerId: Long, override val source: ActionSource) : Action
+
+/** The live slide ends as its finger's lift would end it, whichever finger that is (stop, focus loss, the pads leave the screen). */
+data class GestureStopped(override val source: ActionSource) : Action
 
 /** A frame at [frameNs] while a lane glides back: the glide advances (its first frame sets its start). */
 data class GestureTick(val frameNs: Long, override val source: ActionSource) : Action

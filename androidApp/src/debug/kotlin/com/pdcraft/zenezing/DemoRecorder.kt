@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.pdcraft.zenezing.domain.demo.DemoGrid
 import com.pdcraft.zenezing.domain.demo.DemoTake
+import com.pdcraft.zenezing.domain.demo.DemoTakeResult
 import com.pdcraft.zenezing.domain.demo.DemoWindowMove
 import com.pdcraft.zenezing.domain.demo.DemoWindowTouch
 import com.pdcraft.zenezing.domain.demo.lengthMs
@@ -18,7 +19,7 @@ import java.io.IOException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -36,11 +37,11 @@ private const val PADS_HIDDEN_LINE = "ZENEZING ui: instrument showing=0"
 
 /**
  * Debug builds, start extra `--ez demo_record true`: writes what is played on the 3 × 3 pads as demo takes, one file per take. Returns
- * the reader of the `ZENEZING ui:` lines, which tell where the pads are; null without the extra.
+ * the reader of the `ZENEZING ui:` lines, which tell where the pads are; null without the extra. The take files are written on [loader].
  */
-internal fun startDemoRecorder(activity: ComponentActivity): ((String) -> Unit)? {
+internal fun startDemoRecorder(activity: ComponentActivity, loader: CoroutineDispatcher): ((String) -> Unit)? {
     if (!activity.intent.getBooleanExtra(RECORD_KEY, false)) return null
-    val recorder = DemoRecorder(activity)
+    val recorder = DemoRecorder(activity, loader)
     val window = activity.window
     window.callback = TouchTap(window.callback, recorder::onTouch)
     return recorder::onUiLine
@@ -52,7 +53,7 @@ private class TouchTap(app: Window.Callback, private val onTouch: (MotionEvent) 
 }
 
 /** The takes of one Activity; main thread only, but for turning a take into its file. */
-private class DemoRecorder(private val activity: ComponentActivity) {
+private class DemoRecorder(private val activity: ComponentActivity, private val loader: CoroutineDispatcher) {
     // Null while the pads cannot be recorded: another layout, or no place yet.
     private var grid: DemoGrid? = null
     private var padsShown = false
@@ -120,7 +121,6 @@ private class DemoRecorder(private val activity: ComponentActivity) {
         }
     }
 
-    @Suppress("InjectDispatcher") // The shell is where dispatchers are created.
     private fun endTake() {
         val pads = takeGrid ?: return
         val touches = lifted.toList()
@@ -129,21 +129,22 @@ private class DemoRecorder(private val activity: ComponentActivity) {
         lifted.clear()
         // Its own job: the next touch cancels only the wait.
         activity.lifecycleScope.launch {
-            val result = if (padsMoved) "Take not saved: the pads moved" else withContext(Dispatchers.IO) { save(touches, pads) }
+            val result = if (padsMoved) "Take not saved: the pads moved" else withContext(loader) { save(touches, pads) }
             Log.i(EngineHolder.TAG, "ZENEZING demo: $result")
             Toast.makeText(activity.applicationContext, result, Toast.LENGTH_SHORT).show()
         }
     }
 
     // What became of the take, for the log and the toast.
-    private fun save(touches: List<DemoWindowTouch>, pads: DemoGrid): String {
-        val take = recordedTake(touches, pads)
-        return when {
-            take == null -> "Take not saved: over the format's limits (${touches.size} touches)"
-            take.lengthMs < LEAST_TAKE_MS -> "Take not saved: too short (${take.lengthMs} ms)"
-            else -> write(take)
+    private fun save(touches: List<DemoWindowTouch>, pads: DemoGrid): String =
+        when (val result = recordedTake(touches, pads)) {
+            DemoTakeResult.Refused -> "Take not saved: over the format's limits (${touches.size} touches)"
+            is DemoTakeResult.Playable ->
+                when {
+                    result.take.lengthMs < LEAST_TAKE_MS -> "Take not saved: too short (${result.take.lengthMs} ms)"
+                    else -> write(result.take)
+                }
         }
-    }
 
     private fun write(take: DemoTake): String {
         val file = takeFile(activity, "demo-${LocalDateTime.now().format(FILE_TIME)}.txt")

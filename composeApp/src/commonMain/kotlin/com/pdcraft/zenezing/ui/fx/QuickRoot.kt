@@ -131,12 +131,11 @@ internal fun QuickRoot(
                         headBody(activeCard.id)
                     } else {
                         FxCardBody(
-                            card = activeCard,
+                            model = rememberCardBody(activeCard, dispatch),
                             rows = rows,
                             valueOf = valueOf,
                             outputOf = outputOf,
                             pitch = pitch,
-                            dispatch = dispatch,
                             onApplyChip = onApplyChip,
                             glyphs = glyphs,
                             shown = shown,

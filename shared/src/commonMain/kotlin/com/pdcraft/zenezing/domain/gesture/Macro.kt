@@ -11,8 +11,13 @@ enum class Macro(val key: String) {
 /** How a macro moves its row from the base: up to the row's maximum, or the Filter cutoff's logarithmic sweep down to its minimum. */
 enum class MacroSweep { Raise, CutoffLower }
 
+/** The macro that moves a catalogue row: a [MacroLink], or [None]. */
+sealed interface RowMacro {
+    data object None : RowMacro
+}
+
 /** A catalogue row's macro: [amount] (0..1) scales the macro's level before the sweep (start values; wave 20 tunes them). */
-data class MacroLink(val macro: Macro, val sweep: MacroSweep, val amount: Float = 1f)
+data class MacroLink(val macro: Macro, val sweep: MacroSweep, val amount: Float = 1f) : RowMacro
 
 /** Each macro's saved position in the Sound, 0..1; the level a slide moves from. */
 data class MacroPositions(

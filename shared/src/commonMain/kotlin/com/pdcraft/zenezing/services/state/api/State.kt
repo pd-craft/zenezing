@@ -1,6 +1,5 @@
 package com.pdcraft.zenezing.services.state.api
 
-import com.pdcraft.zenezing.domain.bank.BankDefinition
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.MacroStrengths
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
@@ -28,11 +27,8 @@ class State internal constructor(
     val pitch: PitchState = PitchState(),
     /** Universal preset library state and autosave dirty/switch revisions. */
     val presets: PresetState = PresetState(),
-    /**
-     * The manifest definition of the bank the engine plays, the last one applied; null before the first; a pending or failed request
-     * leaves it. Set when a bank is applied: the loaded payload that carries it leaves [bank] then.
-     */
-    val engineBank: BankDefinition? = null,
+    /** The bank the engine plays. Set when a bank is applied: the loaded payload that carries its definition leaves [bank] then. */
+    val engineBank: EngineBank = EngineBank.None,
     /** The Sound's four slide directions (saved in its preset). */
     val gestureSlots: GestureSlots = GestureSlots.OFF,
     /** The Sound's saved macro positions. */
@@ -82,7 +78,7 @@ class State internal constructor(
     internal fun withBank(
         bank: BankState,
         presets: PresetState = this.presets,
-        engineBank: BankDefinition? = this.engineBank,
+        engineBank: EngineBank = this.engineBank,
     ): State =
         State(
             rows, base, lastOn, layers, bank, settings, visibleFxTabs, pitch, presets, engineBank, gestureSlots, macros, macroStrengths,

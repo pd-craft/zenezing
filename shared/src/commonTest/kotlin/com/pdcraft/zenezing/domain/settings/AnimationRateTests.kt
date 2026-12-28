@@ -13,10 +13,4 @@ class AnimationRateTests {
         assertEquals(AnimationRate.Hz45, AnimationRate.DEFAULT)
         for (rate in AnimationRate.entries) assertEquals(AnimationGrid.periodNs(rate.hz), rate.periodNs)
     }
-
-    @Test
-    fun OfHz_EachStep_ElseNull() {
-        assertEquals(null, AnimationRate.ofHz(50))
-        assertEquals(AnimationRate.Hz90, AnimationRate.ofHz(90))
-    }
 }

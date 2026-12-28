@@ -21,8 +21,5 @@ enum class AnimationRate(val hz: Int) {
     companion object {
         /** The rate a fresh install and a missing or unknown stored value get (owner 2026-12-17, wave 8 P18). */
         val DEFAULT = Hz45
-
-        /** The step at [hz]; null when no step has it. */
-        fun ofHz(hz: Int): AnimationRate? = entries.firstOrNull { it.hz == hz }
     }
 }

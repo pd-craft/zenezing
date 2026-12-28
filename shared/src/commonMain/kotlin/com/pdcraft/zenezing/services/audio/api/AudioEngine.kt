@@ -9,8 +9,17 @@ import com.pdcraft.zenezing.domain.touch.PadIndex
  */
 @Suppress("TooManyFunctions") // Single engine port interface covering output, notes, clips, and trace.
 interface AudioEngine {
-    /** Opens and starts the output stream; false when it did not (the engine logs why). Voices, clips and parameters survive a [stop]. */
+    /**
+     * Opens and starts the output stream; false when it did not (the engine logs why). Voices, clips and parameters survive a [stop];
+     * notes queued while no stream ran are dropped.
+     */
     fun start(): Boolean
+
+    /**
+     * For a started output: opens the stream again when it failed on its own (a lost device whose reopen failed); false when it did not
+     * open. Does nothing while the stream runs, and never waits for a reopen under way: true in both cases.
+     */
+    fun resume(): Boolean
 
     fun stop()
 

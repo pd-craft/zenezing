@@ -11,13 +11,13 @@ import com.pdcraft.zenezing.domain.gesture.GestureTarget
 import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
 import com.pdcraft.zenezing.domain.json.JsonProblem
+import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.json.writeJson
 import com.pdcraft.zenezing.domain.pitch.PitchMath
 import com.pdcraft.zenezing.domain.pitch.PitchState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @Suppress("FunctionName")
@@ -121,7 +121,7 @@ class PresetCodecTests {
             )
         assertEquals(listOf("a", "d"), saved.presets.map { it.id.value })
         assertEquals(BankId("x"), saved.presets.first().bank)
-        assertNull(saved.activeId)
+        assertEquals(SavedValue.Missing, saved.activeId)
         val sounds = listOf("presets[0]", "presets[1].id", "presets[2].id", "presets[3].bank", "presets[5].id", "presets[6].bank")
         assertEquals(sounds + "activeId", found.filter { it.kind == JsonProblem.Kind.Damage }.map { it.path })
     }
@@ -130,7 +130,7 @@ class PresetCodecTests {
     @Test
     fun BlankActiveId_IsDamage() {
         val found = ArrayList<JsonProblem>()
-        assertNull(savedSounds("""{"activeId":" ","presets":[]}""", found).activeId)
+        assertEquals(SavedValue.Missing, savedSounds("""{"activeId":" ","presets":[]}""", found).activeId)
         assertEquals(listOf(JsonProblem("activeId", JsonProblem.Kind.Damage, "blank")), found)
     }
 

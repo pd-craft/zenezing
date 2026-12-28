@@ -155,10 +155,16 @@ AudioOutput::AudioOutput(Engine& engine, int32_t buffer_bursts, bool performance
 
 bool AudioOutput::start() {
     std::scoped_lock lock(lifecycle_);
-    if (running_) return true;
-    engine_.touch_clips();
-    running_ = open_locked("open");
-    return running_;
+    return running_ || start_locked();
+}
+
+bool AudioOutput::resume() {
+    // Never waits, as renew_cores: the main thread goes on taking touches while a reopen is under way.
+    std::unique_lock lock(lifecycle_, std::try_to_lock);
+    if (!lock.owns_lock() || running_) return true;
+    // Applied by the open: the voices that rang when the stream failed fade as after a stop, not go on after the silence.
+    static_cast<void>(engine_.all_notes_off());
+    return start_locked();
 }
 
 void AudioOutput::stop() {
@@ -203,8 +209,14 @@ void AudioOutput::onErrorAfterClose(oboe::AudioStream* stream, oboe::Result erro
     running_ = open_locked("reopen");
 }
 
+bool AudioOutput::start_locked() {
+    engine_.touch_clips();
+    running_ = open_locked("open");
+    return running_;
+}
+
 // Opens the stream at the device's own rate (no rate set, so no converter), reads every fact back, configures the
-// engine to them, renders one warm-up block and starts.
+// engine to them, renders one warm-up block, drops the notes queued while no stream ran and starts.
 bool AudioOutput::open_locked(const char* event) {
     oboe::AudioStreamBuilder builder;
     builder.setDirection(oboe::Direction::Output)
@@ -240,6 +252,9 @@ bool AudioOutput::open_locked(const char* event) {
     // effect memory paged in.
     warm_up_block_.assign(static_cast<size_t>(sub_block_frames) * static_cast<size_t>(channels_), 0.0f);
     engine_.warm_up(warm_up_block_.data(), sub_block_frames, channels_);
+    // No callback runs here: every caller comes with the last stream closed (Oboe's close waits for its callback), and this
+    // one calls back only from requestStart on. After the warm-up, so what is queued meets the engine as in the first render.
+    engine_.apply_queued_without_notes();
     thread_named_ = false;
     audio_cores_ = avoid_cpu0_ ? choose_audio_cores() : 0;
 

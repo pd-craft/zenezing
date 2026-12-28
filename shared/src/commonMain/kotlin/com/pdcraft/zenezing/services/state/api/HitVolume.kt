@@ -1,5 +1,6 @@
 package com.pdcraft.zenezing.services.state.api
 
+import com.pdcraft.zenezing.domain.catalogue.FoundRow
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.touch.HitStrength
 
@@ -8,8 +9,8 @@ import com.pdcraft.zenezing.domain.touch.HitStrength
  * hit on the note path. A catalogue without the rows plays their defaults.
  */
 fun hitVolumeDb(state: State): Int {
-    val minId = ParameterCatalogue.find(state.rows, ParameterCatalogue.KEY_INPUT_VOLUME_MIN)
-    val maxId = ParameterCatalogue.find(state.rows, ParameterCatalogue.KEY_INPUT_VOLUME_MAX)
-    if (minId == null || maxId == null) return ParameterCatalogue.defaultHitVolumeDb
-    return HitStrength.packDbRange(state.base(minId), state.base(maxId))
+    val min = ParameterCatalogue.find(state.rows, ParameterCatalogue.KEY_INPUT_VOLUME_MIN)
+    val max = ParameterCatalogue.find(state.rows, ParameterCatalogue.KEY_INPUT_VOLUME_MAX)
+    if (min !is FoundRow.At || max !is FoundRow.At) return ParameterCatalogue.defaultHitVolumeDb
+    return HitStrength.packDbRange(state.base(min.id), state.base(max.id))
 }

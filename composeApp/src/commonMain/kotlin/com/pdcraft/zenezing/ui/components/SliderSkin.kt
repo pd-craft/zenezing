@@ -4,6 +4,7 @@ import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.pdcraft.zenezing.ui.theme.SliderLook
 
 /** How a slider's bar is drawn under its labels: the fill up to the value line, and the skin's own layers. */
 interface SliderSkin {
@@ -27,3 +28,10 @@ object PlainSliderSkin : SliderSkin {
         if (lineX > 0f) drawRect(color = plainFill, size = Size(lineX, size.height))
     }
 }
+
+/** The skin that draws a bar of [look]. */
+internal fun sliderSkinFor(look: SliderLook): SliderSkin =
+    when (look) {
+        SliderLook.Plain -> PlainSliderSkin
+        is SliderLook.Frost -> FrostSliderSkin(look.frost)
+    }

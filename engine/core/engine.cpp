@@ -185,6 +185,23 @@ void Engine::apply_queued() noexcept [[clang::nonblocking]] {
     for (uint32_t i = 0; i < count && commands_.pop(command); i++) apply(command);
 }
 
+// apply_queued's order in a second loop: a note filter inside apply_queued would cost every sub-block a branch.
+void Engine::apply_queued_without_notes() noexcept {
+    uint32_t count = commands_.available();
+    ClipRegistration registration{};
+    while (registrations_.pop(registration)) apply(registration);
+    Command command{};
+    for (uint32_t i = 0; i < count && commands_.pop(command); i++) {
+        if (command.kind != CommandKind::NoteOn) {
+            apply(command);
+            continue;
+        }
+        add(dropped_notes_, 1);
+        if (tracer_ != nullptr && command.note_on.note_id != 0)
+            tracer_->note_dropped(command.note_on.note_id, trace::NoteStatus::Lost, trace::now_ns());
+    }
+}
+
 void Engine::apply(const ClipRegistration& registration) noexcept [[clang::nonblocking]] {
     if (!valid_handle(registration.handle)) return;
     clip_slots_[registration.handle] =

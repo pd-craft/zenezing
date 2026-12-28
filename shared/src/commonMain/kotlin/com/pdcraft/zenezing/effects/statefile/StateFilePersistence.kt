@@ -1,13 +1,13 @@
 package com.pdcraft.zenezing.effects.statefile
 
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
-import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
 import com.pdcraft.zenezing.services.state.api.ChangeSubscriber
 import com.pdcraft.zenezing.services.state.api.GestureState
 import com.pdcraft.zenezing.services.state.api.HitCounter
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.phoneRows
 import com.pdcraft.zenezing.services.state.api.stateFileOf
@@ -86,9 +86,8 @@ class StateFilePersistence(
         return load
     }
 
-    override fun onParameterChanged(id: ParameterId, state: State) {
-        if (state.rows[id.index].saved == RowSaved.Phone) onChanged(state)
-    }
+    // Runs before a note (the store's flushAudio): a phone row comes with onSettingsChanged, a Sound's row with onPresetsChanged.
+    override fun onParameterChanged(id: ParameterId, state: State) = Unit
 
     override fun onBankChanged(state: State) = Unit
 
@@ -108,13 +107,13 @@ class StateFilePersistence(
 
     private fun onChanged(state: State) {
         val before = seen
-        if (before == null || state.presets.library == null) return
+        if (before == null || state.presets.sounds == Sounds.NotLoaded) return
         val mark = SaveMark(state.settings, phoneRows(state), state.presets.dirtyRevision, state.presets.switchRevision)
         if (mark == before) return
         seen = mark
         pending = state
         waitJob?.cancel()
-        // Undispatched: the hits are read now, as the note that raised this change (flushAudio) counts its hit right after.
+        // Undispatched: the hits and the held pad are read now, so a hit before the scope's next turn still puts the write off.
         waitJob =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 var waitMs = SAVE_DELAY_MS
@@ -142,7 +141,9 @@ class StateFilePersistence(
         // Launched on the scope, not in the wait's job: cancelling that never cancels a write.
         val job =
             scope.launch(ioDispatcher) {
-                write.saved = store.save(checkNotNull(stateFileOf(state)) { "ZENEZING statefile: a write before the library is loaded" })
+                val sounds = state.presets.sounds
+                check(sounds is Sounds.Loaded) { "ZENEZING statefile: a write before the library is loaded" }
+                write.saved = store.save(stateFileOf(state, sounds.library))
             }
         writeJob = job
         return job

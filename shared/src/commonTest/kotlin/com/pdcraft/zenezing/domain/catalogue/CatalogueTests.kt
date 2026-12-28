@@ -1,16 +1,18 @@
 package com.pdcraft.zenezing.domain.catalogue
 
 import com.pdcraft.zenezing.domain.gesture.Macro
+import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.domain.gesture.MacroSweep
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 @Suppress("FunctionName")
 class CatalogueTests {
     private val rows = ParameterCatalogue.rows
 
-    private fun row(key: String): ParameterRow = rows[ParameterCatalogue.find(rows, key)!!.index]
+    private fun row(key: String): ParameterRow = rows[ParameterCatalogue.idOf(rows, key).index]
 
     // Keys are a file format (presets, wave 6): a rename or a dropped row fails here.
     @Test
@@ -103,21 +105,21 @@ class CatalogueTests {
     // lowered).
     @Test
     fun Macros_DriveOnlyModulatableRows_TwoEachMagicThreeToneOne() {
-        val linked = rows.filter { it.macro != null }
+        val linked = rows.filter { it.macro is MacroLink }
         assertEquals(true, linked.all { it.modulatable })
-        val byMacro = linked.groupBy({ it.macro!!.macro }, { it.key })
+        val byMacro = linked.groupBy({ (it.macro as MacroLink).macro }, { it.key })
         assertEquals(listOf("delay.mix", "reverb.mix"), byMacro[Macro.Space])
         assertEquals(listOf("shimmer.amount", "chorus.depth", "chorus.mix"), byMacro[Macro.Magic])
         assertEquals(listOf("distortion.drive", "lofi.wobble"), byMacro[Macro.Crunch])
         assertEquals(listOf("filter.cutoff"), byMacro[Macro.Tone])
-        assertEquals(MacroSweep.CutoffLower, row("filter.cutoff").macro?.sweep)
+        assertEquals(MacroSweep.CutoffLower, assertIs<MacroLink>(row("filter.cutoff").macro).sweep)
     }
 
     // The macro strength is one value per effect: an effect whose rows two macros moved would need one per row.
     @Test
     fun MacroStrength_EachEffectsMacroRowsShareOneMacro() {
         for (effect in Effect.entries) {
-            val macros = rows.filter { it.effect == effect }.mapNotNull { it.macro?.macro }.toSet()
+            val macros = rows.filter { it.effect == effect }.map { it.macro }.filterIsInstance<MacroLink>().map { it.macro }.toSet()
             assertEquals(true, macros.size <= 1, effect.name)
         }
         assertEquals(listOf(Effect.Shimmer, Effect.Chorus), macroEffects(rows, Macro.Magic))

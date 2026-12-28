@@ -8,6 +8,7 @@ import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonObjectReader
 import com.pdcraft.zenezing.domain.json.JsonParse
 import com.pdcraft.zenezing.domain.json.JsonProblem
+import com.pdcraft.zenezing.domain.json.orDefault
 import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.json.writeJson
 import com.pdcraft.zenezing.domain.presets.PresetCodec
@@ -104,56 +105,53 @@ object StateFileCodec {
     }
 
     /** The private file's reading: what is damaged is dropped, the rest is kept. */
-    fun decode(bytes: ByteArray, catalogueRows: List<ParameterRow>, factory: PresetLibrary): StateFileDecode {
-        val text = if (bytes.size > MAX_FILE_BYTES) null else strictUtf8(bytes)
-        return when {
-            bytes.size > MAX_FILE_BYTES -> StateFileDecode.Refused("file exceeds $MAX_FILE_BYTES bytes")
-            text == null -> StateFileDecode.Refused("not UTF-8")
-            else ->
-                when (val parsed = parseJson(text.removePrefix(BOM))) {
-                    is JsonParse.Invalid -> StateFileDecode.Refused("not JSON: ${parsed.reason} at ${parsed.offset}")
-                    is JsonParse.Parsed -> {
-                        val root = parsed.value as? Json.Obj
-                        if (root == null) StateFileDecode.Refused("not a JSON object") else decodeRoot(root, catalogueRows, factory)
-                    }
-                }
+    fun decode(bytes: ByteArray, catalogueRows: List<ParameterRow>, factory: PresetLibrary): StateFileDecode =
+        if (bytes.size > MAX_FILE_BYTES) {
+            StateFileDecode.Refused("file exceeds $MAX_FILE_BYTES bytes")
+        } else {
+            decodeUtf8(bytes, catalogueRows, factory)
+        }
+
+    private fun decodeUtf8(bytes: ByteArray, catalogueRows: List<ParameterRow>, factory: PresetLibrary): StateFileDecode {
+        val text =
+            try {
+                // A lenient decode would turn a damaged name into another valid one.
+                bytes.decodeToString(throwOnInvalidSequence = true)
+            } catch (_: CharacterCodingException) {
+                return StateFileDecode.Refused("not UTF-8")
+            }
+        return when (val parsed = parseJson(text.removePrefix(BOM))) {
+            is JsonParse.Invalid -> StateFileDecode.Refused("not JSON: ${parsed.reason} at ${parsed.offset}")
+            is JsonParse.Parsed -> {
+                val root = parsed.value
+                if (root is Json.Obj) decodeRoot(root, catalogueRows, factory) else StateFileDecode.Refused("not a JSON object")
+            }
         }
     }
 
-    // A lenient decode would turn a damaged name into another valid one.
-    private fun strictUtf8(bytes: ByteArray): String? =
-        try {
-            bytes.decodeToString(throwOnInvalidSequence = true)
-        } catch (_: CharacterCodingException) {
-            null
-        }
-
     private fun decodeRoot(root: Json.Obj, catalogueRows: List<ParameterRow>, factory: PresetLibrary): StateFileDecode {
-        val number = (root.fields[KEY_VERSION] as? Json.Num)?.value
-        val version = number?.toInt()?.takeIf { it >= 1 && it.toDouble() == number }
+        val version = root.fields[KEY_VERSION]
         return when {
             root.fields[KEY_FORMAT] != Json.Str(FORMAT_NAME) -> StateFileDecode.Refused("format is not $FORMAT_NAME")
-            version == null -> StateFileDecode.Refused("missing or bad version")
-            version > VERSION -> StateFileDecode.Newer(version)
-            version < VERSION -> StateFileDecode.Refused("version $version is older than $VERSION")
+            version !is Json.Num || !isVersion(version.value) -> StateFileDecode.Refused("missing or bad version")
+            version.value > VERSION -> StateFileDecode.Newer(version.value.toInt())
+            version.value < VERSION -> StateFileDecode.Refused("version ${version.value.toInt()} is older than $VERSION")
             else -> decodeSections(root, catalogueRows, factory)
         }
     }
+
+    private fun isVersion(number: Double): Boolean = number >= 1 && number == number.toInt().toDouble()
 
     private fun decodeSections(root: Json.Obj, catalogueRows: List<ParameterRow>, factory: PresetLibrary): StateFileDecode {
         val problems = ArrayList<JsonProblem>()
         val reader = JsonObjectReader(root.fields, "", problems)
         reader.noteOthersThan(listOf(KEY_FORMAT, KEY_VERSION, KEY_SETTINGS, KEY_PHONE_ROWS, KEY_PRESETS))
-        val defaults = defaults(catalogueRows, factory)
-        val settings = reader.child(KEY_SETTINGS, complete = false)?.let(SettingsCodec::decode)
-        val phoneRows = reader.child(KEY_PHONE_ROWS, complete = false)?.let { decodePhoneRows(it, catalogueRows) }
-        val saved = reader.child(KEY_PRESETS)?.let { PresetCodec.decode(it, catalogueRows) }
-        val library = saved?.let { mergeSaved(it, factory) }
-        if (saved?.activeId != null && saved.activeId != library?.activeId) reader.difference(KEY_PRESETS, "unknown active Sound")
-        return StateFileDecode.Valid(
-            StateFile(settings ?: defaults.settings, phoneRows ?: defaults.phoneRows, library ?: defaults.library),
-            problems,
-        )
+        val settings = SettingsCodec.decode(reader.child(KEY_SETTINGS, complete = false))
+        val phoneRows = decodePhoneRows(reader.child(KEY_PHONE_ROWS, complete = false), catalogueRows)
+        val saved = PresetCodec.decode(reader.child(KEY_PRESETS), catalogueRows)
+        val library = mergeSaved(saved, factory)
+        if (saved.activeId.orDefault(library.activeId) != library.activeId) reader.difference(KEY_PRESETS, "unknown active Sound")
+        return StateFileDecode.Valid(StateFile(settings, phoneRows, library), problems)
     }
 
     private fun encodePhoneRows(values: Map<String, Float>, catalogueRows: List<ParameterRow>): Json.Obj {
@@ -168,7 +166,7 @@ object StateFileCodec {
     private fun decodePhoneRows(saved: JsonObjectReader, catalogueRows: List<ParameterRow>): Map<String, Float> {
         val phoneRows = catalogueRows.filter { it.saved == RowSaved.Phone }
         saved.noteOthersThan(phoneRows.map { it.key })
-        return phoneRows.associate { it.key to (it.readFrom(saved) ?: it.default) }
+        return phoneRows.associate { it.key to it.readFrom(saved).orDefault(it.default) }
     }
 }
 

@@ -8,12 +8,12 @@ package com.pdcraft.zenezing.domain.catalogue
  */
 enum class FxCardId(
     val key: String,
-    val effect: Effect?,
+    val effect: EffectOrNone,
 ) {
-    Instrument("instrument", null),
-    Shape("shape", null),
-    Gestures("gestures", null),
-    Pitch("pitch", null),
+    Instrument("instrument", NoEffect),
+    Shape("shape", NoEffect),
+    Gestures("gestures", NoEffect),
+    Pitch("pitch", NoEffect),
     Input("input", Effect.Input),
     Filter("filter", Effect.Filter),
     InputEq("input_eq", Effect.InputEq),

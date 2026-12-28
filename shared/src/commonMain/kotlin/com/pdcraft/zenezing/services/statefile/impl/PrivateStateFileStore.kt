@@ -86,7 +86,7 @@ class PrivateStateFileStore internal constructor(
 
     private fun readFactory(): PresetLibrary {
         val problems = ArrayList<JsonProblem>()
-        val bytes = (assetSource?.read(FactoryPresets.ASSET_PATH) as? AssetRead.Bytes)?.bytes
+        val bytes = (assetSource?.read(FactoryPresets.ASSET_PATH) as? AssetRead.Bytes)?.bytes ?: ByteArray(0)
         val library = FactoryPresets.parseOrDefault(bytes, catalogueRows, problems)
         logProblems(FactoryPresets.ASSET_PATH, problems.filter { it.kind != JsonProblem.Kind.LeftOut })
         return library

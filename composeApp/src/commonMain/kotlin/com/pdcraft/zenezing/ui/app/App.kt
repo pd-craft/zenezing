@@ -55,6 +55,7 @@ import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SelectPreset
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.consumesBack
 import com.pdcraft.zenezing.services.state.api.demoOffered
@@ -98,6 +99,7 @@ import com.pdcraft.zenezing.ui.settings.StateFileActions
 import com.pdcraft.zenezing.ui.theme.AppTheme
 import com.pdcraft.zenezing.ui.theme.WindowLook
 import com.pdcraft.zenezing.ui.theme.WindowSizeClassBucket
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlin.math.roundToInt
 
@@ -110,7 +112,8 @@ import kotlin.math.roundToInt
  * [stateFile] runs Settings' Export state and Import state (debug and measure builds; null in release). [stageImages] holds the owner's
  * Stage images this build carries and decodes them (null: none). [onDemoPads] hears where the 3 × 3 pads stand in the window, for the
  * demo song's player (null while they do not show); [onDemoButtonDown] hears a finger's down on the song's Stage button, so that touch
- * does not count as the real touch that stops the song.
+ * does not count as the real touch that stops the song. [loader] is the shell's background dispatcher, where the About page reads its
+ * licence text.
  */
 @Suppress("CyclomaticComplexMethod", "LongParameterList", "LongMethod", "ModifierMissing")
 // App shell root receives store slices and platform hooks directly and owns its adaptive scaffold.
@@ -120,6 +123,7 @@ fun App(
     dispatch: (Action) -> Unit,
     notes: NoteSender,
     appInfo: AppInfo,
+    loader: CoroutineDispatcher,
     uiLog: UiLog?,
     traceScreen: (screen: String, open: Boolean) -> Unit,
     traceFlash: FlashFrameWriter?,
@@ -248,7 +252,7 @@ fun App(
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .onGloballyPositioned { rootPosition = it.positionInRoot() },
             ) {
-                val presetLibrary = state.presets.library
+                val presetLibrary = (state.presets.sounds as? Sounds.Loaded)?.library
                 val pinnedPresets = remember(presetLibrary) { presetLibrary?.pinnedPresets().orEmpty() }
                 val metrics = adaptiveWindowMetrics(adaptiveInfo, safeWidthDp = maxWidth.value, safeHeightDp = maxHeight.value)
                 val headerHeightDp = theme.sizes.controlRowWithCaption.value
@@ -438,6 +442,7 @@ fun App(
                                 fullScreen = pageFullScreen,
                                 alignStart = arrangement == ScreenArrangement.ExpandedLandscape,
                                 appInfo = appInfo,
+                                loader = loader,
                                 onPreviewNote = { previewCentrePad(notes, state.settings, it, hitVolumeDb(state)) },
                                 dispatch = dispatch,
                                 uiLog = uiLog,
@@ -492,6 +497,7 @@ private fun PageOverlay(
     fullScreen: Boolean,
     alignStart: Boolean,
     appInfo: AppInfo,
+    loader: CoroutineDispatcher,
     onPreviewNote: (strength: Int) -> Unit,
     dispatch: (Action) -> Unit,
     uiLog: UiLog?,
@@ -509,7 +515,8 @@ private fun PageOverlay(
                     stateFile = stateFile,
                     stageImages = stageImages,
                 )
-            Layer.About -> AboutScreen(appInfo = appInfo, onBack = { dispatch(Back(ActionSource.User)) }, uiLog = uiLog)
+            Layer.About ->
+                AboutScreen(appInfo = appInfo, onBack = { dispatch(Back(ActionSource.User)) }, uiLog = uiLog, loader = loader)
             Layer.Help ->
                 HelpScreen(
                     onBack = { dispatch(Back(ActionSource.User)) },

@@ -7,9 +7,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import com.pdcraft.zenezing.ui.components.FrostSliderSkin
-import com.pdcraft.zenezing.ui.components.PlainSliderSkin
-import com.pdcraft.zenezing.ui.components.SliderSkin
 
 /** A button style's look: its fill, its text colour and its outline (none on a filled button); a [knit] face replaces the fill. */
 class ButtonLook(val container: Color, val content: Color, val border: BorderStroke?, val knit: KnitLook? = null)
@@ -43,6 +40,16 @@ class LiveMarkLook(val shape: Shape, val color: Color, val size: Dp, val stroke:
  * opacity fading out over [coreReach].
  */
 class SliderGlow(val glow: Color, val glowAlpha: Float, val reach: Dp, val core: Color, val coreReach: Dp)
+
+/**
+ * A slider bar's look as data: the Studio fill, or the Christmas frost bar with its [FrostLook]. The slider component picks the
+ * drawing for it (`sliderSkinFor`), so the theme names no component.
+ */
+sealed interface SliderLook {
+    data object Plain : SliderLook
+
+    class Frost(val frost: FrostLook) : SliderLook
+}
 
 private val TabChosenWeight = FontWeight.SemiBold
 
@@ -105,8 +112,8 @@ class AppControlLooks(
     val liveMark: LiveMarkLook,
     /** Null: the value line does not glow. */
     val sliderGlow: SliderGlow?,
-    /** A slider bar's drawing: the Studio fill, or the Christmas frost bar. */
-    val sliderSkin: SliderSkin,
+    /** A slider bar's look: the Studio fill, or the Christmas frost bar. */
+    val sliderLook: SliderLook,
     /** The chosen header button's and chosen favourite's face: the chosen fill in its border; null: it keeps its own face. */
     val chosenButton: ButtonLook?,
     /** The frame around the chosen header button; null: no frame. */
@@ -155,7 +162,7 @@ internal fun controlLooksFor(
         ),
         liveMark = LiveMarkLook(shape = CircleShape, color = colors.live, size = sizes.liveMarkSize, stroke = sizes.liveMarkStroke),
         sliderGlow = sliderGlow,
-        sliderSkin = frost?.let { FrostSliderSkin(it) } ?: PlainSliderSkin,
+        sliderLook = frost?.let { SliderLook.Frost(it) } ?: SliderLook.Plain,
         chosenButton = if (knit == null) ButtonLook(container = colors.chosen, content = colors.text, border = chosenBorder) else null,
         chosenFrame = chosenFrame?.let { ChosenFrameLook(color = it.headerColor, style = it) },
         favouriteFrame = chosenFrame?.let { ChosenFrameLook(color = it.favouriteColor, style = it) },

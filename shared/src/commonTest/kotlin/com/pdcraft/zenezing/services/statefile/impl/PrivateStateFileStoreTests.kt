@@ -223,6 +223,16 @@ class PrivateStateFileStoreTests {
         assertEquals(ThemeMode.Dark, load.file.settings.theme)
     }
 
+    @Test
+    fun NoReadableFactoryFile_GivesTheDefaultLibrary_AndSaysSo() = runTest {
+        for (read in listOf(AssetRead.Missing, AssetRead.Unreadable)) {
+            logs.clear()
+            val load = PrivateStateFileStore(fs, rows, AssetSource { read }, logs::add).load()
+            assertEquals(factory, load.factory)
+            assertEquals("ZENEZING statefile: file=${FactoryPresets.ASSET_PATH} Damage at : no factory Sound", logs.first())
+        }
+    }
+
     private class InMemoryFileSystem : StateFileSystem {
         val files = LinkedHashMap<String, String>()
         var unreadable: String? = null

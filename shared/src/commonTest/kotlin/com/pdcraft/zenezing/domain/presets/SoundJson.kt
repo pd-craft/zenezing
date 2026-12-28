@@ -5,6 +5,7 @@ import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonObjectReader
 import com.pdcraft.zenezing.domain.json.JsonParse
 import com.pdcraft.zenezing.domain.json.JsonProblem
+import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.json.writeJson
 import kotlin.test.assertIs
@@ -21,7 +22,7 @@ internal fun soundWith(fields: String, problems: MutableList<JsonProblem> = Arra
 
 /** The text the codec writes for [sounds]. */
 internal fun soundsText(vararg sounds: PresetDocument): String =
-    writeJson(PresetCodec.encode(SavedPresets(null, sounds.asList()), ParameterCatalogue.rows))
+    writeJson(PresetCodec.encode(SavedPresets(SavedValue.Missing, sounds.asList()), ParameterCatalogue.rows))
 
 /** A library of [sound] alone, playing. */
 internal fun libraryOf(sound: PresetDocument): PresetLibrary = PresetLibrary(sound.id, listOf(sound))

@@ -5,6 +5,7 @@ import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.MacroStrengths
 import com.pdcraft.zenezing.domain.gesture.GestureSlots
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
+import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.pitch.PitchState
 
 /** Stable unique identifier for a preset document. */
@@ -81,8 +82,8 @@ data class PresetLibrary(
     }
 }
 
-/** The `presets` object of a state file: the Sounds that no longer follow the factory file, and the playing Sound's id. */
-data class SavedPresets(val activeId: PresetId?, val presets: List<PresetDocument>)
+/** The `presets` object of a state file: the Sounds that no longer follow the factory file, and the playing one's id, if it has one. */
+data class SavedPresets(val activeId: SavedValue<PresetId>, val presets: List<PresetDocument>)
 
 /** Clamps [raw] to at most [maxCodePoints] Unicode code points without splitting a surrogate pair, and trims both ends. */
 fun clampPresetName(raw: String, maxCodePoints: Int = PresetLibrary.MAX_TYPED_NAME_LENGTH): String {

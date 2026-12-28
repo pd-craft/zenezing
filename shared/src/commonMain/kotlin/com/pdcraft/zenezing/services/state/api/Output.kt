@@ -3,12 +3,14 @@ package com.pdcraft.zenezing.services.state.api
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
+import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.domain.catalogue.fromNormalised
 import com.pdcraft.zenezing.domain.catalogue.macroPush
 import com.pdcraft.zenezing.domain.catalogue.toNormalised
 import com.pdcraft.zenezing.domain.gesture.GestureSlot
 import com.pdcraft.zenezing.domain.gesture.GestureTarget
 import com.pdcraft.zenezing.domain.gesture.Macro
+import com.pdcraft.zenezing.domain.gesture.MacroLink
 import kotlin.math.abs
 
 /**
@@ -23,8 +25,8 @@ fun output(state: State, id: ParameterId): Float {
     val base = state.base(id)
     val amount = modulation(state, id)
     if (amount != 0f) return row.fromNormalised(row.toNormalised(base) + amount)
-    val firstOn = row.firstOn
-    return if (firstOn != null && base == row.neutral && isOpened(state, row)) firstOn else base
+    val switch = row.switch
+    return if (switch is RowSwitch.OffAt && base == switch.neutral && isOpened(state, row)) switch.firstOn else base
 }
 
 /**
@@ -33,7 +35,8 @@ fun output(state: State, id: ParameterId): Float {
  */
 fun modulation(state: State, id: ParameterId): Float {
     val row = state.rows[id.index]
-    val link = row.macro ?: return 0f
+    val link = row.macro
+    if (link !is MacroLink) return 0f
     val level = macroLevel(state, link.macro) * link.amount
     return row.macroPush(state.base(id), level, link.sweep, state.macroStrengths.scale(row.effect))
 }
@@ -77,7 +80,7 @@ fun isSounding(state: State, effect: Effect): Boolean {
 private fun isOpened(state: State, row: ParameterRow): Boolean {
     val openedBy = row.openedBy
     return (row.gate && isPushed(state, row.effect)) ||
-        (openedBy != null && (isEffectOn(state, openedBy) || isPushed(state, openedBy)))
+        (openedBy is Effect && (isEffectOn(state, openedBy) || isPushed(state, openedBy)))
 }
 
 private fun macroShift(slot: GestureSlot, macro: Macro, lane: Float): Float {

@@ -11,11 +11,11 @@ object ProcStat {
     private const val UTIME_AFTER_NAME = 11
     private const val STIME_AFTER_NAME = 12
 
-    /** The task's name: between the first `(` and the last `)` (a name may hold either); null when the line has none. */
-    fun name(line: String): String? {
+    /** Whether the task's name (between the first `(` and the last `)`, which a name may hold) is [name]; false without one. */
+    fun isNamed(line: String, name: String): Boolean {
         val open = line.indexOf('(')
         val close = line.lastIndexOf(')')
-        return if (open < 0 || close < open) null else line.substring(open + 1, close)
+        return open >= 0 && close > open && line.substring(open + 1, close) == name
     }
 
     /** The task's user plus system CPU time in clock ticks, or [NO_TICKS]. */

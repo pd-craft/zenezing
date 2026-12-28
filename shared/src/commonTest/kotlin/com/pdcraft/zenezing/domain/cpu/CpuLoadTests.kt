@@ -3,7 +3,6 @@ package com.pdcraft.zenezing.domain.cpu
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @Suppress("FunctionName")
@@ -12,10 +11,12 @@ class CpuLoadTests {
     @Test
     fun AStatLine_GivesItsNameAndItsUserPlusSystemTicks() {
         val line = "4242 (zenezing-audio) S 1 2 3 4 5 6 7 8 9 10 1234 567 0 0 20 0 30 0 99 0 0"
-        assertEquals("zenezing-audio", ProcStat.name(line))
+        assertTrue(ProcStat.isNamed(line, "zenezing-audio"))
+        assertFalse(ProcStat.isNamed(line, "zenezing"))
         assertEquals(1_234L + 567L, ProcStat.cpuTicks(line))
         val odd = "17 (a (b) c) R 1 2 3 4 5 6 7 8 9 10 11 22 0 0"
-        assertEquals("a (b) c", ProcStat.name(odd))
+        assertTrue(ProcStat.isNamed(odd, "a (b) c"))
+        assertFalse(ProcStat.isNamed(odd, "a (b)"))
         assertEquals(33L, ProcStat.cpuTicks(odd))
     }
 
@@ -25,7 +26,7 @@ class CpuLoadTests {
         assertEquals(ProcStat.NO_TICKS, ProcStat.cpuTicks("12 (x) S 1 2"))
         assertEquals(ProcStat.NO_TICKS, ProcStat.cpuTicks("12 (x) S 1 2 3 4 5 6 7 8 9 10 a b"))
         assertEquals(ProcStat.NO_TICKS, ProcStat.cpuTicks("no brackets at all"))
-        assertNull(ProcStat.name("no brackets at all"))
+        assertFalse(ProcStat.isNamed("no brackets at all", ""))
     }
 
     // % of one core: 100 ticks a second (CLK_TCK) for 2 s busy over 2 s is 100 %; the process can pass 100 % on several cores.

@@ -1,7 +1,10 @@
 package com.pdcraft.zenezing.ui.instrument
 
+import com.pdcraft.zenezing.app.AppCore
+import com.pdcraft.zenezing.app.AppPorts
 import com.pdcraft.zenezing.domain.bank.BankDefinition
 import com.pdcraft.zenezing.domain.bank.BankId
+import com.pdcraft.zenezing.domain.statefile.StateFile
 import com.pdcraft.zenezing.services.audio.api.LoadedBank
 import com.pdcraft.zenezing.domain.catalogue.EngineParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
@@ -10,7 +13,6 @@ import com.pdcraft.zenezing.services.audio.api.ClipDecodeResult
 import com.pdcraft.zenezing.services.audio.api.ClipHandle
 import com.pdcraft.zenezing.services.audio.api.DecodedClip
 import com.pdcraft.zenezing.services.audio.api.LayerClip
-import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.services.state.impl.ACTION_LOG_CAPACITY
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.BankApplied
@@ -19,9 +21,9 @@ import com.pdcraft.zenezing.services.state.api.Clock
 import com.pdcraft.zenezing.services.state.api.FlushScheduler
 import com.pdcraft.zenezing.services.state.api.MainThreadCheck
 import com.pdcraft.zenezing.services.state.api.SelectBank
-import com.pdcraft.zenezing.services.state.api.State
-import com.pdcraft.zenezing.services.state.impl.Store
 import com.pdcraft.zenezing.services.state.api.hitsPlay
+import com.pdcraft.zenezing.services.statefile.api.StateFileLoad
+import com.pdcraft.zenezing.services.statefile.api.StateFileStore
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.touch.GridHitTest
 import com.pdcraft.zenezing.domain.touch.HitStrength
@@ -29,6 +31,8 @@ import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.domain.time.millisToNanos
 import java.lang.management.ManagementFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -127,6 +131,8 @@ class HitPathAllocationTests {
 
             override fun start(): Boolean = true
 
+            override fun resume(): Boolean = true
+
             override fun stop() = Unit
 
             override fun renewCores() = Unit
@@ -187,20 +193,29 @@ class HitPathAllocationTests {
     }
 
     @Test
+    @Suppress("InjectDispatcher") // Test fixture runs loader and collector synchronously in the allocation harness.
     fun ScreenListenerToEngineNoteOn_AllocatesNothingAfterWarmUp() {
-        // The debug build's store: action log, main-thread check and state check on; a bank ready, so every hit plays.
-        val rows = ParameterCatalogue.rows
-        val store =
-            Store(
-                State.initial(rows),
-                FlushScheduler {},
-                Clock { 0L },
-                ACTION_LOG_CAPACITY,
-                MainThreadCheck { true },
-                com.pdcraft.zenezing.services.state.api.ResultReleaser {},
-                failures = { throw it },
-                checksState = true,
+        // The debug build's app wiring: action log, main-thread check and state check on; a bank ready, so every hit plays.
+        val core =
+            AppCore(
+                AppPorts(
+                    engine = engine,
+                    assets = { error("no load") },
+                    stateFile = UnusedStateFile,
+                    scope = CoroutineScope(Dispatchers.Unconfined),
+                    loaderDispatcher = Dispatchers.Unconfined,
+                    stateFileDispatcher = Dispatchers.Unconfined,
+                    flushScheduler = FlushScheduler {},
+                    clock = Clock { 0L },
+                    actionLogCapacity = ACTION_LOG_CAPACITY,
+                    mainThreadCheck = MainThreadCheck { true },
+                    failures = { throw it },
+                    checksState = true,
+                    bankLog = {},
+                    stateFileLog = {},
+                ),
             )
+        val store = core.store
         val bank = BankId("bank")
         store.dispatch(SelectBank(bank, ActionSource.User))
         val request = store.state.value.bank.request
@@ -208,11 +223,7 @@ class HitPathAllocationTests {
         store.dispatch(BankApplied(request, ActionSource.Engine))
         store.flush()
         assertTrue(hitsPlay(store.state.value))
-        val listener =
-            padDownListener(
-                NoteSender(store.state, com.pdcraft.zenezing.services.state.api.PreNoteFlush { if (store.isDirty) store.flush() }, engine),
-                store::dispatch,
-            )
+        val listener = padDownListener(core.notes, store::dispatch)
         threads.currentThreadAllocatedBytes
         repeat(WARM_UP_ROUNDS) { screenDowns(listener) }
         notes = 0
@@ -233,4 +244,11 @@ class HitPathAllocationTests {
         const val MEASURED_ROUNDS = 3
         val DEFAULT_LAYER_STARTS = HitStrength.packLayerStarts(Settings.DEFAULT_MEDIUM_FROM, Settings.DEFAULT_LOUD_FROM)
     }
+}
+
+/** The rig never starts up or saves: a load or a save here is a test error. The fake of `shared` is not visible to this module. */
+private object UnusedStateFile : StateFileStore {
+    override suspend fun load(): StateFileLoad = error("not used")
+
+    override suspend fun save(file: StateFile): Boolean = error("not used")
 }

@@ -162,7 +162,7 @@ class BankLoaderTests {
             rig.select(first)
             testScheduler.runCurrent()
             rig.engine.voicesHoldRetiredClips = true
-            rig.sink.onStreamStopped()
+            rig.core.onStreamStopped()
             // A bank applied while stopped retires the old one; no render can let go of it until the next start.
             rig.select(second)
             testScheduler.runCurrent()
@@ -170,7 +170,7 @@ class BankLoaderTests {
             val collects = rig.engine.calls.count { it == Call.CollectRetired }
             delay(RETIRE_COLLECT_INTERVAL_MS * 3)
             assertEquals(collects, rig.engine.calls.count { it == Call.CollectRetired })
-            rig.sink.onStreamStarted()
+            rig.core.onStreamStarted()
             assertEquals(collects + 1, rig.engine.calls.count { it == Call.CollectRetired })
             delay(RETIRE_COLLECT_INTERVAL_MS + 1)
             assertEquals(collects + 2, rig.engine.calls.count { it == Call.CollectRetired })
@@ -370,13 +370,13 @@ class BankLoaderTests {
     @Suppress("InjectDispatcher") // Test fixture runs the loader eagerly before store.close().
     fun ResultWaitingAtClose_IsFreed() =
         runTest {
-            val rig = SinkRig(this, fakeAssets(first), loaderDispatcher = Dispatchers.Unconfined)
+            val rig = SinkRig(this, fakeAssets(first, second), loaderDispatcher = Dispatchers.Unconfined)
             rig.select(first)
             rig.store.close()
             assertEquals((1L..firstClips).toList(), rig.engine.calls.filterIsInstance<Call.FreeClip>().map { it.token })
-            // A result sent after close is dropped too.
-            rig.loader.load(BankId("first"), RequestId(1))
-            assertEquals(2 * firstClips, rig.engine.calls.count { it is Call.FreeClip })
+            // A result sent after close is dropped too: a bank selected now loads through the store.
+            rig.select(second)
+            assertEquals(firstClips + secondClips, rig.engine.calls.count { it is Call.FreeClip })
         }
 
     @Test

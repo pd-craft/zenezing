@@ -4,7 +4,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.Window
 import com.pdcraft.zenezing.domain.demo.DemoLayout
-import com.pdcraft.zenezing.domain.demo.DemoTake
+import com.pdcraft.zenezing.domain.demo.DemoTakeResult
 import com.pdcraft.zenezing.domain.demo.demoTouches
 import com.pdcraft.zenezing.domain.demo.parseDemoTake
 import com.pdcraft.zenezing.services.state.api.Action
@@ -126,15 +126,15 @@ internal class DemoControl(
     }
 
     private suspend fun play() {
-        val take = readTake()
-        if (take == null) {
+        val result = readTake()
+        if (result !is DemoTakeResult.Playable) {
             end(DemoCause.TakeEnd)
             return
         }
         // The state is read again: a touch may have stopped the demo while this waited.
         val layout = settledPads()
         if (!states.value.demoPlaying || buttonTouched) return
-        player.play(demoTouches(take, layout)) { end(DemoCause.TakeEnd) }
+        player.play(demoTouches(result.take, layout)) { end(DemoCause.TakeEnd) }
         pads.first { it != layout }
         end(DemoCause.PadsMoved)
     }
@@ -153,16 +153,16 @@ internal class DemoControl(
         dispatch(SetDemoPlaying(on = false, cause))
     }
 
-    // Null, with one log line, for a file that is missing or that the format refuses.
-    private suspend fun readTake(): DemoTake? =
+    // Refused, with one log line, for a file that is missing or that the format refuses.
+    private suspend fun readTake(): DemoTakeResult =
         withContext(loader) {
             try {
-                val take = openTake().use { parseDemoTake(it.readBytes().decodeToString()) }
-                if (take == null) Log.w(EngineHolder.TAG, "ZENEZING demo: take refused: $takeName")
-                take
+                val result = openTake().use { parseDemoTake(it.readBytes().decodeToString()) }
+                if (result is DemoTakeResult.Refused) Log.w(EngineHolder.TAG, "ZENEZING demo: take refused: $takeName")
+                result
             } catch (e: IOException) {
                 Log.w(EngineHolder.TAG, "ZENEZING demo: take not read: $takeName: $e")
-                null
+                DemoTakeResult.Refused
             }
         }
 

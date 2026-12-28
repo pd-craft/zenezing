@@ -9,6 +9,8 @@ class FakeAudioEngine : AudioEngine {
     sealed interface Call {
         data object Start : Call
 
+        data object Resume : Call
+
         data object Stop : Call
 
         data object RenewCores : Call
@@ -42,7 +44,7 @@ class FakeAudioEngine : AudioEngine {
 
     val calls = ArrayList<Call>()
 
-    /** What [start] answers. */
+    /** What [start] and [resume] answer. */
     var startResult = true
 
     /** What [clipMemoryBytes] answers. */
@@ -73,6 +75,11 @@ class FakeAudioEngine : AudioEngine {
 
     override fun start(): Boolean {
         calls.add(Call.Start)
+        return startResult
+    }
+
+    override fun resume(): Boolean {
+        calls.add(Call.Resume)
         return startResult
     }
 

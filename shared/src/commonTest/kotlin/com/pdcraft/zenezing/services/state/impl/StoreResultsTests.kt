@@ -21,7 +21,7 @@ class StoreResultsTests {
             val main = StandardTestDispatcher(testScheduler)
             val store = testStore(ParameterCatalogue.rows, failures = {}, checksState = false)
             backgroundScope.launch(main) { store.readResults() }
-            val volume = ParameterCatalogue.find(ParameterCatalogue.rows, "master.volume")!!
+            val volume = ParameterCatalogue.idOf(ParameterCatalogue.rows, "master.volume")
             store.send(SetParameter(volume, -10f, ActionSource.Loader))
             store.send(SetParameter(ParameterId(-1), 0f, ActionSource.Loader))
             assertEquals(2f, store.state.value.base(volume)) // nothing runs until the main dispatcher does
@@ -39,7 +39,7 @@ class StoreResultsTests {
             var isMain = false
             // The first result fails in its dispatch, the second in a subscriber.
             val store = testStore(ParameterCatalogue.rows, mainThreadCheck = { isMain.also { isMain = true } }, failures = failures::add)
-            val volume = ParameterCatalogue.find(ParameterCatalogue.rows, "master.volume")!!
+            val volume = ParameterCatalogue.idOf(ParameterCatalogue.rows, "master.volume")
             store.subscribe(
                 object : ChangeSubscriber {
                     override fun onParameterChanged(id: ParameterId, state: State) {

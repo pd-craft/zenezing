@@ -22,8 +22,8 @@ fun padNoteRole(midi: Int): PadNoteRole =
         else -> PadNoteRole.Natural
     }
 
-/** [midi]'s name in sharp spelling with its octave (60 → `C4`, 66 → `F#4`); null for [NO_MIDI]. Cold path. */
-fun noteName(midi: Int): String? = if (midi == NO_MIDI) null else SHARP_NAMES[pitchClass(midi)] + octaveOf(midi)
+/** [midi]'s name in sharp spelling with its octave (60 → `C4`, 66 → `F#4`; a MIDI note, never [NO_MIDI]). Cold path. */
+fun noteName(midi: Int): String = SHARP_NAMES[pitchClass(midi)] + octaveOf(midi)
 
 /** [midi]'s pitch class, 0 = C … 11 = B (a MIDI note, never [NO_MIDI]). */
 fun pitchClass(midi: Int): Int = midi % SEMITONES_PER_OCTAVE

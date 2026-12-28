@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 @Suppress("FunctionName")
 class StoreRefusalTests {
     private val rows = ParameterCatalogue.rows
-    private val volume = ParameterCatalogue.find(rows, "master.volume")!!
+    private val volume = ParameterCatalogue.idOf(rows, "master.volume")
     private val user = ActionSource.User
     private val nan = SetParameter(volume, Float.NaN, user)
     private val valid = SetParameter(volume, -10f, user)
@@ -97,7 +97,7 @@ class StoreRefusalTests {
     @Test
     fun Debug_InvalidState_ThrowsNamingTheAction_BeforeItIsPublished_OnlyWhenItsSliceChanged() {
         val start = State.initial(rows)
-        val broken = start.with(base = start.copyBase().also { it[ParameterCatalogue.find(rows, "delay.mix")!!.index] = 250f })
+        val broken = start.with(base = start.copyBase().also { it[ParameterCatalogue.idOf(rows, "delay.mix").index] = 250f })
         val store = testStore(rows, initial = broken)
         store.dispatch(OpenLayer(Layer.Settings, user))
         val before = store.state.value

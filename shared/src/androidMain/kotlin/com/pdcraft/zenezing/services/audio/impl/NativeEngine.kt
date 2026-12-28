@@ -1,7 +1,7 @@
 package com.pdcraft.zenezing.services.audio.impl
 
 /**
- * The natives of libzenezing, registered by its JNI_OnLoad from one table (engine/api/jni_bindings.cpp): a name or signature that differs
+ * The natives of libzenezing, registered by its JNI_OnLoad from one table (engine/jni/jni_bindings.cpp): a name or signature that differs
  * fails when the library loads. Handles are native addresses as Long; 0 = none.
  */
 // The class name is bound by that table; androidApp/proguard-rules.pro keeps it and its natives.
@@ -52,6 +52,8 @@ internal object NativeEngine {
 
     @JvmStatic external fun startOutput(output: Long): Boolean
 
+    @JvmStatic external fun resumeOutput(output: Long): Boolean
+
     @JvmStatic external fun stopOutput(output: Long)
 
     @JvmStatic external fun renewOutputCores(output: Long)
@@ -63,7 +65,7 @@ internal object NativeEngine {
 
     @JvmStatic external fun destroyTrace(trace: Long)
 
-    @Suppress("LongParameterList") // Signature bound by JNI RegisterNatives table in engine/api/jni_bindings.cpp.
+    @Suppress("LongParameterList") // Signature bound by JNI RegisterNatives table in engine/jni/jni_bindings.cpp.
     @JvmStatic external fun traceHit(trace: Long, pad: Int, strength: Int, layer: Int, gain: Float, heightFraction: Float)
 
     @JvmStatic external fun traceFlash(trace: Long, pad: Int, touchNanos: Long, frameNanos: Long, presentNanos: Long)

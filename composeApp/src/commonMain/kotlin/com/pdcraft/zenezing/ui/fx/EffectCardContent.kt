@@ -16,6 +16,7 @@ import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.clamp
 import com.pdcraft.zenezing.domain.catalogue.fromNormalised
 import com.pdcraft.zenezing.domain.catalogue.toNormalised
+import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.ui.components.AppText
 import com.pdcraft.zenezing.ui.components.SegmentedRow
 import com.pdcraft.zenezing.ui.components.SliderRow
@@ -80,7 +81,7 @@ internal fun EffectCardContent(
                     // The Input Volume's two rows are one range slider, drawn where its min row stands.
                     ParameterCatalogue.KEY_INPUT_VOLUME_MAX -> Unit
                     ParameterCatalogue.KEY_INPUT_VOLUME_MIN -> {
-                        val maxId = checkNotNull(ParameterCatalogue.find(rows, ParameterCatalogue.KEY_INPUT_VOLUME_MAX))
+                        val maxId = ParameterCatalogue.idOf(rows, ParameterCatalogue.KEY_INPUT_VOLUME_MAX)
                         VolumeRangeRow(
                             minRow = row,
                             maxRow = rows[maxId.index],
@@ -132,8 +133,11 @@ private fun CardParameterRow(
 ) {
     // A row a macro moves shows the macro's name.
     val rowLabel = keyedText(labelKey(row))
-    val macro = row.macro?.macro
-    val label = shown(if (macro == null) rowLabel else stringResource(Res.string.fx_row_macro_label, rowLabel, keyedText(macroKey(macro))))
+    val link = row.macro
+    val label =
+        shown(
+            if (link is MacroLink) stringResource(Res.string.fx_row_macro_label, rowLabel, keyedText(macroKey(link.macro))) else rowLabel,
+        )
     val sliderLine = rememberUiLineWriter(uiLog)
     when {
         // Freeze: a live switch, not a saved choice.
@@ -157,10 +161,10 @@ private fun CardParameterRow(
                 label = label,
                 valueText =
                     shown(
-                        if (macro == null) {
-                            base
-                        } else {
+                        if (link is MacroLink) {
                             stringResource(Res.string.fx_base_result, base, shownText(shownValue(row, resting, glyphs)))
+                        } else {
+                            base
                         },
                     ),
                 position = row.toNormalised(value),

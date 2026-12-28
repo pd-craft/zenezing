@@ -1,4 +1,4 @@
-package com.pdcraft.zenezing.effects.statefile
+package com.pdcraft.zenezing.app
 
 /** Holds back what must follow the start-up loads (the first frame) until they end, well or not. Main thread only. */
 class StartGate {

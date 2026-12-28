@@ -7,6 +7,7 @@ import com.pdcraft.zenezing.services.state.api.BankLoadFailed
 import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.BankPayload
 import com.pdcraft.zenezing.services.state.api.BankState
+import com.pdcraft.zenezing.services.state.api.EngineBank
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.SelectBank
@@ -65,7 +66,7 @@ class BankStateTests {
         assertSame(Result.NoChange, reduce(loadedB, BankApplied(RequestId(1), ActionSource.Engine)))
         val readyB = applied(loadedB, BankApplied(RequestId(2), ActionSource.Engine))
         assertEquals(BankState.Ready(b, RequestId(2)), readyB.bank)
-        assertEquals(b, readyB.engineBank?.id)
+        assertEquals(b, engineBankOf(readyB))
     }
 
     // The loader never mixes them up; the state must not depend on it.
@@ -83,7 +84,9 @@ class BankStateTests {
     private fun unknown(state: State, bank: BankId): State =
         applied(state, BankLoadFailed(bank, BankFailure.UnknownBank, state.bank.request, ActionSource.Loader))
 
-    private fun playingBank(state: State): BankId? = state.presets.library?.activePreset()?.bank
+    private fun engineBankOf(state: State): BankId = assertIs<EngineBank.Playing>(state.engineBank).definition.id
+
+    private fun playingBank(state: State): BankId = state.loadedSounds().library.activePreset().bank
 
     /** The Sound `factory-cello` of a library plays with [bank]; its factory Sound has the piano, or is missing. */
     private fun celloSoundWith(bank: BankId, hasFactorySound: Boolean = true): State {
@@ -102,11 +105,11 @@ class BankStateTests {
         assertEquals(BANK_PIANO, playingBank(fallback))
         // Not the user's edit: it starts no save, and the other Sounds stay.
         assertEquals(missing.presets.dirtyRevision, fallback.presets.dirtyRevision)
-        assertEquals(FactoryPresets.defaultLibrary().presets, fallback.presets.library?.presets)
+        assertEquals(FactoryPresets.defaultLibrary().presets, fallback.loadedSounds().library.presets)
         val ready =
             applied(applied(fallback, BankLoaded(loaded("piano"), RequestId(2))), BankApplied(RequestId(2), ActionSource.Engine))
         assertEquals(BankState.Ready(BANK_PIANO, RequestId(2)), ready.bank)
-        assertEquals(BANK_PIANO, captureActivePreset(ready)?.activePreset()?.bank)
+        assertEquals(BANK_PIANO, captureActivePreset(ready, ready.loadedSounds().library).activePreset().bank)
     }
 
     @Test
@@ -148,21 +151,21 @@ class BankStateTests {
     fun EngineBank_IsTheLastAppliedBank_KeptThroughALaterRequest() {
         val loadedA = applied(applied(start, SelectBank(a, ActionSource.User)), BankLoaded(loaded("a"), RequestId(1)))
         val readyA = applied(loadedA, BankApplied(RequestId(1), ActionSource.Engine))
-        assertEquals(a, readyA.engineBank?.id)
+        assertEquals(a, engineBankOf(readyA))
         val loadingB = applied(readyA, SelectBank(b, ActionSource.User))
         assertEquals(BankState.Loading(b, RequestId(2)), loadingB.bank)
-        assertEquals(a, loadingB.engineBank?.id)
+        assertEquals(a, engineBankOf(loadingB))
         val loadedB = applied(loadingB, BankLoaded(loaded("b"), RequestId(2)))
-        assertEquals(a, loadedB.engineBank?.id)
+        assertEquals(a, engineBankOf(loadedB))
         val full = applied(loadedB, BankLoadFailed(b, BankFailure.EngineFull, RequestId(2), ActionSource.Engine))
         assertEquals(BankState.Failed(b, BankFailure.EngineFull, RequestId(2)), full.bank)
-        assertEquals(a, full.engineBank?.id)
+        assertEquals(a, engineBankOf(full))
         assertEquals(BankState.Loading(a, RequestId(3)), applied(full, SelectBank(a, ActionSource.User)).bank)
     }
 
     /** [start] with [bank] and, when [engineHas] is set, that bank in the engine. */
     private fun withBank(bank: BankState, engineHas: BankId? = null): State =
-        start.withBank(bank, engineBank = engineHas?.let { BankDefinition(it, pads = emptyList()) })
+        start.withBank(bank, engineBank = engineHas?.let { EngineBank.Playing(BankDefinition(it, pads = emptyList())) } ?: EngineBank.None)
 
     @Test
     fun HitsPlay_WhenReady_OrWhenTheEngineRefusedANewBankAndKeepsTheOldOne() {

@@ -19,7 +19,7 @@ import kotlin.math.abs
  *
  * Limits: at most MAX_TOUCHES touches and MAX_MOVES_PER_TOUCH moves in a touch; every offset within MAX_OFFSET_DP either way; each
  * touch's lift at or before MAX_TAKE_MS; a finger goes down again only at or after its own last lift.
- * parseDemoTake returns null for a wrong name or version, a line of another shape, a number that is not a plain decimal (NaN, 1f,
+ * parseDemoTake returns Refused for a wrong name or version, a line of another shape, a number that is not a plain decimal (NaN, 1f,
  * 1,5), a blank line, and any value outside these limits.
  */
 
@@ -71,6 +71,13 @@ data class DemoTake(val touches: List<DemoTakeTouch>) {
     }
 }
 
+/** A take read from a file or recorded: [Playable] with the take, or [Refused] when it breaks the format's limits. */
+sealed interface DemoTakeResult {
+    data class Playable(val take: DemoTake) : DemoTakeResult
+
+    data object Refused : DemoTakeResult
+}
+
 /** Where the 3 × 3 pads stand in the window, in px: each pad's top-left corner, the pads' size, and the density (px per dp). */
 data class DemoLayout(
     val padLeftPx: List<Float>,
@@ -109,12 +116,15 @@ fun writeDemoTake(take: DemoTake): String =
         }
     }
 
-/** The take in [text], or null when [text] is refused as the format's comment says; it never throws. */
-fun parseDemoTake(text: String): DemoTake? {
+/** The take in [text] as a [DemoTakeResult]: Refused when [text] is refused as the format's comment says; it never throws. */
+fun parseDemoTake(text: String): DemoTakeResult {
     val lines = text.split('\n').let { if (it.last().isEmpty()) it.dropLast(1) else it }
     val header = lines.firstOrNull().orEmpty()
-    val touches = if (header == TAKE_HEADER || header.startsWith("$TAKE_HEADER ")) parseTouches(lines.drop(1)) else null
-    return touches?.takeIf(::isPlayable)?.let(::DemoTake)
+    val touchLines = lines.drop(1)
+    val wellFormed = (header == TAKE_HEADER || header.startsWith("$TAKE_HEADER ")) && touchLines.all(::isTouchLine)
+    if (!wellFormed) return DemoTakeResult.Refused
+    val touches = touchLines.map(::touchOf)
+    return if (isPlayable(touches)) DemoTakeResult.Playable(DemoTake(touches)) else DemoTakeResult.Refused
 }
 
 /** The take's touches in window px for [layout]: each down place inside its pad, each move as offsets from it in px. */
@@ -138,48 +148,55 @@ fun demoTouches(take: DemoTake, layout: DemoLayout): List<DemoWindowTouch> =
         )
     }
 
-private fun parseTouches(lines: List<String>): List<DemoTakeTouch>? {
-    val touches = lines.mapNotNull(::parseTouch)
-    return touches.takeIf { it.size == lines.size }
+// A line is a touch when it has the head's six fields, then whole move groups: a short last group is a broken move. Each token must
+// convert as its field takes it, so touchOf cannot fail on a line this accepts.
+private fun isTouchLine(line: String): Boolean {
+    val fields = line.split(' ')
+    val moveFields = fields.size - TOUCH_FIELDS
+    val moves = fields.drop(TOUCH_FIELDS).chunked(MOVE_FIELDS)
+    return fields.size >= TOUCH_FIELDS && moveFields % MOVE_FIELDS == 0 && isHeadFields(fields) && moves.all(::isMoveFields)
 }
 
-// One guard per field: each refusal reads as its own return.
-@Suppress("ReturnCount")
-private fun parseTouch(line: String): DemoTakeTouch? {
+// The head's fields in the format's order: down, finger, pad, x, y, hold. The caller has counted the six.
+private fun isHeadFields(fields: List<String>): Boolean {
+    val head = fields.iterator()
+    return isWholeLong(head.next()) && isWholeInt(head.next()) && isWholeInt(head.next()) &&
+        isDecimal(head.next()) && isDecimal(head.next()) && isWholeLong(head.next())
+}
+
+// A move's fields in the format's order: at, x, y. The caller has grouped three.
+private fun isMoveFields(fields: List<String>): Boolean = isWholeLong(fields[0]) && isDecimal(fields[1]) && isDecimal(fields[2])
+
+// Runs only on a line isTouchLine accepted: each conversion reads a token its check has passed.
+private fun touchOf(line: String): DemoTakeTouch {
     val fields = line.split(' ')
-    if (fields.size < TOUCH_FIELDS) return null
-    // A short last group is a broken move: it parses to nothing, so fewer moves than fields after the head.
-    val moves = fields.drop(TOUCH_FIELDS).chunked(MOVE_FIELDS).filter { it.size == MOVE_FIELDS }.mapNotNull(::parseMove)
-    if (moves.size * MOVE_FIELDS != fields.size - TOUCH_FIELDS) return null
-    // The head's fields, read in the format's order; the size check above makes each next() exist.
     val head = fields.iterator()
     return DemoTakeTouch(
-        downMs = wholeLong(head.next()) ?: return null,
-        finger = wholeInt(head.next()) ?: return null,
-        pad = wholeInt(head.next()) ?: return null,
-        xFraction = decimal(head.next()) ?: return null,
-        yFraction = decimal(head.next()) ?: return null,
-        holdMs = wholeLong(head.next()) ?: return null,
-        moves = moves,
+        downMs = head.next().toLong(),
+        finger = head.next().toInt(),
+        pad = head.next().toInt(),
+        xFraction = head.next().toFloat(),
+        yFraction = head.next().toFloat(),
+        holdMs = head.next().toLong(),
+        moves = fields.drop(TOUCH_FIELDS).chunked(MOVE_FIELDS).map(::moveOf),
     )
 }
 
-// Three fields, already counted by parseTouch.
-private fun parseMove(fields: List<String>): DemoTakeMove? {
-    val atMs = wholeLong(fields[0])
-    val xDp = decimal(fields[1])
-    val yDp = decimal(fields[2])
-    return if (atMs == null || xDp == null || yDp == null) null else DemoTakeMove(atMs = atMs, xDp = xDp, yDp = yDp)
-}
+private fun moveOf(fields: List<String>): DemoTakeMove =
+    DemoTakeMove(atMs = fields[0].toLong(), xDp = fields[1].toFloat(), yDp = fields[2].toFloat())
 
-// Only what the writer writes: toFloatOrNull also takes NaN, 1f and hex forms, so the characters are checked first.
-private fun decimal(token: String): Float? = if (token.all(::isDecimalChar)) token.toFloatOrNull() else null
+// Only what the writer writes: toFloatOrNull also takes NaN, 1f and hex forms, so the characters are checked first. An empty token
+// passes the characters and fails the parse.
+private fun isDecimal(token: String): Boolean = token.all(::isDecimalChar) && token.toFloatOrNull() != null
 
 private fun isDecimalChar(char: Char): Boolean = char in '0'..'9' || char == '.' || char == '-' || char == 'E'
 
-private fun wholeLong(token: String): Long? = if (token.all { it in '0'..'9' }) token.toLongOrNull() else null
+// Digits only: toLongOrNull and toIntOrNull also take a sign. An empty token is no number.
+private fun isWholeLong(token: String): Boolean = isDigits(token) && token.toLongOrNull() != null
 
-private fun wholeInt(token: String): Int? = if (token.all { it in '0'..'9' }) token.toIntOrNull() else null
+private fun isWholeInt(token: String): Boolean = isDigits(token) && token.toIntOrNull() != null
+
+private fun isDigits(token: String): Boolean = token.all { it in '0'..'9' }
 
 // The count, the time order and the finger overlap are checked over all touches at once; a value's own range per touch.
 internal fun isPlayable(touches: List<DemoTakeTouch>): Boolean =

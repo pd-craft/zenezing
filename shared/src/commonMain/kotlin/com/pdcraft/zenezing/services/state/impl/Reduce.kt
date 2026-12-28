@@ -3,6 +3,7 @@
 package com.pdcraft.zenezing.services.state.impl
 
 import com.pdcraft.zenezing.domain.catalogue.RowSaved
+import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
@@ -10,17 +11,18 @@ import com.pdcraft.zenezing.services.state.api.BankApplied
 import com.pdcraft.zenezing.services.state.api.BankLoadFailed
 import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.BankState
+import com.pdcraft.zenezing.services.state.api.EngineBank
 import com.pdcraft.zenezing.services.state.api.Celebrate
 import com.pdcraft.zenezing.services.state.api.DeletePreset
 import com.pdcraft.zenezing.services.state.api.DuplicatePreset
 import com.pdcraft.zenezing.services.state.api.GestureEnded
 import com.pdcraft.zenezing.services.state.api.GestureMoved
 import com.pdcraft.zenezing.services.state.api.GestureStarted
+import com.pdcraft.zenezing.services.state.api.GestureStopped
 import com.pdcraft.zenezing.services.state.api.GestureTick
 import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.PadHit
 import com.pdcraft.zenezing.services.state.api.PlayView
-import com.pdcraft.zenezing.services.state.api.PresetState
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RenamePreset
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
@@ -60,10 +62,10 @@ import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.ShowView
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.services.state.api.consumesBack
-import com.pdcraft.zenezing.services.state.api.currentBankId
 import com.pdcraft.zenezing.services.state.api.demoMayPlay
 import com.pdcraft.zenezing.services.state.api.hitsPlay
 import com.pdcraft.zenezing.services.state.api.isDemoLayout
@@ -145,13 +147,13 @@ private fun reduceAction(state: State, action: Action): Result =
         is SetFineTuneCents -> reduceFineTuneCents(state, action)
         is PresetsLoaded -> reducePresetsLoaded(state, action)
         is StateImported -> reduceStateImported(state, action)
-        is SelectPreset -> reduceSelectPreset(state, action)
-        is ResetPreset -> reduceResetPreset(state, action)
-        is ResetAllPresets -> reduceResetAllPresets(state)
-        is ResetToFactory -> reduceResetToFactory(state)
-        is RenamePreset -> reduceRenamePreset(state, action)
-        is DuplicatePreset -> reduceDuplicatePreset(state, action)
-        is DeletePreset -> reduceDeletePreset(state, action)
+        is SelectPreset -> ifLoaded(state) { reduceSelectPreset(state, it, action) }
+        is ResetPreset -> ifLoaded(state) { reduceResetPreset(state, it, action) }
+        is ResetAllPresets -> ifLoaded(state) { reduceResetAllPresets(state, it) }
+        is ResetToFactory -> ifLoaded(state) { reduceResetToFactory(state, it) }
+        is RenamePreset -> ifLoaded(state) { reduceRenamePreset(state, it, action) }
+        is DuplicatePreset -> ifLoaded(state) { reduceDuplicatePreset(state, it, action) }
+        is DeletePreset -> ifLoaded(state) { reduceDeletePreset(state, it, action) }
         is SetGestureSlot -> reduceGestureSlot(state, action)
         is SetMacro -> reduceMacro(state, action)
         is SetMacroStrength -> reduceMacroStrength(state, action)
@@ -159,6 +161,14 @@ private fun reduceAction(state: State, action: Action): Result =
         is GestureMoved -> reduceGestureMoved(state, action)
         is GestureEnded -> reduceGestureEnded(state, action)
         is GestureTick -> reduceGestureTick(state, action)
+        is GestureStopped -> reduceGestureStopped(state)
+    }
+
+/** What [change] makes of the loaded Sounds; before they are loaded nothing changes. */
+internal inline fun ifLoaded(state: State, change: (Sounds.Loaded) -> Result): Result =
+    when (val sounds = state.presets.sounds) {
+        Sounds.NotLoaded -> Result.NoChange
+        is Sounds.Loaded -> change(sounds)
     }
 
 /**
@@ -167,25 +177,24 @@ private fun reduceAction(state: State, action: Action): Result =
  */
 fun isStaleBankResult(state: State, result: BankLoaded): Boolean {
     val bank = state.bank
-    return bank !is BankState.Loading || bank.request != result.request || bank.bank != result.bank.id
+    return bank !is BankState.Loading || bank.request != result.request || bank.bankId != result.bank.id
 }
 
-/** Returns the next [BankState.Loading] for [target], or null when [target] is already loading, loaded, or ready. */
-internal fun nextBankLoading(current: BankState, target: BankId): BankState? {
+/** Returns the next [BankState.Loading] for [target], or [current] itself when [target] is already loading, loaded, or ready. */
+internal fun nextBankLoading(current: BankState, target: BankId): BankState {
     val active =
         when (current) {
-            BankState.None -> null
-            is BankState.Loading -> current.bank
-            is BankState.Loaded -> current.bank.id
-            is BankState.Ready -> current.bank
+            BankState.None -> false
+            is BankState.Loading, is BankState.Loaded, is BankState.Ready -> current.bankId == target
             // A failed bank may be picked again: the files may have become readable (a retry).
-            is BankState.Failed -> null
+            is BankState.Failed -> false
         }
-    return if (active == target) null else BankState.Loading(target, RequestId(current.request.value + 1))
+    return if (active) current else BankState.Loading(target, RequestId(current.request.value + 1))
 }
 
 private fun reduceSelectBank(state: State, action: SelectBank): Result {
-    val nextBank = nextBankLoading(state.bank, action.bank) ?: return Result.NoChange
+    val nextBank = nextBankLoading(state.bank, action.bank)
+    if (nextBank === state.bank) return Result.NoChange
     return Result.Applied(
         state.withBank(
             nextBank,
@@ -197,37 +206,34 @@ private fun reduceSelectBank(state: State, action: SelectBank): Result {
 private fun reduceBankFailed(state: State, action: BankLoadFailed): Result {
     val bank = state.bank
     val pending = bank is BankState.Loading || bank is BankState.Loaded
-    if (!pending || bank.request != action.request || currentBankId(bank) != action.bank) return Result.NoChange
-    val fallback = if (action.reason == BankFailure.UnknownBank) fallbackBank(state.presets, action.bank) else null
-    val fallbackLoading = fallback?.let { nextBankLoading(bank, it) }
+    if (!pending || bank.request != action.request || bank.bankId != action.bank) return Result.NoChange
+    val fallback = if (action.reason == BankFailure.UnknownBank) fallbackBank(state.presets.sounds, action.bank) else action.bank
+    val next = nextBankLoading(bank, fallback)
     return Result.Applied(
-        if (fallback == null || fallbackLoading == null) {
+        if (next === bank) {
             state.withBank(BankState.Failed(action.bank, action.reason, action.request))
         } else {
             // No user edit, so it starts no save: the Sound is saved with this bank at the next one.
-            state.withBank(fallbackLoading, presets = withActiveBank(state.presets, fallback))
+            state.withBank(next, presets = withActiveBank(state.presets, fallback))
         },
     )
 }
 
 /**
- * The bank the playing Sound takes when the build lacks its bank [unknown]: its factory Sound's, then [FIRST_BANK]. Null when no bank
- * is left to try ([FIRST_BANK] is always the last, so this ends) or no Sound plays yet.
+ * The bank the playing Sound takes when the build lacks its bank [unknown]: its factory Sound's, then [FIRST_BANK]. [unknown] itself when
+ * no bank is left to try ([FIRST_BANK] is always the last, so this ends) or no Sound plays yet.
  */
-private fun fallbackBank(presets: PresetState, unknown: BankId): BankId? {
-    val playing = presets.library?.activeId
-    val factoryBank = presets.factory?.presets?.firstOrNull { it.id == playing }?.bank
-    return when {
-        playing == null || unknown == FIRST_BANK -> null
-        factoryBank == null || factoryBank == unknown -> FIRST_BANK
-        else -> factoryBank
-    }
+private fun fallbackBank(sounds: Sounds, unknown: BankId): BankId {
+    if (sounds !is Sounds.Loaded || unknown == FIRST_BANK) return unknown
+    val factoryBank = sounds.factory.presets.firstOrNull { it.id == sounds.library.activeId }?.bank ?: FIRST_BANK
+    return if (factoryBank == unknown) FIRST_BANK else factoryBank
 }
 
 private fun reduceBankApplied(state: State, action: BankApplied): Result {
     val bank = state.bank
     if (bank !is BankState.Loaded || bank.request != action.request) return Result.NoChange
-    return Result.Applied(state.withBank(BankState.Ready(bank.bank.id, bank.request), engineBank = bank.bank.definition))
+    val engineBank = EngineBank.Playing(bank.bank.definition)
+    return Result.Applied(state.withBank(BankState.Ready(bank.bank.id, bank.request), engineBank = engineBank))
 }
 
 private fun reduceTheme(state: State, action: SetTheme): Result =
@@ -271,20 +277,20 @@ internal fun areFinite(phoneRows: Map<String, Float>): Boolean = phoneRows.value
  * they hide gives way to Stage.
  */
 internal fun withLoadedSettings(state: State, settings: Settings, phoneRows: Map<String, Float>): State {
-    var base: FloatArray? = null
-    for (index in state.rows.indices) {
+    val base = state.copyBase()
+    var moved = false
+    for (index in base.indices) {
         val row = state.rows[index]
         if (row.saved != RowSaved.Phone) continue
         val value = row.clamp(phoneRows[row.key] ?: row.default)
-        if (value != state.base(ParameterId(index))) {
-            val changed = base ?: state.copyBase().also { base = it }
-            changed[index] = value
+        if (value != base[index]) {
+            base[index] = value
+            moved = true
         }
     }
-    val changedBase = base
     val view = shownView(state, settings)
     return when {
-        changedBase != null -> state.withSettingsAndBase(settings, changedBase, view)
+        moved -> state.withSettingsAndBase(settings, base, view)
         settings != state.settings -> state.withSettings(settings, view)
         else -> state
     }
@@ -458,50 +464,39 @@ private fun reduceParameter(state: State, action: SetParameter): Result {
 }
 
 private fun reduceEffect(state: State, action: SetEffect): Result {
-    var base: FloatArray? = null
-    var lastOn: FloatArray? = null
+    val base = state.copyBase()
+    val lastOn = state.copyLastOn()
+    var anyChanged = false
     var anyPersistChanged = false
-    for (index in 0 until state.rows.size) {
-        val row = state.rows[index]
-        val neutral = row.neutral
-        if (row.effect == action.effect && neutral != null) {
-            val id = ParameterId(index)
-            val target = effectRowTarget(state, id, neutral, action.on)
-            if (!target.isNaN()) {
-                if (!action.on) {
-                    val newLastOn = lastOn ?: state.copyLastOn().also { lastOn = it }
-                    newLastOn[index] = state.base(id)
-                }
-                val newBase = base ?: state.copyBase().also { base = it }
-                newBase[index] = target
-                if (row.saved == RowSaved.Sound) anyPersistChanged = true
-            }
-        }
+    for (index in base.indices) {
+        val target = effectRowTarget(state, ParameterId(index), action)
+        if (target.isNaN()) continue
+        // Off parks the value the row had.
+        if (!action.on) lastOn[index] = base[index]
+        base[index] = target
+        anyChanged = true
+        if (state.rows[index].saved == RowSaved.Sound) anyPersistChanged = true
     }
-    val changedBase = base ?: return Result.NoChange
-    val parked = lastOn
+    if (!anyChanged) return Result.NoChange
     val presets = if (anyPersistChanged) dirtyPresetOnUserEdit(state, action.source) else state.presets
-    return Result.Applied(
-        if (parked == null) {
-            state.with(base = changedBase, presets = presets)
-        } else {
-            state.with(base = changedBase, lastOn = parked, presets = presets)
-        },
-    )
+    return Result.Applied(state.with(base = base, lastOn = lastOn, presets = presets))
 }
 
-private fun effectRowTarget(state: State, id: ParameterId, neutral: Float, on: Boolean): Float {
+/** The value [action] gives the row [id]; NaN: it leaves the row as it is. */
+private fun effectRowTarget(state: State, id: ParameterId, action: SetEffect): Float {
     val row = state.rows[id.index]
+    val switch = row.switch
+    if (row.effect != action.effect || switch !is RowSwitch.OffAt) return Float.NaN
     val value = state.base(id)
-    return if (on) {
-        if (value != neutral) {
+    return if (action.on) {
+        if (value != switch.neutral) {
             Float.NaN
         } else {
             val parked = state.lastOn(id)
-            val target = if (!parked.isNaN()) parked else row.firstOn ?: Float.NaN
+            val target = if (!parked.isNaN()) parked else switch.firstOn
             if (target == value) Float.NaN else target
         }
     } else {
-        if (row.gate || value == neutral) Float.NaN else neutral
+        if (row.gate || value == switch.neutral) Float.NaN else switch.neutral
     }
 }

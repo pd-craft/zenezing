@@ -95,9 +95,12 @@ public:
     void render(float* output, int32_t frames, int32_t channels) noexcept [[clang::nonblocking]];
     // Not real-time; only while no render runs (stream stopped), on the thread that opens the stream: renders `frames`
     // through the kernel into `output` (dropped), so the first callback finds the code and effect memory paged in. It
-    // pops no queue and lets go of no clip (the first render applies what is queued) and leaves the trace and the
-    // calling thread's float mode as they were.
+    // pops no queue and lets go of no clip and leaves the trace and the calling thread's float mode as they were.
     void warm_up(float* output, int32_t frames, int32_t channels) noexcept;
+    // Not real-time; only while no render runs (the last stream closed, the next one not started), on the thread that opens
+    // the stream, after warm_up: takes the queues over from the audio thread and applies what is queued as the first render
+    // would, but drops each note (counted in dropped_notes), so hits made while no stream ran never sound late.
+    void apply_queued_without_notes() noexcept;
 
     // Any thread; cumulative since create.
     int64_t dropped_notes() const noexcept { return dropped_notes_.load(std::memory_order_relaxed); }
@@ -166,7 +169,7 @@ private:
     std::array<Clip, kClipCapacity> clips_{};
     std::array<bool, kClipCapacity> retire_sent_{};
 
-    // Audio thread only once rendering starts.
+    // Audio thread only while a stream runs.
     MixerKernel kernel_;
     std::array<ClipSlot, kClipCapacity> clip_slots_{};
     std::array<std::array<Layer, kLayerCount>, kMaxPadCount> layers_{};
@@ -175,7 +178,8 @@ private:
     // Set while no render runs; then read by main and the audio thread.
     trace::Tracer* tracer_ = nullptr;
 
-    // Written by the audio thread only, except dropped_commands_ (main thread only); read by any thread.
+    // Written by the audio thread only (dropped_notes_ also by apply_queued_without_notes, while none runs), except
+    // dropped_commands_ (main thread only); read by any thread.
     std::atomic<int64_t> dropped_notes_{0};
     std::atomic<int64_t> dropped_commands_{0};
     std::atomic<int32_t> voices_in_use_{0};

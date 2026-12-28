@@ -39,7 +39,6 @@ import com.pdcraft.zenezing.ui.resources.about_version
 import com.pdcraft.zenezing.ui.resources.common_back
 import com.pdcraft.zenezing.ui.theme.AppTheme
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
@@ -49,12 +48,17 @@ private const val THIRD_PARTY_NOTICES_PATH = "files/licences.txt"
 /** The privacy policy page (GitHub Pages of the public repo, `docs/privacy/index.html`). */
 private const val PRIVACY_POLICY_URL = "https://pd-craft.github.io/zenezing/privacy/"
 
-/** About screen: pad mark, name, version, dedication, the app's licence, privacy, then the third-party licences; Back returns. */
+/**
+ * About screen: pad mark, name, version, dedication, the app's licence, privacy, then the third-party licences (read on [loader]);
+ * Back returns.
+ */
+@Suppress("LongParameterList") // The page's app info, back hook, UI log and background dispatcher, then its modifier and text hook.
 @Composable
 fun AboutScreen(
     appInfo: AppInfo,
     onBack: () -> Unit,
     uiLog: UiLog?,
+    loader: CoroutineDispatcher,
     modifier: Modifier = Modifier,
     shown: (String) -> String = { it },
 ) {
@@ -105,17 +109,17 @@ fun AboutScreen(
             }
             Column(verticalArrangement = Arrangement.spacedBy(spacing.small)) {
                 AppText(shown(stringResource(Res.string.about_third_party_heading)), TextRole.Heading)
-                rememberThirdPartyNotices()?.let { AppText(it, TextRole.Hint) }
+                rememberThirdPartyNotices(loader)?.let { AppText(it, TextRole.Hint) }
             }
         }
     }
 }
 
-/** The notices file, read on [ioDispatcher] (the resource reader reads on its caller's thread); null until read. */
+/** The notices file, read on [loader] (the resource reader reads on its caller's thread); null until read. */
 @Composable
-private fun rememberThirdPartyNotices(ioDispatcher: CoroutineDispatcher = Dispatchers.IO): String? =
+private fun rememberThirdPartyNotices(loader: CoroutineDispatcher): String? =
     produceState<String?>(initialValue = null) {
-        value = withContext(ioDispatcher) { Res.readBytes(THIRD_PARTY_NOTICES_PATH).decodeToString() }
+        value = withContext(loader) { Res.readBytes(THIRD_PARTY_NOTICES_PATH).decodeToString() }
     }.value
 
 @Composable

@@ -4,8 +4,10 @@ import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
+import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.domain.gesture.GestureMath.ZONE_DP
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
+import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.services.state.api.Action
@@ -27,7 +29,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -46,7 +47,7 @@ class FxCardModelTests {
     fun Resting_value_follows_the_saved_macro_position() {
         val rows = ParameterCatalogue.rows
         val id = macroRowId()
-        val macro = rows[id.index].macro!!.macro
+        val macro = assertIs<MacroLink>(rows[id.index].macro).macro
         val state = testStore(rows).state.value
         val moved = state.withMacros(MacroPositions().with(macro, 1f), state.presets)
         val card = cardsFor(rows, moved).first { id in it.rowIds }
@@ -54,7 +55,7 @@ class FxCardModelTests {
     }
 
     private fun macroRowId(): ParameterId {
-        val index = ParameterCatalogue.rows.indexOfFirst { it.macro != null }
+        val index = ParameterCatalogue.rows.indexOfFirst { it.macro is MacroLink }
         assertTrue(index >= 0)
         return ParameterId(index)
     }
@@ -167,13 +168,13 @@ class FxCardModelTests {
 
         // Apply Cave chip -> pickedChipIndex becomes 2.
         for ((key, value) in reverbCard.chips[2].values) {
-            val id = ParameterCatalogue.find(ParameterCatalogue.rows, key)!!
+            val id = ParameterCatalogue.idOf(ParameterCatalogue.rows, key)
             store.dispatch(SetParameter(id, value, ActionSource.User))
         }
         assertEquals(2, cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Reverb }.pickedChipIndex)
 
         // Tweak size away -> no chip matches (-1).
-        val sizeId = ParameterCatalogue.find(ParameterCatalogue.rows, "reverb.size")!!
+        val sizeId = ParameterCatalogue.idOf(ParameterCatalogue.rows, "reverb.size")
         store.dispatch(SetParameter(sizeId, 42f, ActionSource.User))
         assertEquals(-1, cardsFor(ParameterCatalogue.rows, store.state.value).first { it.id == FxCardId.Reverb }.pickedChipIndex)
     }
@@ -183,9 +184,8 @@ class FxCardModelTests {
         val gateRows = ParameterCatalogue.rows.filter { it.gate }
         assertTrue(gateRows.isNotEmpty())
         for (row in gateRows) {
-            assertNotNull(row.neutral, "gate row ${row.key} must have neutral")
-            assertNotNull(row.firstOn, "gate row ${row.key} must have firstOn")
-            assertTrue(row.firstOn != row.neutral, "gate row ${row.key} firstOn must differ from neutral")
+            val switch = assertIs<RowSwitch.OffAt>(row.switch, "gate row ${row.key} must have neutral")
+            assertTrue(switch.firstOn != switch.neutral, "gate row ${row.key} firstOn must differ from neutral")
         }
     }
 

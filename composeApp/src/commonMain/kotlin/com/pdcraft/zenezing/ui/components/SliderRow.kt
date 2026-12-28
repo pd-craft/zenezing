@@ -129,7 +129,9 @@ private fun SliderBarContent(
 ) {
     val theme = AppTheme.values
     val glow = theme.controls.sliderGlow
-    val skin = theme.controls.sliderSkin
+    val look = theme.controls.sliderLook
+    // Remembered per look: the cached bar below is keyed on the skin, so it is rebuilt only when the look changes.
+    val skin = remember(look) { sliderSkinFor(look) }
     val fillColor = theme.colors.sliderFill
     val liveColor = theme.colors.live
     val markerWidth = theme.sizes.sliderLiveMarkerWidth

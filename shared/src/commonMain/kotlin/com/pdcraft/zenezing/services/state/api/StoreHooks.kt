@@ -17,7 +17,7 @@ fun interface FlushScheduler {
     fun scheduleFlush()
 }
 
-/** Flushes pending store changes before a note is queued on the hot path; constructed once at holder creation. */
+/** Flushes pending store changes before a note is queued on the hot path; constructed once with the app's wiring. */
 fun interface PreNoteFlush {
     fun flushIfDirty()
 }
@@ -50,6 +50,7 @@ interface ChangeSubscriber {
 
     fun onBankChanged(state: State)
 
+    /** The settings or a row saved with the phone (RowSaved.Phone) changed; never raised by the flush before a note. */
     fun onSettingsChanged(state: State) {}
 
     fun onPitchChanged(state: State) {}

@@ -13,7 +13,7 @@ internal val TEST_GLYPHS = NumberGlyphs(decimalSeparator = ".", minus = "−", p
 class ValueFormatTests {
     private val rows = ParameterCatalogue.rows
 
-    private fun row(key: String): ParameterRow = rows[ParameterCatalogue.find(rows, key)!!.index]
+    private fun row(key: String): ParameterRow = rows[ParameterCatalogue.idOf(rows, key).index]
 
     private fun shown(key: String, value: Float): ShownValue = shownValue(row(key), value, TEST_GLYPHS)
 

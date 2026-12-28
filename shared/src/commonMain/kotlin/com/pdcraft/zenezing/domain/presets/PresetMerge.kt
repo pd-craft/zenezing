@@ -6,6 +6,8 @@ import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.clamp
 import com.pdcraft.zenezing.domain.gesture.GestureDirection
 import com.pdcraft.zenezing.domain.gesture.Macro
+import com.pdcraft.zenezing.domain.json.SavedValue
+import com.pdcraft.zenezing.domain.json.orDefault
 
 /**
  * The library a start or an import gets: the [factory] Sounds in their order, each replaced by the saved one of the same id, then the
@@ -15,8 +17,9 @@ fun mergeSaved(saved: SavedPresets, factory: PresetLibrary): PresetLibrary {
     val savedById = saved.presets.associateBy { it.id }
     val factoryIds = factory.presets.mapTo(HashSet()) { it.id }
     val presets = factory.presets.map { savedById[it.id] ?: it } + saved.presets.filter { it.id !in factoryIds }
+    val activeId = saved.activeId.orDefault(factory.activeId)
     return PresetLibrary(
-        activeId = saved.activeId?.takeIf { id -> presets.any { it.id == id } } ?: factory.activeId,
+        activeId = if (presets.any { it.id == activeId }) activeId else factory.activeId,
         presets = withinPinLimit(presets),
     )
 }
@@ -49,7 +52,7 @@ fun savedPresets(library: PresetLibrary, factory: PresetLibrary, catalogueRows: 
     val changed = library.presets.map { withEveryRow(it, catalogueRows) }.filter { it != factoryById[it.id] }
     // In the order mergeSaved gives back, so saving a loaded file again writes the same text.
     val (ofFactory, others) = changed.partition { it.id in factoryById }
-    return SavedPresets(library.activeId, ofFactory + others)
+    return SavedPresets(SavedValue.Present(library.activeId), ofFactory + others)
 }
 
 /** [doc] with every value written out; -0 becomes 0 throughout: the same sound, but boxed or in a data class the two are not equal. */

@@ -7,7 +7,6 @@ import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -46,21 +45,24 @@ class BankDefinitionTests {
     @Test
     fun TrimFrames_InTheFilesRate_LeavingAtLeastOneFrame() {
         // 44.1 kHz, 1000 frames: 10 ms = 441 frames, 12.65 ms = 557.87 → 558.
-        assertEquals(ClipTrim(startTrimFrames = 441, endTrimFrames = 558), trimFrames(sample(startTrimMs = 10.0, endTrimMs = 12.65)))
-        assertEquals(ClipTrim(startTrimFrames = 0, endTrimFrames = 0), trimFrames(sample()))
+        assertEquals(
+            TrimFrames.Trimmed(startTrimFrames = 441, endTrimFrames = 558),
+            trimFrames(sample(startTrimMs = 10.0, endTrimMs = 12.65)),
+        )
+        assertEquals(TrimFrames.Trimmed(startTrimFrames = 0, endTrimFrames = 0), trimFrames(sample()))
         // 441 + 559 = 1000: no frame left.
-        assertNull(trimFrames(sample(startTrimMs = 10.0, endTrimMs = 12.67)))
-        assertNull(trimFrames(sample(startTrimMs = 22.7)))
-        assertNull(trimFrames(sample(endTrimMs = 22.7)))
-        assertNull(trimFrames(sample(startTrimMs = 1e12, endTrimMs = 1e12)))
+        assertEquals(TrimFrames.OutOfRange, trimFrames(sample(startTrimMs = 10.0, endTrimMs = 12.67)))
+        assertEquals(TrimFrames.OutOfRange, trimFrames(sample(startTrimMs = 22.7)))
+        assertEquals(TrimFrames.OutOfRange, trimFrames(sample(endTrimMs = 22.7)))
+        assertEquals(TrimFrames.OutOfRange, trimFrames(sample(startTrimMs = 1e12, endTrimMs = 1e12)))
     }
 
     @Test
     fun TrimFrames_RefusesNegativeOrNotFiniteTrims() {
-        assertNull(trimFrames(sample(startTrimMs = -0.01)))
-        assertNull(trimFrames(sample(endTrimMs = -1.0)))
-        assertNull(trimFrames(sample(startTrimMs = Double.NaN)))
-        assertNull(trimFrames(sample(endTrimMs = Double.POSITIVE_INFINITY)))
+        assertEquals(TrimFrames.OutOfRange, trimFrames(sample(startTrimMs = -0.01)))
+        assertEquals(TrimFrames.OutOfRange, trimFrames(sample(endTrimMs = -1.0)))
+        assertEquals(TrimFrames.OutOfRange, trimFrames(sample(startTrimMs = Double.NaN)))
+        assertEquals(TrimFrames.OutOfRange, trimFrames(sample(endTrimMs = Double.POSITIVE_INFINITY)))
     }
 
     @Test

@@ -78,8 +78,13 @@ internal fun reduceGestureMoved(state: State, action: GestureMoved): Result {
 }
 
 internal fun reduceGestureEnded(state: State, action: GestureEnded): Result {
-    val live = (state.gesture as? GestureState.Touching)?.finger
-    if (live == null || (action.pointerId != null && action.pointerId != live.pointerId)) return Result.NoChange
+    val gesture = state.gesture
+    val isLive = gesture is GestureState.Touching && gesture.finger.pointerId == action.pointerId
+    return if (isLive) reduceGestureStopped(state) else Result.NoChange
+}
+
+internal fun reduceGestureStopped(state: State): Result {
+    if (state.gesture !is GestureState.Touching) return Result.NoChange
     val x = state.gesture.x
     val y = state.gesture.y
     return Result.Applied(

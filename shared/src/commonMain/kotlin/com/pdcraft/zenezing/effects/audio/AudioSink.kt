@@ -90,7 +90,7 @@ class AudioSink(
 
     override fun onBankChanged(state: State) {
         when (val bank = state.bank) {
-            is BankState.Loading -> loader.load(bank.bank, bank.request)
+            is BankState.Loading -> loader.load(bank.bankId, bank.request)
             is BankState.Loaded -> apply(bank, state)
             BankState.None, is BankState.Ready, is BankState.Failed -> Unit
         }

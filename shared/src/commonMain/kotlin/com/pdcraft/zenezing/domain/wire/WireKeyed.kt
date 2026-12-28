@@ -4,6 +4,3 @@ package com.pdcraft.zenezing.domain.wire
 interface WireKeyed {
     val wireKey: String
 }
-
-/** The entry named [wireKey]; null for a missing or unknown key, so each caller names its own fallback. Cold paths only. */
-fun <E : WireKeyed> List<E>.byWireKey(wireKey: String?): E? = firstOrNull { it.wireKey == wireKey }

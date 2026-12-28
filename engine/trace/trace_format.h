@@ -70,7 +70,8 @@ enum class NoteStatus : int32_t {
     BadGain,    // dropped: the gain was not finite
     Silent,     // played, but no frame rose above the onset threshold before the voice ended
     Untraced,   // played; too many traced notes waited for their first sample, so its onset was not taken
-    Lost,       // its audio-thread record never arrived (a full trace ring, or a block rendered before the stream ran)
+    Lost,       // its audio-thread record never arrived (a full trace ring, or a block rendered before the stream ran), or
+                // it was dropped because no stream ran when it was queued
 };
 const char* note_status_key(NoteStatus status) noexcept;
 // 1 when the note played (its onset may be untraced), 0 when it was refused or dropped or its fate is unknown.

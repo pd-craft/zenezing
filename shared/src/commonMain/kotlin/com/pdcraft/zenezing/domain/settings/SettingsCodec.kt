@@ -9,6 +9,7 @@ import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonObjectReader
+import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.domain.wire.WireKeyed
 
@@ -20,18 +21,19 @@ private class SettingRow<T : Any>(
     private val read: (Settings) -> T,
     private val write: (Settings, T) -> Settings,
     private val toJson: (T) -> Json,
-    private val readFrom: (JsonObjectReader, String) -> T?,
+    private val readFrom: (JsonObjectReader, String) -> SavedValue<T>,
 ) {
-    /** Null while the setting is at its default. */
-    fun encode(settings: Settings): Json? = read(settings).takeIf { it != read(DEFAULTS) }?.let(toJson)
+    fun isChanged(settings: Settings): Boolean = read(settings) != read(DEFAULTS)
+
+    fun encode(settings: Settings): Json = toJson(read(settings))
 
     /** [settings] with the value in [saved], if it has a usable one. */
-    fun decode(settings: Settings, saved: JsonObjectReader): Settings {
-        val value = readFrom(saved, key) ?: return settings
-        val next = write(settings, value)
-        if (read(next) != value) saved.difference(key, "out of range")
-        return next
-    }
+    fun decode(settings: Settings, saved: JsonObjectReader): Settings =
+        when (val found = readFrom(saved, key)) {
+            SavedValue.Missing -> settings
+            is SavedValue.Present ->
+                write(settings, found.value).also { if (read(it) != found.value) saved.difference(key, "out of range") }
+        }
 }
 
 private fun switch(key: String, read: (Settings) -> Boolean, write: (Settings, Boolean) -> Settings) =
@@ -71,7 +73,7 @@ object SettingsCodec {
             switch("look.note_labels", Settings::showNoteLabels) { s, v -> s.copy(showNoteLabels = v) },
             choice("look.slide_effect", SlideEffect.entries, Settings::slideEffect) { s, v -> s.copy(slideEffect = v) },
             number("look.animation_hz", { it.animationRate.hz }) { s, v ->
-                s.copy(animationRate = AnimationRate.ofHz(v) ?: s.animationRate)
+                s.copy(animationRate = AnimationRate.entries.firstOrNull { it.hz == v } ?: s.animationRate)
             },
             switch("look.show_fx_tabs", Settings::showFxTabs) { s, v -> s.copy(showFxTabs = v) },
             switch("look.show_pro", Settings::showPro) { s, v -> s.copy(showPro = v) },
@@ -87,11 +89,8 @@ object SettingsCodec {
         )
 
     /** The settings of [settings] that differ from their default. */
-    fun encode(settings: Settings): Json.Obj {
-        val fields = LinkedHashMap<String, Json>()
-        for (row in rows) row.encode(settings)?.let { fields[row.key] = it }
-        return Json.Obj(fields)
-    }
+    fun encode(settings: Settings): Json.Obj =
+        Json.Obj(rows.filter { it.isChanged(settings) }.associate { it.key to it.encode(settings) })
 
     /** A key [saved] lacks is at its default. */
     fun decode(saved: JsonObjectReader): Settings {

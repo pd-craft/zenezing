@@ -2,8 +2,7 @@ package com.pdcraft.zenezing.domain.demo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
+import kotlin.test.assertIs
 
 @Suppress("FunctionName")
 class DemoTakeTests {
@@ -33,8 +32,8 @@ class DemoTakeTests {
 
     // The good text parses, and the bad one differs from it in one point only.
     private fun assertRefused(good: String, bad: String) {
-        assertNotNull(parseDemoTake(good))
-        assertNull(parseDemoTake(bad))
+        assertIs<DemoTakeResult.Playable>(parseDemoTake(good))
+        assertEquals(DemoTakeResult.Refused, parseDemoTake(bad))
     }
 
     @Test
@@ -55,7 +54,7 @@ class DemoTakeTests {
                 ),
             )
         assertEquals(goodText, writeDemoTake(take))
-        assertEquals(take, parseDemoTake(writeDemoTake(take)))
+        assertEquals(DemoTakeResult.Playable(take), parseDemoTake(writeDemoTake(take)))
     }
 
     @Test
@@ -66,7 +65,9 @@ class DemoTakeTests {
 
     @Test
     fun ANoteAfterTheVersion_IsSkipped() {
-        assertEquals(parseDemoTake(goodText), assertNotNull(parseDemoTake(goodText.replace("zenezing-demo 1", "zenezing-demo 1 a note 2"))))
+        val noted = parseDemoTake(goodText.replace("zenezing-demo 1", "zenezing-demo 1 a note 2"))
+        assertEquals(parseDemoTake(goodText), noted)
+        assertIs<DemoTakeResult.Playable>(noted)
         assertRefused(goodText, goodText.replace("zenezing-demo 1", "zenezing-demo 12"))
     }
 
@@ -78,6 +79,20 @@ class DemoTakeTests {
         for (number in listOf("12.5f", "NaN", "Infinity", "0x1p3", "1,5")) {
             assertRefused(goodText, goodText.replace("12.5", number))
         }
+    }
+
+    @Test
+    fun AWholeNumberTooBigForItsType_IsRefused() {
+        assertRefused(goodText, goodText.replace("120 1 6", "120 2147483648 6"))
+        assertRefused(goodText, goodText.replace("120 1 6", "9223372036854775808 1 6"))
+    }
+
+    @Test
+    fun AnEmptyToken_IsRefused() {
+        // Two spaces in a row make an empty field and keep the count of fields right, so only the token's own check refuses it.
+        assertRefused(goodText, goodText.replace("0 0 4 0.5 0.5 400", "0 0 4 0.5  400"))
+        assertRefused(goodText, goodText.replace("300 30.0 -8.5", "300  -8.5"))
+        assertRefused(goodText, goodText.replace("120 1 6", "120  6"))
     }
 
     @Test
@@ -193,8 +208,8 @@ class DemoTakeTests {
     fun AnEmptyTake_IsHeaderOnlyAndPlacesNothing() {
         val empty = DemoTake(emptyList())
         assertEquals("zenezing-demo 1\n", writeDemoTake(empty))
-        assertEquals(empty, parseDemoTake("zenezing-demo 1\n"))
+        assertEquals(DemoTakeResult.Playable(empty), parseDemoTake("zenezing-demo 1\n"))
         assertEquals(emptyList(), demoTouches(empty, phone))
-        assertNull(parseDemoTake(""))
+        assertEquals(DemoTakeResult.Refused, parseDemoTake(""))
     }
 }

@@ -2,6 +2,7 @@ package com.pdcraft.zenezing.services.state.api
 
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
+import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.domain.catalogue.isOffAtMax
 
 /** The one on/off rule of an effect: on while a row of it with an off value has its base away from it, unless a gate row sits at it. */
@@ -10,9 +11,9 @@ fun isEffectOn(state: State, effect: Effect): Boolean {
     var away = false
     for (index in 0 until state.rows.size) {
         val row = state.rows[index]
-        val neutral = row.neutral
-        if (row.effect == effect && neutral != null) {
-            val rowAway = state.base(ParameterId(index)) != neutral
+        val switch = row.switch
+        if (row.effect == effect && switch is RowSwitch.OffAt) {
+            val rowAway = state.base(ParameterId(index)) != switch.neutral
             if (row.gate) {
                 if (!rowAway) return false
             } else if (rowAway) {

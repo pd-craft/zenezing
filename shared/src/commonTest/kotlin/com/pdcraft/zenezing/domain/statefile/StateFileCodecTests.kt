@@ -1,6 +1,9 @@
 package com.pdcraft.zenezing.domain.statefile
 
+import com.pdcraft.zenezing.domain.catalogue.Effect
+import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
+import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonParse
 import com.pdcraft.zenezing.domain.json.JsonProblem
@@ -190,6 +193,89 @@ class StateFileCodecTests {
         assertEquals(StateFileDecode.Refused("Damage at phoneRows.output.lowcut: not a text"), import(damaged))
         assertIs<StateFileDecode.Refused>(import(text(root() + ("settings" to Json.Null))))
         assertIs<StateFileDecode.Refused>(import("{"))
+    }
+
+    private val everyKindOfProblem =
+        """{"presets":{"presets":[3,""" +
+            """{"id":"a","bank":" ","pinned":1},""" +
+            """{"id":"b","bank":"piano","extra":1,"nameText":" Mine ","nameNumber":0,"pinned":"yes","rows":{"delay.mix":101,""" +
+            """"delay.mode":"echo","reverb.mix":1e999},"visibleFxTabs":["delay",4,"no_card"],"pitch":{"octave":0.5,"transpose":99},""" +
+            """"gestures":{"up":{"target":"wobble","reverse":0,"amount":-1,"release":601},"down":{"release":"later"},"left":[]},""" +
+            """"macros":null,"macroStrengths":{"delay":101}},""" +
+            """{"id":"b","bank":"piano"}],"activeId":"gone"},""" +
+            """"phoneRows":{"output.limiter":1,"output.lowcut":"half","delay.mix":3},""" +
+            """"settings":{"look.show_pro":null,"play.velocity_max":1000,"look.theme":"neon","future":1},""" +
+            """"comment":"x","version":2,"format":"zenezing-state"}"""
+
+    // The log shows this list, and an import's refusal its first damage: text and order are the reader's, not the file's.
+    @Test
+    fun EveryKindOfProblem_IsListedInTheReadersOrder() {
+        val valid = assertIs<StateFileDecode.Valid>(decode(everyKindOfProblem))
+        // The rows a Sound leaves out are most of the catalogue's: apart from the rest.
+        val (rowsLeftOut, listed) = valid.problems.map { it.toString() }.partition { ".rows." in it && it.startsWith("LeftOut") }
+        val leftOutRows = rows.filter { it.saved == RowSaved.Sound }.map { it.key } - setOf("delay.mix", "delay.mode", "reverb.mix")
+        assertEquals(leftOutRows.map { "LeftOut at presets.presets[2].rows.$it: left out" }, rowsLeftOut)
+        val sound = "presets.presets[2]"
+        val expected =
+            listOf(
+                "Difference at comment: unknown key",
+                "Difference at settings.future: unknown key",
+                "Difference at settings.play.velocity_max: out of range",
+                "Difference at settings.look.theme: unknown choice",
+                "Damage at settings.look.show_pro: not true or false",
+                "Difference at phoneRows.delay.mix: unknown key",
+                "Difference at phoneRows.output.lowcut: unknown choice",
+                "Damage at phoneRows.output.limiter: not a text",
+                "Damage at presets.presets[0]: not an object",
+                "Damage at presets.presets[1].bank: missing or blank",
+                "Difference at $sound.extra: unknown key",
+                "Difference at $sound.nameText: clamped",
+                "Difference at $sound.nameNumber: out of range",
+                "Damage at $sound.pinned: not true or false",
+                "Difference at $sound.rows.delay.mix: out of range",
+                "Difference at $sound.rows.delay.mode: unknown choice",
+                "Damage at $sound.rows.reverb.mix: not a finite number",
+                "Damage at $sound.visibleFxTabs[1]: not a text",
+                "Difference at $sound.visibleFxTabs: unknown tab",
+                "Difference at $sound.pitch.transpose: out of range",
+                "Damage at $sound.pitch.octave: not a whole number",
+                "LeftOut at $sound.pitch.fineTuneCents: left out",
+                "Damage at $sound.gestures.up.reverse: not true or false",
+                "Difference at $sound.gestures.up.target: unknown choice",
+                "Difference at $sound.gestures.up.amount: out of range",
+                "Difference at $sound.gestures.up.release: out of range",
+                "LeftOut at $sound.gestures.down.reverse: left out",
+                "LeftOut at $sound.gestures.down.target: left out",
+                "LeftOut at $sound.gestures.down.amount: left out",
+                "Difference at $sound.gestures.down.release: unknown choice",
+                "Damage at $sound.gestures.left: not an object",
+                "LeftOut at $sound.gestures.right: left out",
+                "Damage at $sound.macros: not an object",
+            )
+        val strengths =
+            FxCardId.entries.filter { it.effect is Effect }.map {
+                val path = "$sound.macroStrengths.${it.key}"
+                if (it == FxCardId.Delay) "Difference at $path: out of range" else "LeftOut at $path: left out"
+            }
+        val lastSound = "presets.presets[3]"
+        val ofLastSound = listOf("pinned", "rows", "visibleFxTabs", "pitch", "gestures", "macros", "macroStrengths")
+        val end =
+            ofLastSound.map { "LeftOut at $lastSound.$it: left out" } +
+                listOf("Damage at $lastSound.id: repeated", "Difference at presets: unknown active Sound")
+        assertEquals(expected + strengths + end, listed)
+
+        val sounds = valid.file.library
+        assertEquals(factory.activeId, sounds.activeId)
+        val read = sounds.presets.last()
+        assertEquals("b" to PresetName.Typed("Mine"), read.id.value to read.name)
+        assertEquals(mapOf("delay.mix" to 100f), read.rows)
+        assertEquals(setOf(FxCardId.Delay), read.visibleFxTabs)
+    }
+
+    @Test
+    fun CutOffFile_IsRefusedAtEveryLength() {
+        val text = encode(file)
+        for (length in text.indices) assertTrue(refused(text.take(length)).startsWith("not JSON"), "$length")
     }
 
     // A short file may leave every value out, but the app saves its Sounds whole: accepted, it could never be written.

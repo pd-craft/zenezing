@@ -22,6 +22,7 @@ import com.pdcraft.zenezing.domain.presets.PresetName
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.services.state.api.BankPayload
 import com.pdcraft.zenezing.services.state.api.BankState
+import com.pdcraft.zenezing.services.state.api.EngineBank
 import com.pdcraft.zenezing.services.state.api.GestureState
 import com.pdcraft.zenezing.services.state.api.Lane
 import com.pdcraft.zenezing.services.state.api.Layer
@@ -30,6 +31,7 @@ import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.services.state.api.PresetState
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RequestId
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
@@ -65,7 +67,7 @@ class StateProblemsTests {
     private val sound = factory.presets.first()
     private val request = RequestId(1)
 
-    private fun row(key: String): Int = ParameterCatalogue.find(rows, key)!!.index
+    private fun row(key: String): Int = ParameterCatalogue.idOf(rows, key).index
 
     private fun base(key: String, value: Float): State = valid.with(base = valid.copyBase().also { it[row(key)] = value })
 
@@ -85,6 +87,8 @@ class StateProblemsTests {
     private val otherBank = checkNotNull(listOf(FIRST_BANK, BANK_CELLO).firstOrNull { it != factory.activePreset().bank })
     private val activeBank = factory.activePreset().bank
 
+    private fun playing(bank: BankId): EngineBank = EngineBank.Playing(BankDefinition(bank, emptyList()))
+
     private val state: Map<String, Held> =
         mapOf(
             "rows" to Needless("the catalogue, the same list for the whole run; StoreTests checks its rows"),
@@ -100,11 +104,11 @@ class StateProblemsTests {
             "settings" to Checked(valid.withPlayView(PlayView.Quick).withSettings(Settings(showFxTabs = false))),
             "visibleFxTabs" to Needless("a set of enum entries"),
             "pitch" to ByType { PitchState(transpose = Int.MAX_VALUE) },
-            "presets" to Checked(valid.withPresets(PresetState(library("delay.mix", 101f), factory = factory))),
+            "presets" to Checked(valid.withPresets(PresetState(Sounds.Loaded(library("delay.mix", 101f), factory = factory)))),
             "engineBank" to
                 Checked(
                     valid.withBank(BankState.Ready(activeBank, request)),
-                    valid.withBank(BankState.Ready(activeBank, request), engineBank = BankDefinition(otherBank, emptyList())),
+                    valid.withBank(BankState.Ready(activeBank, request), engineBank = playing(otherBank)),
                 ),
             "gestureSlots" to ByType { GestureSlots(up = GestureSlot(amount = Float.NaN)) },
             "macros" to ByType { MacroPositions(space = Float.NaN) },
@@ -133,10 +137,14 @@ class StateProblemsTests {
                     "octave" to ByType { PitchState(octave = 2) },
                     "fineTuneCents" to ByType { PitchState(fineTuneCents = 51) },
                 ),
+            Sounds.Loaded::class.java to
+                mapOf(
+                    "library" to Checked(valid.withPresets(PresetState(Sounds.Loaded(library("output.limiter", 0f), factory = factory)))),
+                    "factory" to Checked(valid.withPresets(PresetState(Sounds.Loaded(factory, factory = library("gone", 0f))))),
+                ),
             PresetState::class.java to
                 mapOf(
-                    "library" to Checked(valid.withPresets(PresetState(library("output.limiter", 0f), factory = factory))),
-                    "factory" to Checked(valid.withPresets(PresetState(factory, factory = library("gone", 0f)))),
+                    "sounds" to Checked(valid.withPresets(PresetState(Sounds.Loaded(library("delay.mix", -1f), factory = factory)))),
                     "dirtyRevision" to Needless("a count that only grows; any value saves"),
                     "switchRevision" to Needless("a count that only grows; any value saves"),
                 ),
@@ -152,8 +160,8 @@ class StateProblemsTests {
                     "bank" to ByType { BankId("") },
                     "rows" to
                         Checked(
-                            valid.withPresets(PresetState(library("reverb.freeze", 1f), factory = factory)),
-                            valid.withPresets(PresetState(library("delay.mode", 0.5f), factory = factory)),
+                            valid.withPresets(PresetState(Sounds.Loaded(library("reverb.freeze", 1f), factory = factory))),
+                            valid.withPresets(PresetState(Sounds.Loaded(library("delay.mode", 0.5f), factory = factory))),
                         ),
                     "visibleFxTabs" to Needless("a set of enum entries"),
                     "pitch" to ByType { PitchState(octave = Int.MAX_VALUE) },
@@ -207,9 +215,12 @@ class StateProblemsTests {
                     "durationMs" to Needless("a Glide's time, which its type limits"),
                     "startNs" to Needless("GestureMath.glide takes any time"),
                 ),
-            BankState.Loading::class.java to bankFields(BankState.Loading(otherBank, request)),
+            EngineBank.Playing::class.java to
+                mapOf("definition" to Checked(valid.withBank(BankState.Ready(activeBank, request), engineBank = playing(otherBank)))),
+            BankState.Loading::class.java to bankFields("bankId", BankState.Loading(otherBank, request)),
             BankState.Loaded::class.java to
                 bankFields(
+                    "bank",
                     BankState.Loaded(
                         object : BankPayload {
                             override val definition = BankDefinition(otherBank, emptyList())
@@ -217,16 +228,16 @@ class StateProblemsTests {
                         request,
                     ),
                 ),
-            BankState.Ready::class.java to bankFields(BankState.Ready(otherBank, request)),
-            BankState.Failed::class.java to bankFields(BankState.Failed(otherBank, BankFailure.entries.first(), request)),
+            BankState.Ready::class.java to bankFields("bankId", BankState.Ready(otherBank, request)),
+            BankState.Failed::class.java to bankFields("bankId", BankState.Failed(otherBank, BankFailure.entries.first(), request)),
         )
 
     /** Types that other tests hold valid, with all they hold: the catalogue (StoreTests) and what the manifest's reader builds. */
     private val heldElsewhere: Set<Class<*>> = setOf(ParameterRow::class.java, BankDefinition::class.java)
 
-    private fun bankFields(bank: BankState): Map<String, Held> =
+    private fun bankFields(name: String, bank: BankState): Map<String, Held> =
         mapOf(
-            "bank" to Checked(valid.withBank(bank, engineBank = BankDefinition(otherBank, emptyList()))),
+            name to Checked(valid.withBank(bank, engineBank = playing(otherBank))),
             "request" to Needless("a count; reduce compares it only"),
         )
 

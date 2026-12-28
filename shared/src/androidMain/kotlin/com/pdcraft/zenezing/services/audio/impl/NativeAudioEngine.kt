@@ -22,6 +22,8 @@ import com.pdcraft.zenezing.domain.touch.PadIndex
 class NativeAudioEngine private constructor(private var engine: Long, private var output: Long, private var trace: Long) : AudioEngine {
     override fun start(): Boolean = output != 0L && NativeEngine.startOutput(output)
 
+    override fun resume(): Boolean = output != 0L && NativeEngine.resumeOutput(output)
+
     override fun stop() {
         if (output != 0L) NativeEngine.stopOutput(output)
     }

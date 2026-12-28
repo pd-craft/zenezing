@@ -29,38 +29,29 @@ sealed interface JsonParse {
 /** The one JSON value [text] holds, or where it breaks the grammar. */
 fun parseJson(text: String): JsonParse {
     val reader = JsonReader(text)
-    val value = reader.value() ?: return reader.invalid()
+    val parsed = reader.value()
     reader.skipSpace()
-    return if (reader.at < text.length) {
-        JsonParse.Invalid("text after the value", reader.at)
-    } else {
-        JsonParse.Parsed(value)
-    }
+    return if (parsed is JsonParse.Parsed && reader.at < text.length) reader.fail("text after the value") else parsed
 }
 
 private class JsonReader(private val text: String) {
     var at = 0
     private var depth = 0
-    private var error = "bad value"
 
-    fun invalid(): JsonParse = JsonParse.Invalid(error, at)
+    /** The text breaks the grammar here; whoever gets this reads no further. */
+    fun fail(reason: String): JsonParse = JsonParse.Invalid(reason, at)
 
     fun skipSpace() {
         while (at < text.length && text[at] in " \t\r\n") at++
     }
 
-    private fun fail(reason: String): Json? {
-        error = reason
-        return null
-    }
-
-    fun value(): Json? {
+    fun value(): JsonParse {
         skipSpace()
         if (at >= text.length) return fail("end of text")
         return when (text[at]) {
             '{' -> obj()
             '[' -> arr()
-            '"' -> str()?.let { Json.Str(it) }
+            '"' -> str()
             't' -> word("true", Json.Bool(true))
             'f' -> word("false", Json.Bool(false))
             'n' -> word("null", Json.Null)
@@ -68,10 +59,10 @@ private class JsonReader(private val text: String) {
         }
     }
 
-    private fun word(word: String, value: Json): Json? {
+    private fun word(word: String, value: Json): JsonParse {
         if (!text.startsWith(word, at)) return fail("bad literal")
         at += word.length
-        return value
+        return JsonParse.Parsed(value)
     }
 
     private fun consumeIf(expected: Char): Boolean {
@@ -81,95 +72,64 @@ private class JsonReader(private val text: String) {
         return true
     }
 
-    /** Null = error; false = comma (more items); true = closing delimiter. */
-    private fun readDelimiter(closing: Char, container: String): Boolean? {
-        skipSpace()
-        var result: Boolean? = null
-        if (at >= text.length) {
-            error = "end of text in an $container"
-        } else {
-            when (text[at++]) {
-                ',' -> result = false
-                closing -> result = true
-                else -> error = "expected ',' or '$closing'"
-            }
-        }
+    private fun obj(): JsonParse {
+        val fields = LinkedHashMap<String, Json>()
+        return container('}', "object", readMember = { field(fields) }, whole = { Json.Obj(fields) })
+    }
+
+    private fun arr(): JsonParse {
+        val items = ArrayList<Json>()
+        val item = { value().also { if (it is JsonParse.Parsed) items.add(it.value) } }
+        return container(']', "array", readMember = item, whole = { Json.Arr(items) })
+    }
+
+    /** Reads members up to [closing]: [readMember] keeps each one, [whole] makes the container of them. */
+    private fun container(closing: Char, name: String, readMember: () -> JsonParse, whole: () -> Json): JsonParse {
+        if (depth >= MAX_DEPTH) return fail("nesting too deep")
+        depth++
+        at++
+        val result = if (consumeIf(closing)) JsonParse.Parsed(whole()) else members(closing, name, readMember, whole)
+        depth--
         return result
     }
 
-    private fun obj(): Json? {
-        if (depth >= MAX_DEPTH) return fail("nesting too deep")
-        depth++
-        at++
-        val fields = LinkedHashMap<String, Json>()
-        var valid = true
-        var closed = consumeIf('}')
-        while (!closed) {
-            valid = readField(fields)
-            val delimiter = if (valid) readDelimiter('}', "object") else null
-            if (delimiter == null) {
-                valid = false
-                closed = true
-            } else {
-                closed = delimiter
+    private tailrec fun members(closing: Char, name: String, readMember: () -> JsonParse, whole: () -> Json): JsonParse {
+        val member = readMember()
+        return when {
+            member is JsonParse.Invalid -> member
+            consumeIf(closing) -> JsonParse.Parsed(whole())
+            consumeIf(',') -> members(closing, name, readMember, whole)
+            at >= text.length -> fail("end of text in an $name")
+            else -> {
+                at++
+                fail("expected ',' or '$closing'")
             }
         }
-        depth--
-        return if (valid) Json.Obj(fields) else null
     }
 
-    private fun readField(fields: MutableMap<String, Json>): Boolean {
+    private fun field(fields: MutableMap<String, Json>): JsonParse {
         skipSpace()
-        val key =
-            if (at < text.length && text[at] == '"') {
-                str()
-            } else {
-                error = "expected a key"
-                null
-            }
-        val fieldValue =
-            when {
-                key == null -> null
-                !consumeIf(':') -> fail("expected ':'")
-                key in fields -> fail("duplicate key $key")
-                else -> value()
-            }
-        return if (key != null && fieldValue != null) {
-            fields[key] = fieldValue
-            true
-        } else {
-            false
+        val key = StringBuilder()
+        return when {
+            at >= text.length || text[at] != '"' -> fail("expected a key")
+            !appendText(key) -> fail("bad string")
+            !consumeIf(':') -> fail("expected ':'")
+            key.toString() in fields -> fail("duplicate key $key")
+            else -> value().also { if (it is JsonParse.Parsed) fields[key.toString()] = it.value }
         }
     }
 
-    private fun arr(): Json? {
-        if (depth >= MAX_DEPTH) return fail("nesting too deep")
-        depth++
-        at++
-        val items = ArrayList<Json>()
-        var valid = true
-        var closed = consumeIf(']')
-        while (!closed) {
-            val item = value()
-            val delimiter = if (item != null) readDelimiter(']', "array") else null
-            if (item == null || delimiter == null) {
-                valid = false
-                closed = true
-            } else {
-                items.add(item)
-                closed = delimiter
-            }
-        }
-        depth--
-        return if (valid) Json.Arr(items) else null
-    }
-
-    private fun str(): String? {
-        at++
+    private fun str(): JsonParse {
         val out = StringBuilder()
+        return if (appendText(out)) JsonParse.Parsed(Json.Str(out.toString())) else fail("bad string")
+    }
+
+    /** Appends the text between the quotes that start here to [out]; false when it breaks the grammar. */
+    private fun appendText(out: StringBuilder): Boolean {
+        at++
         while (at < text.length) {
             val c = text[at++]
-            if (c == '"') return out.toString()
+            if (c == '"') return true
             val ok =
                 when {
                     c == '\\' -> appendEscape(out)
@@ -181,29 +141,23 @@ private class JsonReader(private val text: String) {
                 }
             if (!ok) break
         }
-        error = "bad string"
-        return null
+        return false
     }
 
     private fun appendEscape(out: StringBuilder): Boolean {
         if (at >= text.length) return false
-        val e = text[at++]
-        return if (e == 'u') {
-            appendUnicodeEscape(out)
-        } else {
-            val decoded =
-                when (e) {
-                    '"', '\\', '/' -> e
-                    'b' -> '\b'
-                    'f' -> '\u000C'
-                    'n' -> '\n'
-                    'r' -> '\r'
-                    't' -> '\t'
-                    else -> null
-                }
-            if (decoded != null) out.append(decoded)
-            decoded != null
+        var ok = true
+        when (val e = text[at++]) {
+            '"', '\\', '/' -> out.append(e)
+            'b' -> out.append('\b')
+            'f' -> out.append('\u000C')
+            'n' -> out.append('\n')
+            'r' -> out.append('\r')
+            't' -> out.append('\t')
+            'u' -> ok = appendUnicodeEscape(out)
+            else -> ok = false
         }
+        return ok
     }
 
     private fun appendUnicodeEscape(out: StringBuilder): Boolean {
@@ -215,15 +169,15 @@ private class JsonReader(private val text: String) {
         return true
     }
 
-    private fun num(): Json? {
+    private fun num(): JsonParse {
         val start = at
         if (at < text.length && text[at] == '-') at++
         while (at < text.length && (text[at].isDigit() || text[at] in ".eE+-")) at++
         // The grammar's own number rule is stricter (no leading zeros, a digit on both sides of '.'); Double's parse
         // accepts a superset of it, which is harmless for a file our own tool writes. A number beyond Double's range (1e999) stays
         // in the tree as an infinity: the reader of the value refuses it, and the rest of the file is kept.
-        val value = text.substring(start, at).toDoubleOrNull()?.takeIf { text[start] != '+' }
-        return if (value == null) fail("bad number") else Json.Num(value)
+        val value = text.substring(start, at).toDoubleOrNull()
+        return if (value == null || text[start] == '+') fail("bad number") else JsonParse.Parsed(Json.Num(value))
     }
 
     private companion object {

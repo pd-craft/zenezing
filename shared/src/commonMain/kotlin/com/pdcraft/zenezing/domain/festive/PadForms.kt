@@ -99,7 +99,8 @@ object PadForms {
 
     private fun radiiOf(parts: List<Part>, count: Int): FloatArray =
         FloatArray(count) { i ->
-            val intervals = parts.mapNotNull { it.interval(unitRayX(i, count), unitRayY(i, count)) }.sortedBy { it.first }
+            val intervals = parts.map { it.interval(unitRayX(i, count), unitRayY(i, count)) }
+                .filterIsInstance<RayHit.Inside>().sortedBy { it.near }
             var r = 0f
             for ((near, far) in intervals) if (near <= r + CHAIN_SLACK && far > r) r = far
             r
@@ -174,24 +175,31 @@ object PadForms {
 
     private fun rect(x0: Float, y0: Float, x1: Float, y1: Float) = Polygon(floatArrayOf(x0, y0, x1, y0, x1, y1, x0, y1))
 
-    /** A convex part of an outline: the stretch of the unit ray ([dx], [dy]) inside it as (near, far), or null when it misses. */
+    /** A ray's hit on a convex part: the stretch inside it, or a miss. */
+    private sealed interface RayHit {
+        data object Miss : RayHit
+
+        data class Inside(val near: Float, val far: Float) : RayHit
+    }
+
+    /** A convex part of an outline: the stretch of the unit ray ([dx], [dy]) inside it as [RayHit.Inside], or [RayHit.Miss]. */
     private sealed interface Part {
-        fun interval(dx: Float, dy: Float): Pair<Float, Float>?
+        fun interval(dx: Float, dy: Float): RayHit
     }
 
     private class Circle(val cx: Float, val cy: Float, val r: Float) : Part {
-        override fun interval(dx: Float, dy: Float): Pair<Float, Float>? {
+        override fun interval(dx: Float, dy: Float): RayHit {
             val b = dx * cx + dy * cy
             val disc = b * b - (cx * cx + cy * cy) + r * r
-            if (disc < 0f) return null
+            if (disc < 0f) return RayHit.Miss
             val s = sqrt(disc)
-            return if (b + s <= 0f) null else Pair(max(0f, b - s), b + s)
+            return if (b + s <= 0f) RayHit.Miss else RayHit.Inside(max(0f, b - s), b + s)
         }
     }
 
     /** A convex polygon, its corners as x, y pairs. */
     private class Polygon(val xy: FloatArray) : Part {
-        override fun interval(dx: Float, dy: Float): Pair<Float, Float>? {
+        override fun interval(dx: Float, dy: Float): RayHit {
             val count = xy.size / 2
             var gx = 0f
             var gy = 0f
@@ -216,12 +224,12 @@ object PadForms {
                 val nd = nx * dx + ny * dy
                 val na = nx * ax + ny * ay
                 if (abs(nd) < PARALLEL) {
-                    if (na < 0f) return null
+                    if (na < 0f) return RayHit.Miss
                     continue
                 }
                 if (nd > 0f) far = minOf(far, na / nd) else near = max(near, na / nd)
             }
-            return if (near <= far) Pair(near, far) else null
+            return if (near <= far) RayHit.Inside(near, far) else RayHit.Miss
         }
     }
 }

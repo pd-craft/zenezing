@@ -35,6 +35,7 @@ import com.pdcraft.zenezing.services.state.api.BankApplied
 import com.pdcraft.zenezing.services.state.api.BankLoadFailed
 import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.BankPayload
+import com.pdcraft.zenezing.services.state.api.BankState
 import com.pdcraft.zenezing.services.state.api.Celebrate
 import com.pdcraft.zenezing.services.state.api.DeletePreset
 import com.pdcraft.zenezing.services.state.api.DemoCause
@@ -42,6 +43,7 @@ import com.pdcraft.zenezing.services.state.api.DuplicatePreset
 import com.pdcraft.zenezing.services.state.api.GestureEnded
 import com.pdcraft.zenezing.services.state.api.GestureMoved
 import com.pdcraft.zenezing.services.state.api.GestureStarted
+import com.pdcraft.zenezing.services.state.api.GestureStopped
 import com.pdcraft.zenezing.services.state.api.GestureTick
 import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.PadHit
@@ -85,9 +87,9 @@ import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.ShowView
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
-import com.pdcraft.zenezing.services.state.api.currentBankId
 import kotlin.enums.enumEntries
 import kotlin.random.Random
 import kotlin.test.Test
@@ -201,7 +203,7 @@ private class HostileActions(private val random: Random) {
         listOf(
             { point().let { (x, y) -> GestureStarted(pointer(), x, y, source()) } },
             { point().let { (x, y) -> GestureMoved(pointer(), x, y, source()) } },
-            { GestureEnded(if (random.nextBoolean()) pointer() else null, source()) },
+            { if (random.nextBoolean()) GestureEnded(pointer(), source()) else GestureStopped(source()) },
             { GestureTick(long(), source()) },
             { SetDemoPlaying(on = random.nextBoolean(), cause = entry<DemoCause>()) },
         )
@@ -239,10 +241,10 @@ private class HostileActions(private val random: Random) {
     private fun request(state: State): RequestId = if (random.nextBoolean()) state.bank.request else RequestId(long())
 
     private fun soundOf(state: State): PresetId =
-        state.presets.library?.activeId?.takeIf { random.nextBoolean() } ?: soundIds.random(random)
+        (state.presets.sounds as? Sounds.Loaded)?.library?.activeId?.takeIf { random.nextBoolean() } ?: soundIds.random(random)
 
     private fun bankOf(state: State): BankId =
-        currentBankId(state.bank)?.takeIf { random.nextBoolean() } ?: bankIds.random(random)
+        (state.bank as? BankState.Requested)?.bankId?.takeIf { random.nextBoolean() } ?: bankIds.random(random)
 
     // Half of the maps all finite: one bad value refuses the whole load, a Sound or an action.
     private fun values(): Map<String, Float> {

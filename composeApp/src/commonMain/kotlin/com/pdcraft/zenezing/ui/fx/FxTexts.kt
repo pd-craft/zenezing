@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.ui.fx
 import androidx.compose.runtime.Composable
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
+import com.pdcraft.zenezing.domain.catalogue.NoEffect
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.ui.resources.Res
 import com.pdcraft.zenezing.ui.resources.allStringResources
@@ -38,9 +39,11 @@ internal fun titleKey(effect: Effect): String {
 
 /** Resource key of [card]'s title: `FxCardId.LoFi` → `fx_lo_fi_title`, `FxCardId.Pitch` → `fx_pitch_title`. */
 internal fun cardTitleKey(card: FxCardId): String =
-    card.effect?.let(::titleKey)
+    when (val effect = card.effect) {
+        is Effect -> titleKey(effect)
         // The Instrument row's own label, also its Quick tab's title.
-        ?: if (card == FxCardId.Instrument) "fx_instrument_label" else "fx_${card.key}_title"
+        NoEffect -> if (card == FxCardId.Instrument) "fx_instrument_label" else "fx_${card.key}_title"
+    }
 
 /** Resource key of [card]'s one-line card hint: `FxCardId.Delay` → `fx_delay_hint`. */
 internal fun cardHintKey(card: FxCardId): String =

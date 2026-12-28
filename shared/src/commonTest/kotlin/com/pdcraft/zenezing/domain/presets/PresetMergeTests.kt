@@ -9,6 +9,7 @@ import com.pdcraft.zenezing.domain.catalogue.clamp
 import com.pdcraft.zenezing.domain.gesture.GestureSlot
 import com.pdcraft.zenezing.domain.gesture.GestureSlots
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
+import com.pdcraft.zenezing.domain.json.SavedValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -26,7 +27,7 @@ class PresetMergeTests {
     fun Merge_FactoryOrder_SavedSoundInItsPlace_OthersAfter() {
         val edited = cello.copy(rows = mapOf("reverb.mix" to 40f))
 
-        val merged = mergeSaved(SavedPresets(own.id, listOf(own, edited)), factory)
+        val merged = mergeSaved(SavedPresets(SavedValue.Present(own.id), listOf(own, edited)), factory)
 
         assertEquals(factory.presets.map { it.id } + own.id, merged.presets.map { it.id })
         assertEquals(edited, merged.presets[1])
@@ -35,16 +36,16 @@ class PresetMergeTests {
 
     @Test
     fun Merge_NothingSavedOrUnknownActive_GivesTheFactory() {
-        assertEquals(factory, mergeSaved(SavedPresets(null, emptyList()), factory))
-        assertEquals(factory, mergeSaved(SavedPresets(PresetId("gone"), emptyList()), factory))
+        assertEquals(factory, mergeSaved(SavedPresets(SavedValue.Missing, emptyList()), factory))
+        assertEquals(factory, mergeSaved(SavedPresets(SavedValue.Present(PresetId("gone")), emptyList()), factory))
     }
 
     @Test
     fun Merge_PinsBeyondTheLimit_Dropped() {
-        val merged = mergeSaved(SavedPresets(null, listOf(own.copy(pinned = true))), factory)
+        val merged = mergeSaved(SavedPresets(SavedValue.Missing, listOf(own.copy(pinned = true))), factory)
         assertEquals(factory.presets.map { it.id }, merged.presets.filter { it.pinned }.map { it.id })
         // A factory Sound the file unpinned leaves its place to the own one.
-        val swapped = mergeSaved(SavedPresets(null, listOf(own.copy(pinned = true), cello.copy(pinned = false))), factory)
+        val swapped = mergeSaved(SavedPresets(SavedValue.Missing, listOf(own.copy(pinned = true), cello.copy(pinned = false))), factory)
         assertEquals(factory.presets.map { it.id } - cello.id + own.id, swapped.presets.filter { it.pinned }.map { it.id })
     }
 

@@ -27,7 +27,7 @@ class StateImportedTests {
     private val rows = ParameterCatalogue.rows
     private val factory = FactoryPresets.defaultLibrary()
 
-    private fun id(key: String): ParameterId = ParameterCatalogue.find(rows, key)!!
+    private fun id(key: String): ParameterId = ParameterCatalogue.idOf(rows, key)
 
     private fun applied(state: State, action: Action): State = assertIs<Result.Applied>(reduce(state, action)).state
 
@@ -56,11 +56,11 @@ class StateImportedTests {
         assertEquals(importedSettings, after.settings)
         assertEquals(1f, after.base(id("output.lowcut")))
         assertEquals(0f, after.base(id("output.limiter")))
-        assertEquals(imported, after.presets.library)
+        assertEquals(imported, after.loadedSounds().library)
         assertEquals(40f, after.base(id("reverb.mix")))
         assertEquals(before.presets.dirtyRevision + 1L, after.presets.dirtyRevision)
         assertEquals(before.presets.switchRevision + 1L, after.presets.switchRevision)
-        assertSame(before.presets.factory, after.presets.factory)
+        assertSame(before.loadedSounds().factory, after.loadedSounds().factory)
     }
 
     // The same library and settings as loaded still count as changed: the revisions move, so persistence saves them.

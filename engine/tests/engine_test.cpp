@@ -275,6 +275,77 @@ TEST(Engine, WarmUpLeavesQueuedCommandsForTheFirstRender) {
     for (size_t i = 0; i < reference.size(); i++) ASSERT_EQ(first[i], reference[i]) << "sample " << i;
 }
 
+// Hits made while no stream ran, more than the queue holds, are dropped and counted when the next stream opens; the queue
+// takes hits again and the first one after the open plays.
+TEST(Engine, HitsQueuedWhileNoStreamRanAreDroppedAtTheNextOpen) {
+    std::unique_ptr<Engine> engine = make_engine();
+    int32_t handle = engine->register_clip(constant_clip(kRate, .1f));
+    ASSERT_TRUE(engine->set_bank(every_layer(handle)));
+    run(*engine, kSubBlock);
+    for (uint32_t n = 0; n < kCommandCapacity; n++) ASSERT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+    EXPECT_FALSE(engine->note_on(0, 0, 1.0f, 0));
+
+    engine->apply_queued_without_notes();
+    EXPECT_EQ(engine->dropped_notes(), static_cast<int64_t>(kCommandCapacity));
+    EXPECT_EQ(peak(render(*engine, kSubBlock), 0), 0.0f);
+    EXPECT_EQ(engine->voices_in_use(), 0);
+
+    ASSERT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+    EXPECT_GT(peak(render(*engine, kSubBlock), 0), .01f);
+    EXPECT_EQ(engine->voices_in_use(), 1);
+    EXPECT_EQ(engine->dropped_notes(), static_cast<int64_t>(kCommandCapacity));
+}
+
+// Opening a stream at another rate with an all-notes-off, parameters, a new bank and a retire queued: every sample is the
+// same as when the first render applies them, with or without hits queued around them.
+TEST(Engine, AnOpenAppliesAllButTheNotesAsTheFirstRenderWould) {
+    constexpr int32_t kNewRate = 44100;
+    std::unique_ptr<Engine> opened = make_engine();
+    std::unique_ptr<Engine> reference = make_engine();
+    for (Engine* engine : {opened.get(), reference.get()}) {
+        bool with_hits = engine == opened.get();
+        auto hit = [&] {
+            if (with_hits) ASSERT_TRUE(engine->note_on(2, 0, 1.0f, 0));
+        };
+        int32_t old_clip = engine->register_clip(sine_clip(kRate, .25f, 440.0));
+        ASSERT_TRUE(engine->set_bank(every_layer(old_clip)));
+        ASSERT_TRUE(engine->note_on(3, 0, 1.0f, 0));
+        run(*engine, kRate / 10);
+        ASSERT_EQ(engine->voices_in_use(), 1);
+
+        hit();
+        ASSERT_TRUE(engine->all_notes_off());
+        hit();
+        ASSERT_TRUE(engine->set_param(id(EngineParameter::MasterVolume), 0, -12.0f));
+        ASSERT_TRUE(engine->set_param(id(EngineParameter::MasterVolume), 0, -6.0f));
+        hit();
+        int32_t new_clip = engine->register_clip(sine_clip(kRate, .25f, 1000.0));
+        ASSERT_TRUE(engine->set_bank(every_layer(new_clip)));
+        hit();
+        ASSERT_TRUE(engine->retire_clip(old_clip));
+        hit();
+
+        std::vector<float> dropped(kSubBlock * 2);
+        engine->configure(kNewRate, kSubBlock);
+        engine->warm_up(dropped.data(), kSubBlock, 2);
+        if (with_hits) engine->apply_queued_without_notes();
+    }
+    EXPECT_EQ(opened->dropped_notes(), 5);
+    for (int32_t block = 0; block < 100; block++) {
+        if (block == 50) {
+            ASSERT_EQ(opened->voices_in_use(), 0);  // the ringing voice faded out
+            EXPECT_EQ(opened->collect_retired(), 1);
+            ASSERT_TRUE(opened->note_on(3, 0, 1.0f, 0));
+            ASSERT_TRUE(reference->note_on(3, 0, 1.0f, 0));
+        }
+        std::vector<float> output = render(*opened, kSubBlock);
+        std::vector<float> expected = render(*reference, kSubBlock);
+        if (block == 0 || block == 60) EXPECT_GT(peak(expected, 0), .01f) << "block " << block;
+        for (size_t i = 0; i < expected.size(); i++)
+            ASSERT_EQ(output[i], expected[i]) << "block " << block << " sample " << i;
+    }
+}
+
 // The warm-up runs on the main thread or Oboe's error thread: it leaves that thread's float mode as it found it (no
 // flush-to-zero left behind).
 TEST(Engine, WarmUpRestoresTheThreadsFloatMode) {

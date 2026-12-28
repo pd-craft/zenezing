@@ -45,6 +45,7 @@ import com.pdcraft.zenezing.services.state.api.BankState
 import com.pdcraft.zenezing.services.state.api.GestureEnded
 import com.pdcraft.zenezing.services.state.api.GestureMoved
 import com.pdcraft.zenezing.services.state.api.GestureStarted
+import com.pdcraft.zenezing.services.state.api.GestureStopped
 import com.pdcraft.zenezing.services.state.api.GestureState
 import com.pdcraft.zenezing.services.state.api.GestureTick
 import com.pdcraft.zenezing.services.state.api.HitCounter
@@ -255,7 +256,7 @@ fun InstrumentPadArea(
     val gliding = gesture.isGliding
     val currentDispatch by rememberUpdatedState(dispatch)
     // The canvas gets no lift once it is gone: a finger down while the layout changes would keep the slide live.
-    DisposableEffect(Unit) { onDispose { currentDispatch(GestureEnded(null, ActionSource.User)) } }
+    DisposableEffect(Unit) { onDispose { currentDispatch(GestureStopped(ActionSource.User)) } }
     LaunchedEffect(gliding) {
         // Frames only while a lane glides back: the glide has no event of its own.
         while (gliding) {
@@ -374,14 +375,7 @@ private fun gestureView(gesture: GestureState): GestureView? =
     }
 
 /** The bank the picker shows as chosen: the one loading, ready or failed; null before the first request. */
-fun pickedBank(bank: BankState): BankId? =
-    when (bank) {
-        BankState.None -> null
-        is BankState.Loading -> bank.bank
-        is BankState.Loaded -> bank.bank.id
-        is BankState.Ready -> bank.bank
-        is BankState.Failed -> bank.bank
-    }
+fun pickedBank(bank: BankState): BankId? = (bank as? BankState.Requested)?.bankId
 
 /** True while the playing Sound's bank is not ready yet: its spinner shows (on the favourites, or in the header). */
 fun isBankLoading(bank: BankState): Boolean =

@@ -10,6 +10,10 @@ import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.pdcraft.zenezing.app.AppCore
+import com.pdcraft.zenezing.app.AppPorts
+import com.pdcraft.zenezing.app.StartGate
+import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.EffectTestRows
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
@@ -17,34 +21,25 @@ import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
 import com.pdcraft.zenezing.domain.statefile.StateFileDecode
 import com.pdcraft.zenezing.domain.statefile.problemLines
-import com.pdcraft.zenezing.effects.audio.AudioSink
-import com.pdcraft.zenezing.effects.audio.BankLoader
 import com.pdcraft.zenezing.effects.audio.BankLog
-import com.pdcraft.zenezing.effects.statefile.StartGate
-import com.pdcraft.zenezing.effects.statefile.StateFilePersistence
 import com.pdcraft.zenezing.services.audio.api.EffectTest
-import com.pdcraft.zenezing.services.audio.api.LoadedBank
 import com.pdcraft.zenezing.services.audio.api.NoteSender
+import com.pdcraft.zenezing.services.audio.api.StartExtra
 import com.pdcraft.zenezing.services.audio.api.StartExtras
+import com.pdcraft.zenezing.services.audio.api.ifGiven
 import com.pdcraft.zenezing.services.audio.impl.NativeAudioEngine
 import com.pdcraft.zenezing.services.state.api.ActionSource
-import com.pdcraft.zenezing.services.state.api.BankLoaded
 import com.pdcraft.zenezing.services.state.api.Clock
 import com.pdcraft.zenezing.services.state.api.FlushScheduler
-import com.pdcraft.zenezing.services.state.api.GestureEnded
+import com.pdcraft.zenezing.services.state.api.GestureStopped
 import com.pdcraft.zenezing.services.state.api.MainThreadCheck
-import com.pdcraft.zenezing.services.state.api.PreNoteFlush
-import com.pdcraft.zenezing.services.state.api.PresetsLoaded
-import com.pdcraft.zenezing.services.state.api.ResultReleaser
-import com.pdcraft.zenezing.services.state.api.ResultSink
 import com.pdcraft.zenezing.services.state.api.SetAnimationRate
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
 import com.pdcraft.zenezing.services.state.api.SetSparkles
-import com.pdcraft.zenezing.services.state.api.SettingsLoaded
-import com.pdcraft.zenezing.services.state.api.State
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.services.state.api.StoreFailureHandler
 import com.pdcraft.zenezing.services.state.api.stateFileOf
@@ -62,7 +57,6 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -81,7 +75,8 @@ class EngineHolder private constructor(
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // The Activities using this holder, and how many of them are started: on a configuration change Android calls the old Activity's
-    // onStop before the new Activity's onStart, so streamRunning tracks whether Oboe is open and keeps it alive across re-creation.
+    // onStop before the new Activity's onStart, so streamRunning (opened and not stopped since; a failed reopen leaves it true, for
+    // resume) keeps the stream alive across re-creation.
     private var users = 0
     private var startedUsers = 0
     private var streamRunning = false
@@ -108,21 +103,6 @@ class EngineHolder private constructor(
             }
         }
 
-    val store: Store =
-        Store(
-            State.initial(ParameterCatalogue.rows),
-            flushScheduler = FlushScheduler { mainHandler.post(flushTask) },
-            clock = clock,
-            actionLogCapacity = if (BuildConfig.DIAGNOSTICS) ACTION_LOG_CAPACITY else 0,
-            mainThreadCheck = if (BuildConfig.DEBUG) MainThreadCheck { Looper.getMainLooper().isCurrentThread } else null,
-            resultReleaser = ResultReleaser { if (it is BankLoaded) (it.bank as? LoadedBank)?.free(engine) },
-            failures = StoreFailureHandler(::onProgrammerError),
-            checksState = BuildConfig.DEBUG,
-        )
-
-    /** The pad canvas's way to the engine (the note path); flushes only audio params/pitch, never persistence IO. */
-    val notes = NoteSender(store.state, PreNoteFlush { if (store.isAudioDirty) store.flushAudio() }, engine)
-
     private val bankLog = BankLog { Log.i(TAG, it) }
     private val stateFileLog = StateFileLog { Log.i(TAG, it) }
     private val assetSource = AndroidAssetSource(assets)
@@ -130,60 +110,62 @@ class EngineHolder private constructor(
     /** The owner's Stage images this build carries, decoded on the loader (shared with bank loads, one at a time). */
     internal val stageImages = AndroidStageImages(assetSource, loader, BuildConfig.STAGE_IMAGES)
 
-    private val persistence =
-        StateFilePersistence(
-            createStateFileStore(
-                directory = filesDir,
-                catalogueRows = store.state.value.rows,
-                assetSource = assetSource,
-                log = stateFileLog,
+    private val core =
+        AppCore(
+            AppPorts(
+                engine = engine,
+                assets = assetSource,
+                stateFile =
+                    createStateFileStore(
+                        directory = filesDir,
+                        catalogueRows = ParameterCatalogue.rows,
+                        assetSource = assetSource,
+                        log = stateFileLog,
+                    ),
+                scope = scope,
+                loaderDispatcher = loader,
+                stateFileDispatcher = stateFileDispatcher,
+                flushScheduler = FlushScheduler { mainHandler.post(flushTask) },
+                clock = clock,
+                actionLogCapacity = if (BuildConfig.DIAGNOSTICS) ACTION_LOG_CAPACITY else 0,
+                mainThreadCheck = if (BuildConfig.DEBUG) MainThreadCheck { Looper.getMainLooper().isCurrentThread } else null,
+                failures = StoreFailureHandler(::onProgrammerError),
+                checksState = BuildConfig.DEBUG,
+                bankLog = bankLog,
+                stateFileLog = stateFileLog,
             ),
-            scope,
-            stateFileDispatcher,
-            stateFileLog,
-            store.state,
-            store.hits,
         )
+
+    // Fields, not getters over core: nothing is added on the way to a note.
+    val store: Store = core.store
+    val notes: NoteSender = core.notes
 
     // Opens once SettingsLoaded and PresetsLoaded have been dispatched and flushed, or the start-up work failed.
     private val startGate = StartGate()
 
-    // Told when the stream starts and stops: its retire collector runs only while the stream plays.
-    private val sink =
-        AudioSink(
-            engine,
-            store.state.value.rows,
-            BankLoader(assetSource, engine, ResultSink(store::send), scope, loader, bankLog),
-            store::dispatch,
-            scope,
-            bankLog,
-        )
-
     init {
-        // Subscribed before the initial load, so settings, presets, and the active preset's bank reach their handlers.
-        store.subscribe(sink)
-        store.subscribe(persistence)
-        scope.launch { store.readResults() }
         // Load the state file before the first frame (and before WAV decoding) so the saved theme and active preset apply with no
         // flash of the default sound.
         scope.launch { startGate.openAfter { loadInitialState() } }
     }
 
-    private suspend fun loadInitialState() {
-        val (saved, factory) = persistence.loadInitial()
-        val rows = store.state.value.rows
-        val takeState = stateExtra?.let { withContext(loader) { decodeStateExtra(it, rows, factory) } }
-        store.dispatch(SettingsLoaded(saved.settings, saved.phoneRows))
-        store.dispatch(PresetsLoaded(saved.library, factory))
+    private suspend fun loadInitialState() =
+        core.loadInitialState { (_, factory) ->
+            val rows = store.state.value.rows
+            val takeState = stateExtra?.let { withContext(loader) { decodeStateExtra(it, rows, factory) } }
+            val applyOwn = { applyStartExtras(takeState) }
+            applyOwn
+        }
+
+    private fun applyStartExtras(takeState: StateFileDecode?) {
         // After the load, so the imported state is marked changed and saved; before the other extras, which still apply over it.
         takeState?.let(::applyStateFile)
         applyEffectTest(extras.effectTest)
-        extras.padLayout?.let { store.dispatch(SetPadLayout(it, ActionSource.Settings)) }
-        extras.padShape?.let { store.dispatch(SetPadShape(it, ActionSource.Settings)) }
-        extras.animationRate?.let { store.dispatch(SetAnimationRate(it, ActionSource.Settings)) }
-        extras.sparkles?.let { store.dispatch(SetSparkles(it, ActionSource.Settings)) }
-        extras.slideEffect?.let { store.dispatch(SetSlideEffect(it, ActionSource.Settings)) }
-        store.flush()
+        extras.padLayout.ifGiven { store.dispatch(SetPadLayout(it, ActionSource.Settings)) }
+        extras.padShape.ifGiven { store.dispatch(SetPadShape(it, ActionSource.Settings)) }
+        extras.animationRate.ifGiven { store.dispatch(SetAnimationRate(it, ActionSource.Settings)) }
+        extras.sparkles.ifGiven { store.dispatch(SetSparkles(it, ActionSource.Settings)) }
+        extras.slideEffect.ifGiven { store.dispatch(SetSlideEffect(it, ActionSource.Settings)) }
     }
 
     // A failed read is a result; what is thrown is a programmer error. The app goes on without the work that threw; a debug build
@@ -204,9 +186,9 @@ class EngineHolder private constructor(
     /** Synchronously writes what the state file still lacks; no-op when clean. Main thread only (`onPause`, `onStop`). */
     fun flushPersistenceSync() {
         if (store.isDirty) store.flush()
-        if (persistence.hasPendingWork()) {
+        if (core.hasPendingWork()) {
             val startNs = clock.nowNs()
-            runBlocking { persistence.flushPending() }
+            runBlocking { core.flushPending() }
             if (BuildConfig.DIAGNOSTICS) {
                 val elapsedMs = (clock.nowNs() - startNs) / NS_PER_MS
                 Log.i(TAG, "ZENEZING statefile: flushSyncMs=$elapsedMs")
@@ -220,25 +202,27 @@ class EngineHolder private constructor(
      */
     fun exportState(resolver: ContentResolver, uri: Uri, done: (Boolean) -> Unit) {
         val state = store.state.value
-        val file = stateFileOf(state)
-        val factory = state.presets.factory
-        if (file == null || factory == null) {
+        val sounds = state.presets.sounds
+        if (sounds !is Sounds.Loaded) {
             done(false)
             return
         }
-        scope.launch { done(withContext(loader) { writeStateFile(resolver, uri, StateFileCodec.encode(file, state.rows, factory)) }) }
+        val file = stateFileOf(state, sounds.library)
+        scope.launch {
+            done(withContext(loader) { writeStateFile(resolver, uri, StateFileCodec.encode(file, state.rows, sounds.factory)) })
+        }
     }
 
     /** Settings' Import state: reads and decodes [uri] on the loader, then applies it on the main thread; [done] gets true when applied. */
     fun importState(resolver: ContentResolver, uri: Uri, done: (Boolean) -> Unit) {
         val rows = store.state.value.rows
-        val factory = store.state.value.presets.factory
-        if (factory == null) {
+        val sounds = store.state.value.presets.sounds
+        if (sounds !is Sounds.Loaded) {
             done(false)
             return
         }
         scope.launch {
-            val decoded = withContext(loader) { readStateFile(resolver, uri, rows, factory) }
+            val decoded = withContext(loader) { readStateFile(resolver, uri, rows, sounds.factory) }
             done(applyStateFile(decoded))
         }
     }
@@ -271,21 +255,37 @@ class EngineHolder private constructor(
 
     /** Stop and focus loss end a live slide as its lift would (each lane follows its Release); no lane moves without a finger. */
     fun endGesture() {
-        store.dispatch(GestureEnded(pointerId = null, ActionSource.User))
+        store.dispatch(GestureStopped(ActionSource.User))
     }
 
-    /** Focus gained: the audio thread's cores are asked for again once the system has wiped them; a pending request is replaced. */
-    fun renewCoresLater() {
+    /**
+     * While an Activity is started, a stream that did not open or failed since is opened again; the audio thread's cores are asked for
+     * again once the system has wiped them (a pending request is replaced).
+     */
+    fun focusGained() {
+        if (startedUsers > 0) bringStreamUp()
         mainHandler.removeCallbacks(coresRenewTask)
         mainHandler.postDelayed(coresRenewTask, CORES_RENEW_DELAY_MS)
     }
 
-    /** From an Activity's onStart: the first started one opens and starts the stream unless a configuration change kept it running. */
+    /**
+     * From an Activity's onStart: the first started one opens and starts the stream unless a configuration change kept it running; a
+     * stream that failed meanwhile is opened again.
+     */
     fun start() {
-        if (startedUsers++ > 0 || streamRunning) return
+        startedUsers++
+        bringStreamUp()
+    }
+
+    private fun bringStreamUp() {
+        if (streamRunning) {
+            // A false needs nothing here: the engine logged it, and the next start or focus gain asks again.
+            val _ = engine.resume()
+            return
+        }
         if (!engine.start()) return
         streamRunning = true
-        sink.onStreamStarted()
+        core.onStreamStarted()
         if (extras.trace) mainHandler.post(jvmSampleTask)
     }
 
@@ -306,7 +306,7 @@ class EngineHolder private constructor(
         // Notes ringing at stop must not resume on return: the queued release ramps them out in the first block after restart.
         engine.allNotesOff()
         engine.stop()
-        sink.onStreamStopped()
+        core.onStreamStopped()
         if (store.actionLog.capacity == 0) return
         for (line in actionLogLines(store.actionLog, store.state.value.rows, clock.nowNs())) Log.i(TAG, line)
     }
@@ -315,8 +315,7 @@ class EngineHolder private constructor(
     fun release(finishing: Boolean) {
         if (--users > 0 || !finishing) return
         stopStream()
-        scope.cancel()
-        store.close()
+        core.close()
         // A flush still posted would reach the closed engine (it drops the calls, but nothing is left to flush to).
         mainHandler.removeCallbacks(flushTask)
         mainHandler.removeCallbacks(coresRenewTask)
@@ -354,14 +353,14 @@ class EngineHolder private constructor(
     }
 
     private fun applyEffectTest(test: EffectTest) {
-        val effect =
+        val effects: Set<Effect> =
             when (test) {
                 EffectTest.Off -> return
-                EffectTest.Every -> null
-                is EffectTest.Single -> test.effect
+                EffectTest.Every -> Effect.entries.toSet()
+                is EffectTest.Single -> setOf(test.effect)
             }
         val rows = store.state.value.rows
-        for (id in EffectTestRows.select(rows, effect)) {
+        for (id in EffectTestRows.select(rows, effects)) {
             store.dispatch(SetParameter(id, EffectTestRows.testValue(rows[id.index]), ActionSource.Settings))
         }
     }
@@ -470,24 +469,26 @@ class EngineHolder private constructor(
             }
 
         private fun readExtras(intent: Intent): StartExtras {
-            fun int(key: String): Int? = if (intent.hasExtra(key)) intent.getIntExtra(key, 0) else null
+            fun int(key: String): StartExtra<Int> =
+                if (intent.hasExtra(key)) StartExtra.Given(intent.getIntExtra(key, 0)) else StartExtra.Absent
 
             // getBooleanExtra returns its default when an extra is present but not a boolean; only then do two opposite defaults differ.
             val wrongType = ArrayList<String>()
 
-            fun flag(key: String): Boolean? {
-                if (!intent.hasExtra(key)) return null
+            fun flag(key: String): StartExtra<Boolean> {
+                if (!intent.hasExtra(key)) return StartExtra.Absent
                 val value = intent.getBooleanExtra(key, false)
                 return if (value == intent.getBooleanExtra(key, true)) {
-                    value
+                    StartExtra.Given(value)
                 } else {
                     wrongType.add(key)
-                    null
+                    StartExtra.Absent
                 }
             }
 
             // A present extra that is not a text reads as "", which the parse refuses (getStringExtra gives null for it).
-            fun text(key: String): String? = if (intent.hasExtra(key)) intent.getStringExtra(key).orEmpty() else null
+            fun text(key: String): StartExtra<String> =
+                if (intent.hasExtra(key)) StartExtra.Given(intent.getStringExtra(key).orEmpty()) else StartExtra.Absent
 
             val parse =
                 StartExtras.parse(

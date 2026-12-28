@@ -4,6 +4,8 @@ import com.pdcraft.zenezing.domain.catalogue.CUTOFF_SWEEP_TOP_HZ
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
+import com.pdcraft.zenezing.domain.catalogue.ParameterRow
+import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.domain.gesture.GestureDirection
 import com.pdcraft.zenezing.domain.gesture.GestureMath.SPAN_DP
 import com.pdcraft.zenezing.domain.gesture.GestureMath.ZONE_DP
@@ -13,6 +15,7 @@ import com.pdcraft.zenezing.domain.gesture.GestureSlots
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.GestureTarget
 import com.pdcraft.zenezing.domain.gesture.Macro
+import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.presets.savedSounds
@@ -23,6 +26,7 @@ import com.pdcraft.zenezing.services.state.api.GestureEnded
 import com.pdcraft.zenezing.services.state.api.GestureMoved
 import com.pdcraft.zenezing.services.state.api.GestureStarted
 import com.pdcraft.zenezing.services.state.api.GestureState
+import com.pdcraft.zenezing.services.state.api.GestureStopped
 import com.pdcraft.zenezing.services.state.api.GestureTick
 import com.pdcraft.zenezing.services.state.api.Lane
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
@@ -51,7 +55,9 @@ class GestureStateTests {
     private val full = ZONE_DP + GestureSpan.DEFAULT.spanDp
     private val half = ZONE_DP + GestureSpan.DEFAULT.spanDp / 2f
 
-    private fun id(key: String): ParameterId = ParameterCatalogue.find(rows, key)!!
+    private fun offAt(row: ParameterRow): RowSwitch.OffAt = assertIs(row.switch)
+
+    private fun id(key: String): ParameterId = ParameterCatalogue.idOf(rows, key)
 
     private fun applied(state: State, action: Action): State = assertIs<Result.Applied>(reduce(state, action)).state
 
@@ -161,10 +167,10 @@ class GestureStateTests {
 
     @Test
     fun StopWhileSliding_EndsTheGesture_NoLaneMovesWithoutAFinger() {
-        val stopped = factory().down().move(dx = half, dy = 0f).then(GestureEnded(null, user))
+        val stopped = factory().down().move(dx = half, dy = 0f).then(GestureStopped(user))
         assertIs<GestureState.Released>(stopped.gesture)
         assertSame(Result.NoChange, reduce(stopped, GestureMoved(1L, 300f, 100f, user)))
-        assertSame(Result.NoChange, reduce(stopped, GestureEnded(null, user)))
+        assertSame(Result.NoChange, reduce(stopped, GestureStopped(user)))
     }
 
     @Test
@@ -190,8 +196,8 @@ class GestureStateTests {
             for ((key, top) in expected) {
                 val row = rows[id(key).index]
                 val value = output(pushed, id(key))
-                val unpushed = if (row.openedBy == Effect.Shimmer && macro == Macro.Magic) row.firstOn!! else base.base(id(key))
-                if (row.macro?.macro == macro) assertEquals(top, value, 1f, key) else assertEquals(unpushed, value, key)
+                val unpushed = if (row.openedBy == Effect.Shimmer && macro == Macro.Magic) offAt(row).firstOn else base.base(id(key))
+                if ((row.macro as? MacroLink)?.macro == macro) assertEquals(top, value, 1f, key) else assertEquals(unpushed, value, key)
                 assertEquals(base.base(id(key)), pushed.base(id(key)), key)
             }
         }
@@ -238,7 +244,7 @@ class GestureStateTests {
         assertEquals(0f, output(off, gate))
         val pushed = off.down().move(dx = -full, dy = 0f)
         assertTrue(isPushed(pushed, Effect.Distortion))
-        assertEquals(rows[gate.index].firstOn!!, output(pushed, gate))
+        assertEquals(offAt(rows[gate.index]).firstOn, output(pushed, gate))
         assertTrue(output(pushed, id("distortion.drive")) > 0f)
         assertEquals(0f, pushed.base(gate))
         val released = withSlot(pushed, GestureDirection.Left, pushed.gestureSlots.left.copy(release = GestureRelease.Off))
@@ -250,11 +256,11 @@ class GestureStateTests {
     fun MagicSlide_OpensAnOffReverb_ForItsShimmer() {
         val mix = id("reverb.mix")
         val off = factory()
-        assertEquals(rows[mix.index].neutral, off.base(mix))
+        assertEquals(offAt(rows[mix.index]).neutral, off.base(mix))
         val pushed = off.down().move(dx = 0f, dy = -full)
         assertTrue(isPushed(pushed, Effect.Shimmer))
-        assertEquals(rows[mix.index].firstOn!!, output(pushed, mix))
-        assertEquals(rows[mix.index].neutral, pushed.base(mix))
+        assertEquals(offAt(rows[mix.index]).firstOn, output(pushed, mix))
+        assertEquals(offAt(rows[mix.index]).neutral, pushed.base(mix))
         val on = factory().then(SetParameter(mix, 50f, user))
         assertEquals(50f, output(on.down().move(dx = 0f, dy = -full), mix))
     }
@@ -319,7 +325,7 @@ class GestureStateTests {
         var s = factory()
         for (direction in GestureDirection.entries) s = withSlot(s, direction, slots.of(direction))
         for (macro in Macro.entries) if (macros.of(macro) != 0f) s = applied(s, SetMacro(macro, macros.of(macro), user))
-        val sound = captureActivePreset(s)!!.activePreset()
+        val sound = captureActivePreset(s, s.loadedSounds().library).activePreset()
         val decoded = savedSounds(soundsText(sound)).presets.single()
         assertEquals(slots, decoded.gestures)
         assertEquals(macros, decoded.macros)
@@ -329,7 +335,7 @@ class GestureStateTests {
     @Test
     fun PresetSavedDuringASlide_HoldsTheBaseAndNoLaneValue() {
         val sliding = factory().down().move(dx = 0f, dy = full)
-        val doc = captureActivePreset(sliding)!!.activePreset()
+        val doc = captureActivePreset(sliding, sliding.loadedSounds().library).activePreset()
         assertEquals(0f, doc.rows.getValue("reverb.mix"))
         assertEquals(0f, doc.macros.space)
         assertEquals(GestureSlots.FACTORY, doc.gestures)

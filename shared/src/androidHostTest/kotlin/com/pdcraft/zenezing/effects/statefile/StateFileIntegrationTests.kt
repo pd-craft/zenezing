@@ -43,6 +43,7 @@ import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.demoDue
+import com.pdcraft.zenezing.services.state.impl.loadedSounds
 import com.pdcraft.zenezing.services.statefile.impl.JvmStateFileSystem
 import com.pdcraft.zenezing.services.statefile.impl.PrivateStateFileStore
 import com.pdcraft.zenezing.services.statefile.impl.PrivateStateFileStore.Companion.BACKUP_FILE_NAME
@@ -95,7 +96,8 @@ class StateFileIntegrationTests {
     private fun sounds(vararg sounds: String, activeId: String? = null): String =
         (if (activeId == null) "" else """"activeId":"$activeId",""") + """"presets":[${sounds.joinToString(",")}]"""
 
-    private fun soundOf(run: AppRun, id: String): PresetDocument? = run.state.presets.library!!.presets.firstOrNull { it.id.value == id }
+    private fun soundOf(run: AppRun, id: String): PresetDocument? =
+        run.state.loadedSounds().library.presets.firstOrNull { it.id.value == id }
 
     /** The text of a file with one changed setting, so a start from it is no start from the defaults. */
     private val darkFile = file(settings = """"look.theme":"dark"""")
@@ -121,7 +123,7 @@ class StateFileIntegrationTests {
             assertEquals(seen, second.seen())
             assertEquals(ThemeMode.Light, second.state.settings.theme)
             assertEquals(listOf(1f, 1f, 333.25f), listOf("output.limiter", "delay.mode", "delay.time").map(second::value))
-            assertEquals(FactoryPresets.ID_CELLO, second.state.presets.library?.activeId)
+            assertEquals(FactoryPresets.ID_CELLO, second.state.loadedSounds().library.activeId)
             assertIs<BankState.Ready>(second.state.bank)
             // The Sound left before is as it was left too.
             second.play(FactoryPresets.ID_RECORDER)
@@ -298,7 +300,7 @@ class StateFileIntegrationTests {
         runTest {
             val first = start()
             assertEquals(Settings(), first.state.settings)
-            assertEquals(FactoryPresets.defaultLibrary(), first.state.presets.library)
+            assertEquals(FactoryPresets.defaultLibrary(), first.state.loadedSounds().library)
             for (row in rows) if (row.saved != RowSaved.Sound) assertEquals(row.default, first.value(row.key), row.key)
             first.advance(ONE_HOUR_MS)
             first.close()
@@ -643,7 +645,7 @@ class StateFileIntegrationTests {
         runTest {
             main.writeText(file(presets = sounds(sound("factory-cello", bank = "gone"), activeId = "factory-cello")))
             val run = start()
-            assertEquals(BankId("piano"), assertIs<BankState.Ready>(run.state.bank).bank)
+            assertEquals(BankId("piano"), assertIs<BankState.Ready>(run.state.bank).bankId)
             assertTrue(run.logs.any { "failed id=gone reason=${BankFailure.UnknownBank.name}" in it })
             run.set("delay.mix", 5f)
             run.close()
@@ -684,7 +686,7 @@ class StateFileIntegrationTests {
                 val text = file(presets = sounds(good, broken, sound("last"), activeId = "broken"))
                 main.writeText(text)
                 val run = start()
-                val library = run.state.presets.library!!
+                val library = run.state.loadedSounds().library
                 assertEquals(FactoryPresets.ID_RECORDER, library.activeId, broken)
                 assertEquals(listOf("own", "last"), library.presets.drop(4).map { it.id.value }, broken)
                 assertEquals(PresetName.Typed("Good"), library.presets[4].name)
@@ -693,7 +695,7 @@ class StateFileIntegrationTests {
                 run.close()
                 val written = main.readText()
                 assertFalse("broken" in written || "Second" in written, written)
-                assertEquals(listOf("own", "last"), start().state.presets.library!!.presets.drop(4).map { it.id.value })
+                assertEquals(listOf("own", "last"), start().state.loadedSounds().library.presets.drop(4).map { it.id.value })
             }
         }
 
@@ -709,11 +711,11 @@ class StateFileIntegrationTests {
 
             val newer = factory(sound("new"), sound("c", ""","rows":{"reverb.mix":60}"""), sound("a", ""","rows":{"reverb.mix":70}"""))
             val second = start(factoryFile = newer)
-            assertEquals(listOf("new", "c", "a", "b"), second.state.presets.library!!.presets.map { it.id.value })
+            assertEquals(listOf("new", "c", "a", "b"), second.state.loadedSounds().library.presets.map { it.id.value })
             // The Sound that was changed is still there and plays; the untouched ones follow the new file.
-            assertEquals(PresetId("b"), second.state.presets.library?.activeId)
+            assertEquals(PresetId("b"), second.state.loadedSounds().library.activeId)
             assertEquals(25f, second.value("delay.mix"))
-            assertEquals(BankId("piano"), assertIs<BankState.Ready>(second.state.bank).bank)
+            assertEquals(BankId("piano"), assertIs<BankState.Ready>(second.state.bank).bankId)
             assertEquals(listOf(60f, 70f), listOf("c", "a").map { soundOf(second, it)!!.rows["reverb.mix"] })
             second.set("delay.mix", 26f)
             val seen = second.seen()
@@ -781,11 +783,11 @@ class StateFileIntegrationTests {
             run.act(DuplicatePreset(FactoryPresets.ID_CELLO, PresetId("own-numbered"), user))
             // A blank name is no name: the Sound keeps the one it had.
             run.act(RenamePreset(PresetId("own-numbered"), " \n ", user))
-            val kept = run.state.presets.library!!.presets.associate { it.id to it.name }
+            val kept = run.state.loadedSounds().library.presets.associate { it.id to it.name }
             assertEquals(names.size, kept.values.count { it is PresetName.Typed })
             assertEquals(PresetName.Default(1), kept[PresetId("own-numbered")])
             run.close()
-            assertEquals(kept, start().state.presets.library!!.presets.associate { it.id to it.name })
+            assertEquals(kept, start().state.loadedSounds().library.presets.associate { it.id to it.name })
             // An own Sound without a name shows its bank's.
             main.writeText(file(presets = sounds(sound("own"))))
             assertEquals(PresetName.Factory, soundOf(start(), "own")?.name)

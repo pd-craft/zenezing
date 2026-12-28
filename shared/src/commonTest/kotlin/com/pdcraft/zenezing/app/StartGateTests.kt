@@ -1,4 +1,4 @@
-package com.pdcraft.zenezing.effects.statefile
+package com.pdcraft.zenezing.app
 
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch

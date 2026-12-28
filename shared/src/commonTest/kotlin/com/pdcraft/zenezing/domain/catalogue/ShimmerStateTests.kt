@@ -9,7 +9,7 @@ class ShimmerStateTests {
     @Test
     fun Shimmer_RowDefinition() {
         val rows = ParameterCatalogue.rows
-        val id = ParameterCatalogue.find(rows, "shimmer.amount")!!.index
+        val id = ParameterCatalogue.idOf(rows, "shimmer.amount").index
         val row = rows[id]
         assertEquals(ParameterUnit.Percent, row.unit)
         assertEquals(listOf(0f, 0f, 100f), listOf(row.default, row.min, row.max))
@@ -17,7 +17,6 @@ class ShimmerStateTests {
         assertEquals(listOf(RowSaved.Sound, true), listOf(row.saved, row.modulatable))
         assertEquals(Effect.Shimmer, row.effect)
         assertTrue(row.main)
-        assertEquals(0f, row.neutral) // the off value
-        assertEquals(30f, row.firstOn)
+        assertEquals(RowSwitch.OffAt(0f, firstOn = 30f), row.switch)
     }
 }

@@ -2,6 +2,10 @@ package com.pdcraft.zenezing.domain.bank
 
 import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonParse
+import com.pdcraft.zenezing.domain.json.SavedValue
+import com.pdcraft.zenezing.domain.json.SavedValue.Missing
+import com.pdcraft.zenezing.domain.json.SavedValue.Present
+import com.pdcraft.zenezing.domain.json.map
 import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.touch.PadConfig
 
@@ -63,140 +67,137 @@ sealed interface ManifestParse {
 }
 
 /** The banks of a manifest's [text]; any broken rule rejects the whole manifest. Loader thread. */
-fun parseManifest(text: String): ManifestParse {
-    val root =
-        when (val json = parseJson(text)) {
-            is JsonParse.Invalid -> return ManifestParse.Invalid("not JSON: ${json.reason} at ${json.offset}")
-            is JsonParse.Parsed -> json.value as? Json.Obj
-        }
-    val version = root?.int("version")
-    val banks = (root?.fields?.get("banks") as? Json.Arr)?.items
+fun parseManifest(text: String): ManifestParse =
+    when (val json = parseJson(text)) {
+        is JsonParse.Invalid -> ManifestParse.Invalid("not JSON: ${json.reason} at ${json.offset}")
+        is JsonParse.Parsed -> parseRoot(json.value)
+    }
+
+/** A reader's outcome: [Good] its value, or [Bad] the first rule it breaks, named for the log. */
+private sealed interface Checked<out T> {
+    data class Good<out T>(val value: T) : Checked<T>
+
+    data class Bad(val reason: String) : Checked<Nothing>
+}
+
+/** The next check on a good value; a refusal passes on as it is. */
+private inline fun <T, R> Checked<T>.then(next: (T) -> Checked<R>): Checked<R> =
+    when (this) {
+        is Checked.Good -> next(value)
+        is Checked.Bad -> this
+    }
+
+private fun parseRoot(value: Json): ManifestParse {
+    val root = value as? Json.Obj ?: return ManifestParse.Invalid("not an object")
+    val version = root.int("version")
+    val banks = root.array("banks")
     return when {
-        root == null -> ManifestParse.Invalid("not an object")
-        version == null -> ManifestParse.Invalid("no version")
-        version != MANIFEST_VERSION -> ManifestParse.Invalid("version $version, expected $MANIFEST_VERSION")
-        banks.isNullOrEmpty() -> ManifestParse.Invalid("no banks")
-        else -> parseBankList(banks)
+        version !is Present -> ManifestParse.Invalid("no version")
+        version.value != MANIFEST_VERSION -> ManifestParse.Invalid("version ${version.value}, expected $MANIFEST_VERSION")
+        banks !is Present || banks.value.isEmpty() -> ManifestParse.Invalid("no banks")
+        else -> parseBankList(banks.value)
     }
 }
 
 private fun parseBankList(banks: List<Json>): ManifestParse {
     val parsed = ArrayList<BankDefinition>(banks.size)
-    var failure: String? = null
     for (item in banks) {
-        val bankObj = item as? Json.Obj
-        val result = bankObj?.let { bank(it) }
-        failure =
-            when {
-                bankObj == null -> "a bank is not an object"
-                result is BankParse.Bad -> result.reason
-                result is BankParse.Good && parsed.any { it.id == result.bank.id } -> "bank ${result.bank.id.value} twice"
-                else -> null
-            }
-        if (failure != null) break
-        if (result is BankParse.Good) parsed.add(result.bank)
-    }
-    return if (failure != null) ManifestParse.Invalid(failure) else ManifestParse.Parsed(parsed)
-}
-
-private sealed interface BankParse {
-    data class Good(val bank: BankDefinition) : BankParse
-
-    data class Bad(val reason: String) : BankParse
-}
-
-private fun bank(bank: Json.Obj): BankParse {
-    val id = bank.string("id")?.takeIf { it.isNotBlank() } ?: return BankParse.Bad("a bank without an id")
-    val pads = (bank.fields["pads"] as? Json.Arr)?.items
-    val pitchedField = bank.fields["pitched"]
-    val pitched = (pitchedField as? Json.Bool)?.value
-    val result =
-        when {
-            pads == null -> BankParse.Bad("bank $id: no pads")
-            pitchedField != null && pitched == null -> BankParse.Bad("bank $id: pitched is not true or false")
-            else -> parseBankPads(id, pads, pitched ?: true)
+        when (val result = checkBank(item, parsed)) {
+            is Checked.Bad -> return ManifestParse.Invalid(result.reason)
+            is Checked.Good -> parsed.add(result.value)
         }
-    return if (result is BankParse.Good) {
-        val error = validateBankFiles(id, result.bank)
-        if (error != null) BankParse.Bad(error) else result
-    } else {
-        result
     }
+    return ManifestParse.Parsed(parsed)
 }
 
-private fun parseBankPads(id: String, pads: List<Json>, pitched: Boolean): BankParse {
-    if (pads.size !in 1..PadConfig.MAX_PAD_COUNT) {
-        return BankParse.Bad("bank $id: ${pads.size} pads, expected 1 to ${PadConfig.MAX_PAD_COUNT}")
+/** A bank whose id none of the [earlier] banks has. */
+private fun checkBank(item: Json, earlier: List<BankDefinition>): Checked<BankDefinition> =
+    parseBank(item).then { bank ->
+        if (earlier.any { it.id == bank.id }) Checked.Bad("bank ${bank.id.value} twice") else Checked.Good(bank)
     }
-    val byIndex = arrayOfNulls<PadDefinition>(pads.size)
-    var error: String? = null
-    for (item in pads) {
-        error = parsePadInto(id, item, byIndex)
-        if (error != null) break
-    }
-    return if (error != null) {
-        BankParse.Bad(error)
-    } else {
-        BankParse.Good(BankDefinition(BankId(id), byIndex.map { checkNotNull(it) }, pitched))
-    }
-}
 
-private fun parsePadInto(id: String, item: Json, byIndex: Array<PadDefinition?>): String? {
-    val pad = item as? Json.Obj ?: return "bank $id: a pad is not an object"
-    val index = pad.int("index")?.takeIf { it in byIndex.indices }
-    val midi = pad.int("midi")?.takeIf { it in 0..MIDI_MAX }
-    val layers = pad.fields["layers"] as? Json.Obj
+private fun parseBank(item: Json): Checked<BankDefinition> {
+    val bank = item as? Json.Obj ?: return Checked.Bad("a bank is not an object")
+    val id = bank.string("id").valid { it.isNotBlank() }
+    val pads = bank.array("pads")
+    val pitched = if ("pitched" in bank.fields) bank.bool("pitched") else Present(true)
     return when {
-        index == null -> "bank $id: a pad index"
-        byIndex[index] != null -> "bank $id: pad $index twice"
-        midi == null -> "bank $id pad $index: midi"
-        layers == null -> "bank $id pad $index: no layers"
-        else -> assignPad(id, index, midi, layers, byIndex)
+        id !is Present -> Checked.Bad("a bank without an id")
+        pads !is Present -> Checked.Bad("bank ${id.value}: no pads")
+        pitched !is Present -> Checked.Bad("bank ${id.value}: pitched is not true or false")
+        else -> parseBankPads(id.value, pads.value, pitched.value).then { checkBankFiles(id.value, it) }
     }
 }
 
-private fun assignPad(
-    id: String,
-    index: Int,
-    midi: Int,
-    layers: Json.Obj,
-    byIndex: Array<PadDefinition?>,
-): String? {
-    fun layer(name: String): SampleClip? = (layers.fields[name] as? Json.Obj)?.let { sample(it, midi) }
-
-    val loud = layer("loud")
-    val soft = layer("soft")
-    val hasMedium = "medium" in layers.fields
-    val medium = if (hasMedium) layer("medium") else null
-    val error =
-        when {
-            loud == null -> "bank $id pad $index: layer loud"
-            soft == null -> "bank $id pad $index: layer soft"
-            hasMedium && medium == null -> "bank $id pad $index: layer medium"
-            else -> null
-        }
-    if (error == null && loud != null && soft != null) {
-        byIndex[index] = PadDefinition(midi, loud, medium, soft)
+/** The pads of bank [id] in slot order, read in list order; the first fault refuses the bank. */
+private fun parseBankPads(id: String, pads: List<Json>, pitched: Boolean): Checked<BankDefinition> {
+    if (pads.size !in 1..PadConfig.MAX_PAD_COUNT) {
+        return Checked.Bad("bank $id: ${pads.size} pads, expected 1 to ${PadConfig.MAX_PAD_COUNT}")
     }
-    return error
+    // Each slot of 0 until the count is taken once (a repeat and an index out of range are refused): every one is present.
+    return readPads(id, pads).then { slots ->
+        Checked.Good(BankDefinition(BankId(id), List(pads.size) { slots.getValue(it) }, pitched))
+    }
 }
 
-private fun validateBankFiles(id: String, definition: BankDefinition): String? {
-    for (a in bankFiles(definition)) {
-        val error =
-            when {
-                trimFrames(a) == null -> "bank $id: ${a.file} trims ${a.startTrimMs} + ${a.endTrimMs} ms out of range"
-                hasConflictingFacts(definition, a) -> "bank $id: ${a.file} with two sets of facts"
-                else -> null
+/** The slots of [pads], each pad read in list order; a slot is taken once. */
+private fun readPads(id: String, pads: List<Json>): Checked<Map<Int, PadDefinition>> {
+    val slots = mutableMapOf<Int, PadDefinition>()
+    for (item in pads) {
+        when (val pad = readPad(id, item, pads.size, slots)) {
+            is Checked.Bad -> return pad
+            is Checked.Good -> {
+                slots[pad.value.slot] = pad.value.pad
             }
-        if (error != null) return error
+        }
     }
-    return null
+    return Checked.Good(slots)
 }
+
+/** A pad read from its list item: the slot it sounds in and what it sounds. */
+private data class PlacedPad(val slot: Int, val pad: PadDefinition)
+
+/** One pad of bank [id]: its slot (in range, not taken yet), its midi note and its layers, each fault named in that order. */
+@Suppress("ReturnCount") // One guard per fault, in the order the reader names them.
+private fun readPad(id: String, item: Json, count: Int, slots: Map<Int, PadDefinition>): Checked<PlacedPad> {
+    val pad = item as? Json.Obj ?: return Checked.Bad("bank $id: a pad is not an object")
+    val index = pad.int("index").valid { it in 0 until count }
+    if (index !is Present) return Checked.Bad("bank $id: a pad index")
+    if (index.value in slots) return Checked.Bad("bank $id: pad ${index.value} twice")
+    val midi = pad.int("midi").valid { it in 0..MIDI_MAX }
+    if (midi !is Present) return Checked.Bad("bank $id pad ${index.value}: midi")
+    val layers = pad.fields["layers"] as? Json.Obj ?: return Checked.Bad("bank $id pad ${index.value}: no layers")
+    val loud = layers.layer("loud", midi.value)
+    if (loud !is Present) return Checked.Bad("bank $id pad ${index.value}: layer loud")
+    val soft = layers.layer("soft", midi.value)
+    if (soft !is Present) return Checked.Bad("bank $id pad ${index.value}: layer soft")
+    // "medium" is optional: left out, medium hits play soft; present, it is a layer like the others.
+    val medium = if ("medium" in layers.fields) layers.layer("medium", midi.value) else soft
+    if (medium !is Present) return Checked.Bad("bank $id pad ${index.value}: layer medium")
+    return Checked.Good(PlacedPad(index.value, PadDefinition(midi.value, loud.value, medium.value, soft.value)))
+}
+
+/** The first file of the bank whose trims or facts break a rule; the bank passes when none does. */
+private fun checkBankFiles(id: String, definition: BankDefinition): Checked<BankDefinition> {
+    for (file in bankFiles(definition)) {
+        val check = checkFile(id, definition, file)
+        if (check is Checked.Bad) return check
+    }
+    return Checked.Good(definition)
+}
+
+/** A file's trims must leave a frame, and every use of the file must give the same facts. */
+private fun checkFile(id: String, definition: BankDefinition, file: SampleClip): Checked<BankDefinition> =
+    when {
+        trimFrames(file) is TrimFrames.OutOfRange ->
+            Checked.Bad("bank $id: ${file.file} trims ${file.startTrimMs} + ${file.endTrimMs} ms out of range")
+        hasConflictingFacts(definition, file) -> Checked.Bad("bank $id: ${file.file} with two sets of facts")
+        else -> Checked.Good(definition)
+    }
 
 private fun hasConflictingFacts(definition: BankDefinition, reference: SampleClip): Boolean {
     for (pad in definition.pads) {
-        for (b in listOfNotNull(pad.loud, pad.medium, pad.soft)) {
+        for (b in listOf(pad.loud, pad.medium, pad.soft)) {
             if (b.file == reference.file && !sameFacts(reference, b)) return true
         }
     }
@@ -205,59 +206,73 @@ private fun hasConflictingFacts(definition: BankDefinition, reference: SampleCli
 
 private class ClipFormat(val sampleRate: Int, val bits: Int, val channels: Int, val frames: Int)
 
-/** A layer of a pad sounding [padMidi], or null when it breaks a rule. */
-private fun sample(layer: Json.Obj, padMidi: Int): SampleClip? {
-    val recordedMidi = layer.int("recordedMidi")?.takeIf { it in 0..MIDI_MAX }
+/** The layer at [name] of a pad sounding [padMidi]; Missing when it is left out or breaks a rule. */
+private fun Json.Obj.layer(name: String, padMidi: Int): SavedValue<SampleClip> =
+    (fields[name] as? Json.Obj)?.let { sample(it, padMidi) } ?: Missing
+
+/** A layer of a pad sounding [padMidi]: its clip when its note, format and gain hold, else Missing. */
+private fun sample(layer: Json.Obj, padMidi: Int): SavedValue<SampleClip> {
+    val recordedMidi = layer.int("recordedMidi").valid { it in 0..MIDI_MAX }
     val clip =
-        if (
-            recordedMidi != null &&
-            layer.int("shift") == shiftSemitones(soundingMidi = padMidi, recordedMidi = recordedMidi) &&
-            layer.string("format") == FORMAT_PCM
-        ) {
-            buildSampleClip(layer, recordedMidi)
-        } else {
-            null
+        when {
+            recordedMidi !is Present -> Missing
+            layer.int("shift") != Present(shiftSemitones(soundingMidi = padMidi, recordedMidi = recordedMidi.value)) -> Missing
+            layer.string("format") != Present(FORMAT_PCM) -> Missing
+            else -> buildSampleClip(layer, recordedMidi.value)
         }
-    val linear = clip?.let(::layerGain)
-    return if (linear != null && linear.isFinite() && linear > 0f) clip else null
+    return clip.valid { isGain(layerGain(it)) }
 }
 
-private fun readClipFormat(layer: Json.Obj): ClipFormat? {
-    val sampleRate = positiveInt(layer, "sampleRate")
-    val bits = layer.int("bits")?.takeIf { it in BITS_CHOICES }
-    val channels = layer.int("channels")?.takeIf { it in CHANNEL_CHOICES }
-    val frames = positiveInt(layer, "frames")
-    if (sampleRate == null || bits == null) return null
-    return if (channels != null && frames != null) ClipFormat(sampleRate, bits, channels, frames) else null
-}
+/** A gain, the calibrated one or a layer's with its gainDb: finite and above zero. */
+private fun isGain(gain: Float): Boolean = gain.isFinite() && gain > 0f
 
-private fun buildSampleClip(layer: Json.Obj, recordedMidi: Int): SampleClip? {
-    val file = layer.string("file")?.takeIf { it.isNotEmpty() }
-    val gain = layer.number("gain")?.toFloat()?.takeIf { it.isFinite() && it > 0f }
+private fun buildSampleClip(layer: Json.Obj, recordedMidi: Int): SavedValue<SampleClip> {
+    val file = layer.string("file").valid { it.isNotEmpty() }
+    val gain = layer.number("gain").map { it.toFloat() }.valid { isGain(it) }
     val format = readClipFormat(layer)
-    if (file == null || gain == null || format == null) return null
     val startTrimMs = layer.number("startTrimMs")
     val endTrimMs = layer.number("endTrimMs")
-    val gainDb = layer.number("gainDb")?.toFloat()?.takeIf { it.isFinite() }
-    return if (startTrimMs != null && endTrimMs != null && gainDb != null) {
-        SampleClip(
-            file = file,
-            recordedMidi = recordedMidi,
-            gain = gain,
-            sampleRate = format.sampleRate,
-            bits = format.bits,
-            channels = format.channels,
-            frames = format.frames,
-            startTrimMs = startTrimMs,
-            endTrimMs = endTrimMs,
-            gainDb = gainDb,
-        )
-    } else {
-        null
+    val gainDb = layer.number("gainDb").map { it.toFloat() }.valid { it.isFinite() }
+    return when {
+        file !is Present -> Missing
+        gain !is Present -> Missing
+        format !is Present -> Missing
+        startTrimMs !is Present -> Missing
+        endTrimMs !is Present -> Missing
+        gainDb !is Present -> Missing
+        else ->
+            Present(
+                SampleClip(
+                    file = file.value,
+                    recordedMidi = recordedMidi,
+                    gain = gain.value,
+                    sampleRate = format.value.sampleRate,
+                    bits = format.value.bits,
+                    channels = format.value.channels,
+                    frames = format.value.frames,
+                    startTrimMs = startTrimMs.value,
+                    endTrimMs = endTrimMs.value,
+                    gainDb = gainDb.value,
+                ),
+            )
     }
 }
 
-private fun positiveInt(layer: Json.Obj, key: String): Int? = layer.int(key)?.takeIf { it > 0 }
+private fun readClipFormat(layer: Json.Obj): SavedValue<ClipFormat> {
+    val sampleRate = positiveInt(layer, "sampleRate")
+    val bits = layer.int("bits").valid { it in BITS_CHOICES }
+    val channels = layer.int("channels").valid { it in CHANNEL_CHOICES }
+    val frames = positiveInt(layer, "frames")
+    return when {
+        sampleRate !is Present -> Missing
+        bits !is Present -> Missing
+        channels !is Present -> Missing
+        frames !is Present -> Missing
+        else -> Present(ClipFormat(sampleRate.value, bits.value, channels.value, frames.value))
+    }
+}
+
+private fun positiveInt(layer: Json.Obj, key: String): SavedValue<Int> = layer.int(key).valid { it > 0 }
 
 private fun sameFacts(a: SampleClip, b: SampleClip): Boolean =
     a.recordedMidi == b.recordedMidi &&
@@ -268,13 +283,20 @@ private fun sameFacts(a: SampleClip, b: SampleClip): Boolean =
         a.startTrimMs == b.startTrimMs &&
         a.endTrimMs == b.endTrimMs
 
-private fun Json.Obj.string(key: String): String? = (fields[key] as? Json.Str)?.value
+/** The value when [holds] takes it; Missing when it does not. */
+private inline fun <T> SavedValue<T>.valid(holds: (T) -> Boolean): SavedValue<T> =
+    if (this is Present && holds(this.value)) this else Missing
 
-private fun Json.Obj.number(key: String): Double? = (fields[key] as? Json.Num)?.value?.takeIf { it.isFinite() }
+private fun Json.Obj.string(key: String): SavedValue<String> = (fields[key] as? Json.Str)?.let { Present(it.value) } ?: Missing
 
-/** A whole number that fits an Int; null for a fraction or anything else. */
-private fun Json.Obj.int(key: String): Int? {
-    val value = number(key) ?: return null
-    val whole = value.toInt()
-    return if (value >= Int.MIN_VALUE && value <= Int.MAX_VALUE && whole.toDouble() == value) whole else null
-}
+private fun Json.Obj.bool(key: String): SavedValue<Boolean> = (fields[key] as? Json.Bool)?.let { Present(it.value) } ?: Missing
+
+private fun Json.Obj.array(key: String): SavedValue<List<Json>> = (fields[key] as? Json.Arr)?.let { Present(it.items) } ?: Missing
+
+/** A finite number. */
+private fun Json.Obj.number(key: String): SavedValue<Double> =
+    ((fields[key] as? Json.Num)?.let { Present(it.value) } ?: Missing).valid { it.isFinite() }
+
+/** A whole number that fits an Int: no fraction and no value past its range. */
+private fun Json.Obj.int(key: String): SavedValue<Int> =
+    number(key).valid { it >= Int.MIN_VALUE && it <= Int.MAX_VALUE && it.toInt().toDouble() == it }.map { it.toInt() }

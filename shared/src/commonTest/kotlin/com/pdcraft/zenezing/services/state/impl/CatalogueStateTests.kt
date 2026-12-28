@@ -24,9 +24,9 @@ class CatalogueStateTests {
     fun Catalogue_StartStateFromDefaults() {
         val start = State.initial(rows)
         for (effect in Effect.entries) assertEquals(effect == Effect.OutputEq, isEffectOn(start, effect), effect.name)
-        assertEquals(6f, start.base(ParameterCatalogue.find(rows, "eq.out.treble")!!))
-        assertEquals(0f, start.base(ParameterCatalogue.find(rows, "output.lowcut")!!))
-        assertEquals(2f, start.base(ParameterCatalogue.find(rows, "output.limiter")!!))
+        assertEquals(6f, start.base(ParameterCatalogue.idOf(rows, "eq.out.treble")))
+        assertEquals(0f, start.base(ParameterCatalogue.idOf(rows, "output.lowcut")))
+        assertEquals(2f, start.base(ParameterCatalogue.idOf(rows, "output.limiter")))
         assertEquals(false, anyAwayFromOff(start, Effect.Input))
         for (index in rows.indices) assertEquals(rows[index].default, start.base(ParameterId(index)), rows[index].key)
     }
@@ -36,8 +36,8 @@ class CatalogueStateTests {
     fun HitVolume_PacksTheVolumeRows() {
         val store = testStore(rows)
         assertEquals(ParameterCatalogue.defaultHitVolumeDb, hitVolumeDb(store.state.value))
-        store.set(ParameterCatalogue.find(rows, "input.volume_min")!!.index, -40f)
-        store.set(ParameterCatalogue.find(rows, "input.volume_max")!!.index, -2f)
+        store.set(ParameterCatalogue.idOf(rows, "input.volume_min").index, -40f)
+        store.set(ParameterCatalogue.idOf(rows, "input.volume_max").index, -2f)
         val packed = hitVolumeDb(store.state.value)
         assertEquals(HitStrength.packDbRange(minDb = -40f, maxDb = -2f), packed)
         assertEquals(dbToLinear(-40f), HitStrength.gain(HitStrength.MIN, packed), 1e-6f)
@@ -49,8 +49,8 @@ class CatalogueStateTests {
     @Test
     fun Reverb_OnOffUsesMix() {
         val store = testStore(rows)
-        val mix = ParameterCatalogue.find(rows, "reverb.mix")!!.index
-        val freeze = ParameterCatalogue.find(rows, "reverb.freeze")!!.index
+        val mix = ParameterCatalogue.idOf(rows, "reverb.mix").index
+        val freeze = ParameterCatalogue.idOf(rows, "reverb.freeze").index
         assertFalse(isEffectOn(store.state.value, Effect.Reverb))
         store.dispatch(SetEffect(Effect.Reverb, on = true, source = ActionSource.User))
         assertEquals(30f, store.base(mix)) // the first-on value
@@ -66,7 +66,7 @@ class CatalogueStateTests {
 
     @Test
     fun Shimmer_OnOffUsesAmount() {
-        val id = ParameterCatalogue.find(rows, "shimmer.amount")!!.index
+        val id = ParameterCatalogue.idOf(rows, "shimmer.amount").index
         val store = testStore(rows)
         assertFalse(isEffectOn(store.state.value, Effect.Shimmer))
         store.dispatch(SetEffect(Effect.Shimmer, on = true, source = ActionSource.User))

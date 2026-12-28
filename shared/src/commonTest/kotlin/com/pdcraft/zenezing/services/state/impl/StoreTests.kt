@@ -1,7 +1,9 @@
 package com.pdcraft.zenezing.services.state.impl
 
 import com.pdcraft.zenezing.domain.catalogue.DelayMode
+import com.pdcraft.zenezing.domain.catalogue.FoundRow
 import com.pdcraft.zenezing.domain.catalogue.RowSaved
+import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
 import com.pdcraft.zenezing.services.state.api.ChangeSubscriber
@@ -38,7 +40,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotSame
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -47,8 +48,8 @@ class StoreTests {
     private val testRows = listOf(
         ParameterRow(
             key = "test.mix", default = 50f, min = 0f, max = 100f, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Delay, main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f,
-            firstOn = 30f,
+            scope = ParameterScope.Master, effect = Effect.Delay, main = true, saved = RowSaved.Sound, modulatable = true,
+            switch = RowSwitch.OffAt(0f, firstOn = 30f),
         ),
         ParameterRow(
             key = "test.fixed", default = 0f, min = -12f, max = 12f, unit = ParameterUnit.Db, curve = ParameterCurve.Linear,
@@ -255,7 +256,7 @@ class StoreTests {
         store.dispatch(PresetsLoaded(FactoryPresets.defaultLibrary(), FactoryPresets.defaultLibrary()))
         store.dispatch(SetTheme(ThemeMode.Dark, ActionSource.User))
         store.dispatch(SetTranspose(1, ActionSource.User))
-        val volume = ParameterCatalogue.find(ParameterCatalogue.rows, "master.volume")!!
+        val volume = ParameterCatalogue.idOf(ParameterCatalogue.rows, "master.volume")
         store.dispatch(SetParameter(volume, -10f, ActionSource.User))
         store.flush()
         assertTrue(volume.index in after.ids)
@@ -280,6 +281,41 @@ class StoreTests {
         store.flushAudio()
         assertEquals(listOf("pitch"), failures.map { it.message })
         assertFalse(store.isAudioDirty)
+    }
+
+    @Test
+    fun FlushAudio_LeavesAPhoneRowsSettingsCall_ForTheScheduledFlush() {
+        var settingsCalls = 0
+        store.subscribe(
+            object : ChangeSubscriber {
+                override fun onParameterChanged(id: ParameterId, state: State) = Unit
+
+                override fun onBankChanged(state: State) = Unit
+
+                override fun onSettingsChanged(state: State) {
+                    settingsCalls++
+                }
+            },
+        )
+        store.set(CUTOFF, 900f)
+        assertEquals(1, scheduler.requests)
+        store.flushAudio()
+        assertEquals(listOf(CUTOFF), events.ids)
+        assertEquals(0, settingsCalls)
+        assertFalse(store.isAudioDirty)
+        assertTrue(store.isDirty)
+        // The flush asked for is still to come, so a change until then asks for no other.
+        store.set(MIX, 60f)
+        assertEquals(1, scheduler.requests)
+        store.flush()
+        assertEquals(listOf(CUTOFF, MIX), events.ids)
+        assertEquals(1, settingsCalls)
+        assertFalse(store.isDirty)
+        // A Sound's row alone is no settings change.
+        store.set(MIX, 70f)
+        store.flush()
+        assertEquals(2, scheduler.requests)
+        assertEquals(1, settingsCalls)
     }
 
     /** Throws on every call, naming its kind. */
@@ -368,8 +404,8 @@ class StoreTests {
     fun Catalogue_ProductionRowsAreValid() {
         assertEquals(emptyList(), catalogueProblems(ParameterCatalogue.rows))
         assertEquals(emptyList(), catalogueProblems(testRows))
-        assertEquals(CUTOFF, ParameterCatalogue.find(testRows, "test.cutoff")?.index)
-        assertNull(ParameterCatalogue.find(ParameterCatalogue.rows, "test.cutoff")) // test rows never reach production
+        assertEquals(FoundRow.At(ParameterId(CUTOFF)), ParameterCatalogue.find(testRows, "test.cutoff"))
+        assertEquals(FoundRow.None, ParameterCatalogue.find(ParameterCatalogue.rows, "test.cutoff")) // test rows never reach production
     }
 
     @Test
@@ -382,14 +418,14 @@ class StoreTests {
         val bad = listOf(
             row("dup", 5f, 0f, -1f).copy(curve = ParameterCurve.Exponential), // min ≥ max, exponential min ≤ 0
             row("dup", 50f, 0f, 10f), // duplicate key, default out of range
-            row("main", 0f, 0f, 10f).copy(main = true, neutral = 0f, firstOn = 20f), // first-on out of range
-            row("off", 0f, 0f, 10f).copy(neutral = -1f), // off value out of range
+            row("main", 0f, 0f, 10f).copy(main = true, switch = RowSwitch.OffAt(0f, firstOn = 20f)), // first-on out of range
+            row("off", 0f, 0f, 10f).copy(switch = RowSwitch.OffAt(-1f)), // off value out of range
             row("choice", 0f, 0f, 2f).copy(unit = ParameterUnit.Choice, choices = DelayMode.entries), // choice keys ≠ range
             row("header", 0f, 0f, 10f).copy(main = true), // main row without an off value on a card with a switch
             row("gate", 0f, 0f, 10f).copy(gate = true), // gate without an off value and a first-on value
             row("nan", Float.NaN, 0f, 10f),
             row("endless", 0f, 0f, Float.POSITIVE_INFINITY),
-            row("nanSwitch", 0f, 0f, 10f).copy(neutral = Float.NaN, firstOn = Float.NaN),
+            row("nanSwitch", 0f, 0f, 10f).copy(switch = RowSwitch.OffAt(Float.NaN, firstOn = Float.NaN)),
             row("nanMacro", 0f, 0f, 10f).copy(macro = MacroLink(Macro.Space, MacroSweep.Raise, amount = Float.NaN)),
             row("between", 0.5f, 0f, 1f).copy(unit = ParameterUnit.Choice, choices = DelayMode.entries.take(2)), // no option's index
         )
@@ -440,17 +476,20 @@ class StoreTests {
         if (row.curve == ParameterCurve.Exponential && !(row.min > 0f)) {
             problems.add("$key: exponential needs min > 0")
         }
-        if (row.macro?.let { it.amount in 0f..1f } == false) problems.add("$key: macro amount out of 0..1")
+        val link = row.macro
+        if (link is MacroLink && link.amount !in 0f..1f) problems.add("$key: macro amount out of 0..1")
     }
 
     private fun checkSwitchAndChoices(row: ParameterRow, rows: List<ParameterRow>, problems: MutableList<String>) {
         val key = row.key
-        val neutral = row.neutral
-        val firstOn = row.firstOn
-        if (neutral != null && !row.isValue(neutral)) problems.add("$key: off value is no value of the row")
-        if (firstOn != null && !row.isValue(firstOn)) problems.add("$key: first-on value is no value of the row")
-        val switchable = rows.any { it.effect == row.effect && it.neutral != null }
-        if (requiresNeutralAndFirstOn(row, switchable) && (neutral == null || firstOn == null)) {
+        val switch = row.switch
+        val hasFirstOn = switch is RowSwitch.OffAt && switch.firstOn != switch.neutral
+        if (switch is RowSwitch.OffAt) {
+            if (!row.isValue(switch.neutral)) problems.add("$key: off value is no value of the row")
+            if (hasFirstOn && !row.isValue(switch.firstOn)) problems.add("$key: first-on value is no value of the row")
+        }
+        val switchable = rows.any { it.effect == row.effect && it.switch is RowSwitch.OffAt }
+        if (requiresNeutralAndFirstOn(row, switchable) && !hasFirstOn) {
             problems.add("$key: needs an off value and a first-on value")
         }
         if (row.unit == ParameterUnit.Choice && !(row.min == 0f && row.choices.size.toFloat() == row.max - row.min + 1f)) {

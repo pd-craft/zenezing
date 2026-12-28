@@ -83,8 +83,13 @@ void zenezing_clip_free(zenezing_clip* clip);
 // ZENEZING_OUTPUT_EXTRAS_CAPACITY). NULL on bad input.
 zenezing_output* zenezing_output_create(zenezing_engine* engine, int32_t buffer_bursts, bool performance_hint, bool avoid_cpu0,
                                         const char* extras);
-// Main thread only. Opens and starts the stream (a no-op when it runs); false when it did not open or start (logged).
+// Main thread only. Opens and starts the stream (a no-op when it runs); false when it did not open or start (logged). Every
+// open, a reopen included, drops the notes queued while no stream ran and applies the rest of the queue.
 bool zenezing_output_start(zenezing_output* output);
+// Main thread only. For a started output: opens the stream as zenezing_output_start does when its reopen failed, and the voices
+// that rang then fade out; false when it did not open (logged). Never waits: true, and nothing done, while the stream runs or
+// a reopen is under way.
+bool zenezing_output_resume(zenezing_output* output);
 // Main thread only. Stops and closes the stream; voices and clips stay in the engine.
 void zenezing_output_stop(zenezing_output* output);
 // Main thread only. Asks again for the audio thread's cores (`avoid_cpu0` above), which the system wipes when the app changes

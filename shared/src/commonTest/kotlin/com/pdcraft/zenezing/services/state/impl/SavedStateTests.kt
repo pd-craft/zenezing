@@ -15,7 +15,6 @@ import com.pdcraft.zenezing.services.state.api.stateFileOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @Suppress("FunctionName")
@@ -26,17 +25,16 @@ class SavedStateTests {
 
     private fun textOf(file: StateFile): String = StateFileCodec.encode(file, rows, factory).decodeToString()
 
-    private fun saved(state: State): String = textOf(stateFileOf(state)!!)
+    private fun saved(state: State): String = textOf(stateFileOf(state, state.loadedSounds().library))
 
     private fun State.then(action: Action): State = assertIs<Result.Applied>(reduce(this, action)).state
 
     private fun edit(value: Float) =
-        SetParameter(ParameterCatalogue.find(rows, "reverb.mix")!!, value, ActionSource.User)
+        SetParameter(ParameterCatalogue.idOf(rows, "reverb.mix"), value, ActionSource.User)
 
     // The playing Sound is captured with every row; the factory file holds only some.
     @Test
     fun LoadedFactory_SavesNoSound_WhicheverSoundPlays() {
-        assertNull(stateFileOf(State.initial(rows)))
         val loaded = State.initial(rows).then(PresetsLoaded(factory, factory))
         assertEquals(defaults, saved(loaded))
         for (sound in factory.presets.drop(1)) {

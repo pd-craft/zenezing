@@ -11,6 +11,7 @@ import com.pdcraft.zenezing.services.state.api.DuplicatePreset
 import com.pdcraft.zenezing.services.state.api.GestureEnded
 import com.pdcraft.zenezing.services.state.api.GestureMoved
 import com.pdcraft.zenezing.services.state.api.GestureStarted
+import com.pdcraft.zenezing.services.state.api.GestureStopped
 import com.pdcraft.zenezing.services.state.api.GestureTick
 import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.PadHit
@@ -130,7 +131,8 @@ internal fun actionTarget(action: Action, rows: List<ParameterRow>): String =
         is SetMacroStrength -> "SetMacroStrength ${action.effect.name}"
         is GestureStarted -> "GestureStarted ${action.pointerId}"
         is GestureMoved -> "GestureMoved ${action.pointerId}"
-        is GestureEnded -> "GestureEnded ${action.pointerId ?: "any"}"
+        is GestureEnded -> "GestureEnded ${action.pointerId}"
+        is GestureStopped -> "GestureEnded any"
         is GestureTick -> "GestureTick"
     }
 

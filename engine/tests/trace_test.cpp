@@ -293,5 +293,80 @@ TEST(Trace, WriterAudioAndMainThreads) {
     EXPECT_GE(capture.lines("I1").size(), 1u);
 }
 
+// A note dropped because no stream ran gets its N1 line as soon as the next stream opens, not after the note expiry.
+TEST(Trace, ANoteDroppedAtAnOpenIsWrittenAtOnce) {
+    std::unique_ptr<Engine> engine = make_engine();
+    load_tone(*engine);
+    Capture capture;
+    trace::Tracer tracer(*engine, Capture::sink, &capture, /*run_writer=*/false);
+    engine->set_trace(&tracer);
+    ASSERT_TRUE(engine->note_on(5, 0, 0.5f, trace::now_ns()));
+    int64_t now = now_us();
+    tracer.tick(now);
+    EXPECT_TRUE(capture.lines("N1").empty());
+    engine->apply_queued_without_notes();
+    // The same time again: nothing expires.
+    tracer.tick(now);
+    tracer.tick(now);
+    std::vector<std::string> n1 = capture.lines("N1");
+    ASSERT_EQ(n1.size(), 1u);
+    std::vector<std::string> f = fields(n1[0]);
+    EXPECT_EQ(f[3], "5");
+    EXPECT_EQ(f[4], "0");
+    EXPECT_EQ(f[5], "lost");
+    engine->set_trace(nullptr);
+}
+
+// A stream that closes and is opened again by another thread while the main thread goes on hitting: the queues and the
+// trace pass from one audio thread to the opening thread and on to the next audio thread (ThreadSanitizer in host-tsan),
+// and every note gets its one N1 line.
+TEST(Trace, TheOpeningThreadTakesTheQueuesOver) {
+    std::unique_ptr<Engine> engine = make_engine();
+    load_tone(*engine);
+    Capture capture;
+    auto tracer = std::make_unique<trace::Tracer>(*engine, Capture::sink, &capture, /*run_writer=*/true);
+    engine->set_trace(tracer.get());
+    int32_t notes = 0;
+    auto hit = [&](int32_t count) {
+        for (int32_t i = 0; i < count; i++) {
+            ASSERT_TRUE(engine->note_on(notes % chain::kPadCount, 0, 0.5f, trace::now_ns()));
+            notes++;
+        }
+    };
+    auto stream = [&] {
+        std::atomic<bool> done{false};
+        std::thread audio([&] {
+            std::vector<float> out(kCallbackFrames * 2);
+            tracer->stream_started();
+            while (!done.load(std::memory_order_acquire)) {
+                engine->render(out.data(), kCallbackFrames, 2);
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+            }
+            engine->render(out.data(), kCallbackFrames, 2);
+        });
+        hit(40);
+        done.store(true, std::memory_order_release);
+        audio.join();
+    };
+    stream();
+    EXPECT_EQ(engine->dropped_notes(), 0);
+    constexpr int32_t kClosedHits = 20;
+    hit(kClosedHits);
+    std::thread opener([&] { engine->apply_queued_without_notes(); });
+    hit(kClosedHits);
+    opener.join();
+    EXPECT_GE(engine->dropped_notes(), kClosedHits);
+    stream();
+    std::this_thread::sleep_for(std::chrono::milliseconds(3 * trace::kWriterTickUs / 1000));
+    engine->set_trace(nullptr);
+    int64_t dropped = engine->dropped_notes();
+    tracer.reset();
+    int64_t lost = 0;
+    for (const std::string& line : capture.lines("N1"))
+        if (fields(line)[5] == "lost") lost++;
+    EXPECT_EQ(lost, dropped);
+    EXPECT_EQ(capture.lines("N1").size(), static_cast<size_t>(notes));
+}
+
 }  // namespace
 }  // namespace zenezing

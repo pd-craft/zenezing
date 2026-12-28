@@ -18,16 +18,15 @@ import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RenamePreset
 import com.pdcraft.zenezing.services.state.api.ResetPreset
 import com.pdcraft.zenezing.services.state.api.SelectPreset
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
-import com.pdcraft.zenezing.services.state.api.canResetAllSounds
 import com.pdcraft.zenezing.services.state.api.captureActivePreset
-import com.pdcraft.zenezing.services.state.api.resettablePlayingSound
 
 /** Increments [PresetState.dirtyRevision] only for user edits once a preset library is loaded. */
 internal fun dirtyPresetOnUserEdit(state: State, source: ActionSource): PresetState {
     val presets = state.presets
-    return if (source == ActionSource.User && presets.library != null) {
+    return if (source == ActionSource.User && presets.sounds is Sounds.Loaded) {
         presets.copy(dirtyRevision = presets.dirtyRevision + 1L)
     } else {
         presets
@@ -36,86 +35,82 @@ internal fun dirtyPresetOnUserEdit(state: State, source: ActionSource): PresetSt
 
 /** Puts [bank] into the playing Sound in the library, so a [PresetName.Factory] name follows it at once. */
 internal fun withActiveBank(presets: PresetState, bank: BankId): PresetState {
-    val lib = presets.library ?: return presets
-    return presets.copy(library = lib.copy(presets = lib.presets.map { if (it.id == lib.activeId) it.copy(bank = bank) else it }))
+    val sounds = presets.sounds
+    if (sounds !is Sounds.Loaded) return presets
+    val lib = sounds.library
+    val withBank = lib.copy(presets = lib.presets.map { if (it.id == lib.activeId) it.copy(bank = bank) else it })
+    return presets.copy(sounds = sounds.copy(library = withBank))
 }
 
 internal fun reducePresetsLoaded(state: State, action: PresetsLoaded): Result {
     val library = withinCatalogue(action.library, state.rows)
-    val nextPresets =
-        PresetState(library = library, dirtyRevision = 0L, switchRevision = 0L, factory = withinCatalogue(action.factory, state.rows))
+    val sounds = Sounds.Loaded(library, factory = withinCatalogue(action.factory, state.rows))
+    val nextPresets = PresetState(sounds, dirtyRevision = 0L, switchRevision = 0L)
     return Result.Applied(applyPresetDocument(state, library.activePreset(), nextPresets))
 }
 
 internal fun reduceStateImported(state: State, action: StateImported): Result {
     if (!areFinite(action.phoneRows)) return Result.Rejected
-    val library = withinCatalogue(action.library, state.rows)
-    val nextPresets =
-        state.presets.copy(
-            library = library,
-            dirtyRevision = state.presets.dirtyRevision + 1L,
-            switchRevision = state.presets.switchRevision + 1L,
-        )
-    val withLibrary = applyPresetDocument(state, library.activePreset(), nextPresets)
-    return Result.Applied(withLoadedSettings(withLibrary, action.settings, action.phoneRows))
-}
-
-internal fun reduceSelectPreset(state: State, action: SelectPreset): Result {
-    val currentLib = state.presets.library
-    val capturedLib = if (currentLib != null && action.id != currentLib.activeId) captureActivePreset(state) else null
-    val target = capturedLib?.presets?.firstOrNull { it.id == action.id }
-    return if (capturedLib == null || target == null) {
-        Result.NoChange
-    } else {
-        val switchedLib = capturedLib.copy(activeId = target.id)
+    return ifLoaded(state) { sounds ->
+        val library = withinCatalogue(action.library, state.rows)
         val nextPresets =
             state.presets.copy(
-                library = switchedLib,
+                sounds = sounds.copy(library = library),
+                dirtyRevision = state.presets.dirtyRevision + 1L,
                 switchRevision = state.presets.switchRevision + 1L,
             )
-        Result.Applied(applyPresetDocument(state, target, nextPresets))
+        val withLibrary = applyPresetDocument(state, library.activePreset(), nextPresets)
+        Result.Applied(withLoadedSettings(withLibrary, action.settings, action.phoneRows))
     }
 }
 
-internal fun reduceResetPreset(state: State, action: ResetPreset): Result {
-    val lib = state.presets.library
-    val factoryDoc = state.presets.factory?.presets?.firstOrNull { it.id == action.id }
-    if (lib == null || factoryDoc == null || resettablePlayingSound(state)?.id != action.id) return Result.NoChange
+internal fun reduceSelectPreset(state: State, sounds: Sounds.Loaded, action: SelectPreset): Result {
+    val lib = sounds.library
+    if (action.id == lib.activeId || lib.presets.none { it.id == action.id }) return Result.NoChange
+    val switchedLib = captureActivePreset(state, lib).copy(activeId = action.id)
+    val nextPresets =
+        state.presets.copy(
+            sounds = sounds.copy(library = switchedLib),
+            switchRevision = state.presets.switchRevision + 1L,
+        )
+    return Result.Applied(applyPresetDocument(state, switchedLib.activePreset(), nextPresets))
+}
+
+internal fun reduceResetPreset(state: State, sounds: Sounds.Loaded, action: ResetPreset): Result {
+    val lib = sounds.library
+    val factoryDoc = sounds.factory.presets.firstOrNull { it.id == action.id }
+    if (factoryDoc == null || action.id != lib.activeId) return Result.NoChange
     // The factory Sound may bring a pin back whose place another Sound took.
     val nextLib = lib.copy(presets = withinPinLimit(lib.presets.map { if (it.id == action.id) factoryDoc else it }))
     val nextPresets =
         state.presets.copy(
-            library = nextLib,
+            sounds = sounds.copy(library = nextLib),
             dirtyRevision = state.presets.dirtyRevision + 1L,
             switchRevision = state.presets.switchRevision + 1L,
         )
     return Result.Applied(applyPresetDocument(state, factoryDoc, nextPresets))
 }
 
-internal fun reduceResetAllPresets(state: State): Result {
-    val lib = state.presets.library
-    val factory = state.presets.factory
-    if (lib == null || factory == null || !canResetAllSounds(state)) return Result.NoChange
+internal fun reduceResetAllPresets(state: State, sounds: Sounds.Loaded): Result {
     val nextPresets =
         state.presets.copy(
-            library = factory,
+            sounds = sounds.copy(library = sounds.factory),
             dirtyRevision = state.presets.dirtyRevision + 1L,
             switchRevision = state.presets.switchRevision + 1L,
         )
-    return Result.Applied(applyPresetDocument(state, factory.activePreset(), nextPresets))
+    return Result.Applied(applyPresetDocument(state, sounds.factory.activePreset(), nextPresets))
 }
 
 /** An import of what a start without a file gets, on the bare Stage; the demo stops here, since that Stage alone would let it play on. */
-internal fun reduceResetToFactory(state: State): Result {
-    val factory = state.presets.factory ?: return Result.NoChange
-    val start = StateFileCodec.defaults(state.rows, factory)
+internal fun reduceResetToFactory(state: State, sounds: Sounds.Loaded): Result {
+    val start = StateFileCodec.defaults(state.rows, sounds.factory)
     val bareStage = state.withDemoPlaying(demoPlaying = false, layers = emptyList(), playView = PlayView.Stage)
     return reduceStateImported(bareStage, StateImported(start.settings, start.phoneRows, start.library))
 }
 
-internal fun reduceRenamePreset(state: State, action: RenamePreset): Result {
-    val lib = state.presets.library
-    val target = lib?.presets?.firstOrNull { it.id == action.id }
+internal fun reduceRenamePreset(state: State, sounds: Sounds.Loaded, action: RenamePreset): Result {
+    val lib = sounds.library
+    val target = lib.presets.firstOrNull { it.id == action.id }
     val newName = clampPresetName(action.newName).takeIf { it.isNotEmpty() }?.let(PresetName::Typed)
     return if (target == null || newName == null || target.name == newName) {
         Result.NoChange
@@ -124,7 +119,7 @@ internal fun reduceRenamePreset(state: State, action: RenamePreset): Result {
         Result.Applied(
             state.withPresets(
                 state.presets.copy(
-                    library = lib.copy(presets = updated),
+                    sounds = sounds.copy(library = lib.copy(presets = updated)),
                     dirtyRevision = state.presets.dirtyRevision + 1L,
                 ),
             ),
@@ -132,10 +127,10 @@ internal fun reduceRenamePreset(state: State, action: RenamePreset): Result {
     }
 }
 
-internal fun reduceDuplicatePreset(state: State, action: DuplicatePreset): Result {
-    val capturedLib = captureActivePreset(state)
-    val sourceIndex = capturedLib?.presets?.indexOfFirst { it.id == action.sourceId } ?: -1
-    return if (capturedLib == null || sourceIndex < 0 || capturedLib.presets.any { it.id == action.newId }) {
+internal fun reduceDuplicatePreset(state: State, sounds: Sounds.Loaded, action: DuplicatePreset): Result {
+    val capturedLib = captureActivePreset(state, sounds.library)
+    val sourceIndex = capturedLib.presets.indexOfFirst { it.id == action.sourceId }
+    return if (sourceIndex < 0 || capturedLib.presets.any { it.id == action.newId }) {
         Result.NoChange
     } else {
         val source = capturedLib.presets[sourceIndex]
@@ -152,7 +147,7 @@ internal fun reduceDuplicatePreset(state: State, action: DuplicatePreset): Resul
         Result.Applied(
             state.withPresets(
                 state.presets.copy(
-                    library = capturedLib.copy(presets = nextList),
+                    sounds = sounds.copy(library = capturedLib.copy(presets = nextList)),
                     dirtyRevision = state.presets.dirtyRevision + 1L,
                 ),
             ),
@@ -160,10 +155,10 @@ internal fun reduceDuplicatePreset(state: State, action: DuplicatePreset): Resul
     }
 }
 
-internal fun reduceDeletePreset(state: State, action: DeletePreset): Result {
-    val lib = state.presets.library?.takeUnless { it.presets.size <= 1 }
-    val removeIndex = lib?.presets?.indexOfFirst { it.id == action.id } ?: -1
-    return if (lib == null || removeIndex < 0) {
+internal fun reduceDeletePreset(state: State, sounds: Sounds.Loaded, action: DeletePreset): Result {
+    val lib = sounds.library
+    val removeIndex = lib.presets.indexOfFirst { it.id == action.id }
+    return if (lib.presets.size <= 1 || removeIndex < 0) {
         Result.NoChange
     } else {
         val remaining = lib.presets.filterNot { it.id == action.id }
@@ -171,7 +166,7 @@ internal fun reduceDeletePreset(state: State, action: DeletePreset): Result {
             Result.Applied(
                 state.withPresets(
                     state.presets.copy(
-                        library = lib.copy(presets = remaining),
+                        sounds = sounds.copy(library = lib.copy(presets = remaining)),
                         dirtyRevision = state.presets.dirtyRevision + 1L,
                     ),
                 ),
@@ -181,7 +176,7 @@ internal fun reduceDeletePreset(state: State, action: DeletePreset): Result {
             val nextLib = lib.copy(activeId = nextActive.id, presets = remaining)
             val nextPresets =
                 state.presets.copy(
-                    library = nextLib,
+                    sounds = sounds.copy(library = nextLib),
                     dirtyRevision = state.presets.dirtyRevision + 1L,
                     switchRevision = state.presets.switchRevision + 1L,
                 )
@@ -213,7 +208,7 @@ private fun applyPresetDocument(state: State, doc: PresetDocument, nextPresets: 
         }
     }
     val clearedLastOn = FloatArray(state.rows.size) { Float.NaN }
-    val nextBank = nextBankLoading(state.bank, doc.bank) ?: state.bank
+    val nextBank = nextBankLoading(state.bank, doc.bank)
     return state.withAppliedPreset(
         base = base,
         lastOn = clearedLastOn,

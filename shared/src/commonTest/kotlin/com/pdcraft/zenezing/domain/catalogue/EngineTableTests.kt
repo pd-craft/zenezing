@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class EngineTableTests {
     private val rows = ParameterCatalogue.rows
 
-    private fun row(key: String): ParameterRow = rows[ParameterCatalogue.find(rows, key)!!.index]
+    private fun row(key: String): ParameterRow = rows[ParameterCatalogue.idOf(rows, key).index]
 
     // Each row that drives the engine drives at least one existing engine parameter: a pad row one lane per pad, a master row
     // one lane; no key in the table is missing from the catalogue, and no engine parameter has two rows.

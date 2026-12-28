@@ -28,25 +28,41 @@ sealed interface BankState {
         override val request = RequestId(0)
     }
 
-    /** The loader reads and decodes [bank]. */
-    data class Loading(val bank: BankId, override val request: RequestId) : BankState
+    /** A bank was requested: [bankId] is the one in force. */
+    sealed interface Requested : BankState {
+        val bankId: BankId
+    }
+
+    /** The loader reads and decodes the bank. */
+    data class Loading(override val bankId: BankId, override val request: RequestId) : Requested
 
     /**
      * Decoded and checked; the audio sink hands it to the engine in the pass that applied it (the store flushes a result's pass at once).
      */
-    class Loaded(val bank: BankPayload, override val request: RequestId) : BankState
+    class Loaded(val bank: BankPayload, override val request: RequestId) : Requested {
+        override val bankId: BankId get() = bank.id
+    }
 
     /** In the engine: hits play. */
-    data class Ready(val bank: BankId, override val request: RequestId) : BankState
+    data class Ready(override val bankId: BankId, override val request: RequestId) : Requested
 
     /** Did not load; the engine keeps the bank it had ([State.engineBank]), and hits still play it ([hitsPlay]). */
-    data class Failed(val bank: BankId, val reason: BankFailure, override val request: RequestId) : BankState
+    data class Failed(override val bankId: BankId, val reason: BankFailure, override val request: RequestId) : Requested
+}
+
+/** The bank the engine plays: the last one applied; a pending or failed request leaves it. */
+sealed interface EngineBank {
+    /** Before the first applied bank. */
+    data object None : EngineBank
+
+    /** [definition] is the bank's, as its manifest gives it. */
+    data class Playing(val definition: BankDefinition) : EngineBank
 }
 
 /** Whether a hit plays: the requested bank is ready, or a load failed while the engine still holds a bank. Not while a bank loads. */
 fun hitsPlay(state: State): Boolean =
     when (state.bank) {
         is BankState.Ready -> true
-        is BankState.Failed -> state.engineBank != null
+        is BankState.Failed -> state.engineBank is EngineBank.Playing
         BankState.None, is BankState.Loading, is BankState.Loaded -> false
     }

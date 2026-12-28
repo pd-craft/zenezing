@@ -137,12 +137,13 @@ class SettingsCodecTests {
         val read =
             decoded(
                 """{"look.theme":"neon","look.show_pro":"no","look.animation_hz":120,"festive.form_in_ms":12.5,"play.pad_layout":3,""" +
-                    """"play.velocity_min":1e999,"debug.cpu_readout":null,"future.switch":true,"look.note_labels":true}""",
+                    """"play.velocity_min":1e999,"debug.cpu_readout":null,"future.switch":true,"look.note_labels":true,""" +
+                    """"play.gesture_span":"Long"}""",
                 found,
             )
         assertEquals(Settings(showNoteLabels = true), read)
         fun paths(kind: JsonProblem.Kind): Set<String> = found.filter { it.kind == kind }.map { it.path.removePrefix("settings.") }.toSet()
-        assertEquals(setOf("look.theme", "look.animation_hz", "future.switch"), paths(JsonProblem.Kind.Difference))
+        assertEquals(setOf("look.theme", "look.animation_hz", "future.switch", "play.gesture_span"), paths(JsonProblem.Kind.Difference))
         val damaged = setOf("look.show_pro", "festive.form_in_ms", "play.pad_layout", "play.velocity_min", "debug.cpu_readout")
         assertEquals(damaged, paths(JsonProblem.Kind.Damage))
         assertEquals(emptySet(), paths(JsonProblem.Kind.LeftOut))

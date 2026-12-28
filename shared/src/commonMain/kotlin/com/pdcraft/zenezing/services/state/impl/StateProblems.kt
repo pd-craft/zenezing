@@ -7,32 +7,38 @@ import com.pdcraft.zenezing.domain.catalogue.isValue
 import com.pdcraft.zenezing.domain.gesture.GestureMath
 import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.services.state.api.BankState
+import com.pdcraft.zenezing.services.state.api.EngineBank
 import com.pdcraft.zenezing.services.state.api.GestureState
 import com.pdcraft.zenezing.services.state.api.Lane
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
-import com.pdcraft.zenezing.services.state.api.currentBankId
 import com.pdcraft.zenezing.services.state.api.demoMayPlay
 import com.pdcraft.zenezing.services.state.api.isShownBy
 import kotlin.math.abs
 
+/** What is wrong in [state] that its types let through, one line each; empty when it is valid. Debug builds and tests only. */
+// A slice shared with the start state is skipped below: the start state is valid.
+internal fun stateProblems(state: State): List<String> = stateProblems(state, before = State.initial(state.rows))
+
 /**
- * What is wrong in [state] that its types let through, one line each; empty when it is valid. With [before], the valid state it was made
- * from, only what changed since is checked (by reference). Debug builds and tests only: [Store] runs it on every applied action.
+ * The same for a [state] made from the valid state [before]: only what changed since is checked (by reference). [Store] runs it on every
+ * applied action.
  */
 // A new State field gets its check here, a limit in its type, or a written reason why it needs none (StateProblemsTests asks for one).
-internal fun stateProblems(state: State, before: State? = null): List<String> {
+internal fun stateProblems(state: State, before: State): List<String> {
     val problems = ArrayList<String>()
-    val library = state.presets.library
-    val factory = state.presets.factory
-    val libraryChanged = library !== before?.presets?.library
-    if (before == null || !state.sharesValues(before)) addValueProblems(state, problems)
-    if (state.layers !== before?.layers && state.layers.distinct().size != state.layers.size) {
+    val sounds = state.presets.sounds
+    val soundsChanged = sounds !== before.presets.sounds
+    if (!state.sharesValues(before)) addValueProblems(state, problems)
+    if (state.layers !== before.layers && state.layers.distinct().size != state.layers.size) {
         problems.add("layer open twice: ${state.layers}")
     }
-    if (library != null && libraryChanged) addSoundProblems(library, state.rows, problems)
-    if (factory != null && factory !== before?.presets?.factory) addSoundProblems(factory, state.rows, problems)
-    if (libraryChanged || state.bank !== before?.bank || state.engineBank !== before.engineBank) addBankProblems(state, problems)
-    if (state.gesture !== before?.gesture) addGestureProblems(state.gesture, problems)
+    if (soundsChanged && sounds is Sounds.Loaded) {
+        addSoundProblems(sounds.library, state.rows, problems)
+        addSoundProblems(sounds.factory, state.rows, problems)
+    }
+    if (soundsChanged || state.bank !== before.bank || state.engineBank !== before.engineBank) addBankProblems(state, problems)
+    if (state.gesture !== before.gesture) addGestureProblems(state.gesture, problems)
     addPlayScreenProblems(state, problems)
     return problems
 }
@@ -64,14 +70,20 @@ private fun addSoundProblems(library: PresetLibrary, rows: List<ParameterRow>, p
 
 private fun addBankProblems(state: State, problems: MutableList<String>) {
     val bank = state.bank
-    val inForce = currentBankId(bank)
-    val ofSound = state.presets.library?.activePreset()?.bank
-    val ofEngine = state.engineBank?.id
-    if (ofSound != null && ofSound != inForce) {
-        problems.add("the playing Sound's bank is ${ofSound.value}, in force is ${inForce?.value ?: "none"}")
+    val sounds = state.presets.sounds
+    if (sounds is Sounds.Loaded) {
+        val ofSound = sounds.library.activePreset().bank
+        if (bank !is BankState.Requested || bank.bankId != ofSound) {
+            val inForce = if (bank is BankState.Requested) bank.bankId.value else "none"
+            problems.add("the playing Sound's bank is ${ofSound.value}, in force is $inForce")
+        }
     }
-    if (bank is BankState.Ready && ofEngine != bank.bank) {
-        problems.add("bank ${bank.bank.value} is ready, the engine plays ${ofEngine?.value ?: "none"}")
+    if (bank is BankState.Ready) {
+        val engine = state.engineBank
+        if (engine !is EngineBank.Playing || engine.definition.id != bank.bankId) {
+            val playing = if (engine is EngineBank.Playing) engine.definition.id.value else "none"
+            problems.add("bank ${bank.bankId.value} is ready, the engine plays $playing")
+        }
     }
 }
 

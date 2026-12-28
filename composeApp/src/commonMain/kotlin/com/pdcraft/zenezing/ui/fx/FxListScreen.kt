@@ -9,17 +9,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.EffectChip
+import com.pdcraft.zenezing.domain.catalogue.FoundRow
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
+import com.pdcraft.zenezing.services.state.api.FxCardState
 import com.pdcraft.zenezing.services.state.api.PlayView
+import com.pdcraft.zenezing.services.state.api.SetEffect
+import com.pdcraft.zenezing.services.state.api.SetFineTuneCents
 import com.pdcraft.zenezing.services.state.api.SetGestureSlot
 import com.pdcraft.zenezing.services.state.api.SetMacro
 import com.pdcraft.zenezing.services.state.api.SetMacroStrength
+import com.pdcraft.zenezing.services.state.api.SetOctave
 import com.pdcraft.zenezing.services.state.api.SetParameter
+import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.cardsFor
@@ -82,8 +89,8 @@ internal fun FxList(
 
     val applyChip: (EffectChip) -> Unit = { chip ->
         for ((key, value) in chip.values) {
-            val id = ParameterCatalogue.find(state.rows, key)
-            if (id != null) dispatch(SetParameter(id, value, ActionSource.User))
+            val found = ParameterCatalogue.find(state.rows, key)
+            if (found is FoundRow.At) dispatch(SetParameter(found.id, value, ActionSource.User))
         }
     }
     // A head item's body: under its Pro head, and its Quick tab's open card.
@@ -147,5 +154,40 @@ internal fun FxList(
                 )
             }
         }
+    }
+}
+
+/** The effect's On/Off for its card's switch; null for a card without one. */
+internal fun onToggleOnOf(card: FxCardState, dispatch: (Action) -> Unit): ((Boolean) -> Unit)? =
+    if (card.hasSwitch) {
+        { on ->
+            val effect = card.id.effect
+            if (effect is Effect) dispatch(SetEffect(effect, on, ActionSource.User))
+        }
+    } else {
+        null
+    }
+
+/** A card's body model with the user's actions; both roots call it. */
+@Composable
+internal fun rememberCardBody(card: FxCardState, dispatch: (Action) -> Unit): FxCardBodyModel {
+    // Not remembered by the card: it is new at every step of a slider, and a new callback would recompose the rows that did not move.
+    val onSetParameter: (ParameterId, Float) -> Unit =
+        remember(dispatch) { { id, value -> dispatch(SetParameter(id, value, ActionSource.User)) } }
+    val onTranspose: (Int) -> Unit = remember(dispatch) { { dispatch(SetTranspose(it, ActionSource.User)) } }
+    val onOctave: (Int) -> Unit = remember(dispatch) { { dispatch(SetOctave(it, ActionSource.User)) } }
+    val onFineTuneCents: (Int) -> Unit = remember(dispatch) { { dispatch(SetFineTuneCents(it, ActionSource.User)) } }
+    return remember(card, dispatch) {
+        FxCardBodyModel(
+            cardId = card.id,
+            rowIds = card.rowIds,
+            resting = card.resting,
+            chips = card.chips,
+            pickedChipIndex = card.pickedChipIndex,
+            onSetParameter = onSetParameter,
+            onTranspose = onTranspose,
+            onOctave = onOctave,
+            onFineTuneCents = onFineTuneCents,
+        )
     }
 }

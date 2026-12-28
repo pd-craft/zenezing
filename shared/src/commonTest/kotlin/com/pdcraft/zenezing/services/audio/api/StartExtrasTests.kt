@@ -26,14 +26,14 @@ class StartExtrasTests {
     fun StartExtras_GivenValuesWin() {
         val parse =
             StartExtras.parse(
-                subBlockFrames = 96,
-                bufferBursts = 4,
-                trace = false,
-                effectTest = "Reverb",
-                effectsBypassed = true,
-                performanceHint = "on",
-                avoidCpu0 = "off",
-                padLayout = "harmonic_full",
+                subBlockFrames = StartExtra.Given(96),
+                bufferBursts = StartExtra.Given(4),
+                trace = StartExtra.Given(false),
+                effectTest = StartExtra.Given("Reverb"),
+                effectsBypassed = StartExtra.Given(true),
+                performanceHint = StartExtra.Given("on"),
+                avoidCpu0 = StartExtra.Given("off"),
+                padLayout = StartExtra.Given("harmonic_full"),
             )
         val expected =
             StartExtras(
@@ -44,34 +44,34 @@ class StartExtrasTests {
                 effectsBypassed = true,
                 performanceHint = true,
                 avoidCpu0 = false,
-                padLayout = PadLayoutMode.HarmonicFull,
+                padLayout = StartExtra.Given(PadLayoutMode.HarmonicFull),
             )
         assertEquals(expected, parse.extras)
         assertEquals(
             "subBlock=96;bursts=4;trace=0;effectTest=Reverb;bypass=1;perfHint=1;avoidCpu0=0;padLayout=harmonic_full",
             parse.extras.describe(),
         )
-        assertEquals(EffectTest.Every, parseOnly(effectTest = "all").extras.effectTest)
+        assertEquals(EffectTest.Every, parseOnly(effectTest = StartExtra.Given("all")).extras.effectTest)
     }
 
     @Test
     fun StartExtras_AValueOutsideItsChoicesKeepsTheDefaultAndIsNamed() {
         val parse =
             StartExtras.parse(
-                subBlockFrames = 64,
-                bufferBursts = 3,
-                trace = null,
-                effectTest = "Flanger",
-                effectsBypassed = null,
-                performanceHint = null,
+                subBlockFrames = StartExtra.Given(64),
+                bufferBursts = StartExtra.Given(3),
+                trace = StartExtra.Absent,
+                effectTest = StartExtra.Given("Flanger"),
+                effectsBypassed = StartExtra.Absent,
+                performanceHint = StartExtra.Absent,
             )
         assertEquals(StartExtras.DIAGNOSTICS, parse.extras)
-        assertEquals(setOf(StartExtras.KEY_SUB_BLOCK, StartExtras.KEY_BURSTS, StartExtras.KEY_EFFECT_TEST), parse.rejectedKeys.toSet())
+        assertEquals(listOf(StartExtras.KEY_SUB_BLOCK, StartExtras.KEY_BURSTS, StartExtras.KEY_EFFECT_TEST), parse.rejectedKeys)
     }
 
     @Test
     fun StartExtras_PerformanceHintIsOnOnlyForItsOnValue() {
-        fun hint(value: String) = parseOnly(performanceHint = value)
+        fun hint(value: String) = parseOnly(performanceHint = StartExtra.Given(value))
 
         assertEquals(true, hint("on").extras.performanceHint)
         assertEquals(emptyList(), hint("on").rejectedKeys)
@@ -86,7 +86,7 @@ class StartExtrasTests {
 
     @Test
     fun StartExtras_AvoidCpu0IsOnUnlessItsOffValueIsGiven() {
-        fun avoid(value: String?) = parseOnly(avoidCpu0 = value)
+        fun avoid(value: String) = parseOnly(avoidCpu0 = StartExtra.Given(value))
 
         assertEquals("avoidCpu0", StartExtras.KEY_AVOID_CPU0)
         assertEquals(true, StartExtras.DIAGNOSTICS.avoidCpu0)
@@ -117,72 +117,118 @@ class StartExtrasTests {
     fun StartExtras_AFlagOfAnotherTypeKeepsTheDefaultAndIsNamed() {
         val parse =
             StartExtras.parse(
-                subBlockFrames = null,
-                bufferBursts = null,
-                trace = null,
-                effectTest = null,
-                effectsBypassed = null,
-                performanceHint = null,
+                subBlockFrames = StartExtra.Absent,
+                bufferBursts = StartExtra.Absent,
+                trace = StartExtra.Absent,
+                effectTest = StartExtra.Absent,
+                effectsBypassed = StartExtra.Absent,
+                performanceHint = StartExtra.Absent,
                 wrongTypeKeys = listOf(StartExtras.KEY_TRACE, StartExtras.KEY_BYPASS),
             )
         assertEquals(StartExtras.DIAGNOSTICS, parse.extras)
         assertEquals(setOf(StartExtras.KEY_TRACE, StartExtras.KEY_BYPASS), parse.rejectedKeys.toSet())
     }
 
+    // The app logs the keys as they come: the flags of another type first, then the refused values, a key found both ways twice.
+    @Test
+    fun RejectedKeys_WrongTypesFirst_ThenEveryRefusedValueInParseOrder_DuplicatesKept() {
+        val bad = StartExtra.Given("?")
+        val parse =
+            StartExtras.parse(
+                subBlockFrames = StartExtra.Given(0),
+                bufferBursts = StartExtra.Given(0),
+                trace = StartExtra.Absent,
+                effectTest = bad,
+                effectsBypassed = StartExtra.Absent,
+                performanceHint = bad,
+                avoidCpu0 = bad,
+                padLayout = bad,
+                padShape = bad,
+                animationHz = StartExtra.Given(0),
+                sparkles = bad,
+                slideEffect = bad,
+                wrongTypeKeys = listOf("trace", "bursts"),
+            )
+        assertEquals(StartExtras.DIAGNOSTICS, parse.extras)
+        assertEquals(
+            listOf("trace", "bursts", "subBlock", "bursts", "effectTest", "perfHint", "avoidCpu0") +
+                listOf("padLayout", "padShape", "animHz", "sparkles", "slideEffect"),
+            parse.rejectedKeys,
+        )
+    }
+
     @Test
     fun PadLayout_AWireKeySetsIt_AnUnknownOneIsRefused_NoneKeepsTheSaved() {
-        assertEquals(PadLayoutMode.WickiFull, parseOnly(padLayout = "wicki_full").extras.padLayout)
-        val unknown = parseOnly(padLayout = "hex")
-        assertEquals(null, unknown.extras.padLayout)
-        assertEquals(listOf(StartExtras.KEY_PAD_LAYOUT), unknown.rejectedKeys)
-        assertEquals(null, parseOnly().extras.padLayout)
-        assertTrue(parseOnly(padLayout = "grid_3x3").extras.describe().endsWith(";padLayout=grid_3x3"))
+        assertEquals(
+            StartExtra.Given(PadLayoutMode.WickiFull),
+            parseOnly(padLayout = StartExtra.Given("wicki_full")).extras.padLayout,
+        )
+        // A wire key in other letters is unknown too.
+        for (key in listOf("hex", "Wicki_Full")) {
+            val unknown = parseOnly(padLayout = StartExtra.Given(key))
+            assertEquals(StartExtra.Absent, unknown.extras.padLayout)
+            assertEquals(listOf(StartExtras.KEY_PAD_LAYOUT), unknown.rejectedKeys)
+        }
+        assertEquals(StartExtra.Absent, parseOnly().extras.padLayout)
+        assertTrue(parseOnly(padLayout = StartExtra.Given("grid_3x3")).extras.describe().endsWith(";padLayout=grid_3x3"))
         assertTrue(StartExtras.DIAGNOSTICS.describe().endsWith(";padLayout=kept"))
     }
 
     @Test
     fun PadShape_AWireKeySetsIt_AnUnknownOneIsRefused_NoneKeepsTheSaved() {
-        assertEquals(PadShapeMode.Pop, parseOnly(padShape = "pop").extras.padShape)
-        assertEquals(PadShapeMode.GlowByHits, parseOnly(padShape = "glow_by_hits").extras.padShape)
-        val unknown = parseOnly(padShape = "wobble")
-        assertEquals(null, unknown.extras.padShape)
+        assertEquals(StartExtra.Given(PadShapeMode.Pop), parseOnly(padShape = StartExtra.Given("pop")).extras.padShape)
+        assertEquals(
+            StartExtra.Given(PadShapeMode.GlowByHits),
+            parseOnly(padShape = StartExtra.Given("glow_by_hits")).extras.padShape,
+        )
+        val unknown = parseOnly(padShape = StartExtra.Given("wobble"))
+        assertEquals(StartExtra.Absent, unknown.extras.padShape)
         assertEquals(listOf(StartExtras.KEY_PAD_SHAPE), unknown.rejectedKeys)
-        assertEquals(null, parseOnly().extras.padShape)
+        assertEquals(StartExtra.Absent, parseOnly().extras.padShape)
         assertEquals("padShape", StartExtras.KEY_PAD_SHAPE)
     }
 
     // P17 takes: the rate as Hz and the sparkles switch as on / off; a value outside them is refused and keeps the saved setting.
     @Test
     fun AnimationRate_AStepsHzSetsIt_AnyOtherIsRefused_NoneKeepsTheSaved() {
-        assertEquals(AnimationRate.Hz90, parseTake(animationHz = 90).extras.animationRate)
-        assertEquals(AnimationRate.Hz15, parseTake(animationHz = 15).extras.animationRate)
-        val unknown = parseTake(animationHz = 120)
-        assertEquals(null, unknown.extras.animationRate)
+        assertEquals(
+            StartExtra.Given(AnimationRate.Hz90),
+            parseTake(animationHz = StartExtra.Given(90)).extras.animationRate,
+        )
+        assertEquals(
+            StartExtra.Given(AnimationRate.Hz15),
+            parseTake(animationHz = StartExtra.Given(15)).extras.animationRate,
+        )
+        val unknown = parseTake(animationHz = StartExtra.Given(120))
+        assertEquals(StartExtra.Absent, unknown.extras.animationRate)
         assertEquals(listOf(StartExtras.KEY_ANIMATION_HZ), unknown.rejectedKeys)
-        assertEquals(null, parseTake().extras.animationRate)
+        assertEquals(StartExtra.Absent, parseTake().extras.animationRate)
         assertEquals("animHz", StartExtras.KEY_ANIMATION_HZ)
     }
 
     @Test
     fun Sparkles_OnOrOffSetsIt_AnyOtherTextIsRefused_NoneKeepsTheSaved() {
-        assertEquals(true, parseTake(sparkles = "on").extras.sparkles)
-        assertEquals(false, parseTake(sparkles = "off").extras.sparkles)
-        val unknown = parseTake(sparkles = "false")
-        assertEquals(null, unknown.extras.sparkles)
+        assertEquals(StartExtra.Given(true), parseTake(sparkles = StartExtra.Given("on")).extras.sparkles)
+        assertEquals(StartExtra.Given(false), parseTake(sparkles = StartExtra.Given("off")).extras.sparkles)
+        val unknown = parseTake(sparkles = StartExtra.Given("false"))
+        assertEquals(StartExtra.Absent, unknown.extras.sparkles)
         assertEquals(listOf(StartExtras.KEY_SPARKLES), unknown.rejectedKeys)
-        assertEquals(null, parseTake().extras.sparkles)
+        assertEquals(StartExtra.Absent, parseTake().extras.sparkles)
         assertEquals("sparkles", StartExtras.KEY_SPARKLES)
     }
 
     // P21 takes: the slide effect by its wire key; an unknown one is refused and keeps the saved setting.
     @Test
     fun SlideEffect_AWireKeySetsIt_AnyOtherIsRefused_NoneKeepsTheSaved() {
-        assertEquals(SlideEffect.MagicTrail, parseTake(slideEffect = "magic_trail").extras.slideEffect)
-        assertEquals(SlideEffect.Off, parseTake(slideEffect = "off").extras.slideEffect)
-        val unknown = parseTake(slideEffect = "MagicTrail")
-        assertEquals(null, unknown.extras.slideEffect)
+        assertEquals(
+            StartExtra.Given(SlideEffect.MagicTrail),
+            parseTake(slideEffect = StartExtra.Given("magic_trail")).extras.slideEffect,
+        )
+        assertEquals(StartExtra.Given(SlideEffect.Off), parseTake(slideEffect = StartExtra.Given("off")).extras.slideEffect)
+        val unknown = parseTake(slideEffect = StartExtra.Given("MagicTrail"))
+        assertEquals(StartExtra.Absent, unknown.extras.slideEffect)
         assertEquals(listOf(StartExtras.KEY_SLIDE_EFFECT), unknown.rejectedKeys)
-        assertEquals(null, parseTake().extras.slideEffect)
+        assertEquals(StartExtra.Absent, parseTake().extras.slideEffect)
         assertEquals("slideEffect", StartExtras.KEY_SLIDE_EFFECT)
     }
 
@@ -197,8 +243,8 @@ class StartExtrasTests {
                 effectsBypassed = true,
                 performanceHint = true,
                 avoidCpu0 = true,
-                padLayout = PadLayoutMode.entries.maxBy { it.wireKey.length },
-                padShape = PadShapeMode.entries.maxBy { it.wireKey.length },
+                padLayout = StartExtra.Given(PadLayoutMode.entries.maxBy { it.wireKey.length }),
+                padShape = StartExtra.Given(PadShapeMode.entries.maxBy { it.wireKey.length }),
             )
         // engine/api/zenezing_engine.h ZENEZING_OUTPUT_EXTRAS_CAPACITY (with its terminating zero): a longer text makes the output
         // refuse to open.
@@ -207,18 +253,18 @@ class StartExtrasTests {
 
     /** [StartExtras.parse] with only the given text extras present. */
     private fun parseOnly(
-        effectTest: String? = null,
-        performanceHint: String? = null,
-        avoidCpu0: String? = null,
-        padLayout: String? = null,
-        padShape: String? = null,
+        effectTest: StartExtra<String> = StartExtra.Absent,
+        performanceHint: StartExtra<String> = StartExtra.Absent,
+        avoidCpu0: StartExtra<String> = StartExtra.Absent,
+        padLayout: StartExtra<String> = StartExtra.Absent,
+        padShape: StartExtra<String> = StartExtra.Absent,
     ): StartExtrasParse =
         StartExtras.parse(
-            subBlockFrames = null,
-            bufferBursts = null,
-            trace = null,
+            subBlockFrames = StartExtra.Absent,
+            bufferBursts = StartExtra.Absent,
+            trace = StartExtra.Absent,
             effectTest = effectTest,
-            effectsBypassed = null,
+            effectsBypassed = StartExtra.Absent,
             performanceHint = performanceHint,
             avoidCpu0 = avoidCpu0,
             padLayout = padLayout,
@@ -226,14 +272,18 @@ class StartExtrasTests {
         )
 
     /** [StartExtras.parse] with only the given take extras present. */
-    private fun parseTake(animationHz: Int? = null, sparkles: String? = null, slideEffect: String? = null): StartExtrasParse =
+    private fun parseTake(
+        animationHz: StartExtra<Int> = StartExtra.Absent,
+        sparkles: StartExtra<String> = StartExtra.Absent,
+        slideEffect: StartExtra<String> = StartExtra.Absent,
+    ): StartExtrasParse =
         StartExtras.parse(
-            subBlockFrames = null,
-            bufferBursts = null,
-            trace = null,
-            effectTest = null,
-            effectsBypassed = null,
-            performanceHint = null,
+            subBlockFrames = StartExtra.Absent,
+            bufferBursts = StartExtra.Absent,
+            trace = StartExtra.Absent,
+            effectTest = StartExtra.Absent,
+            effectsBypassed = StartExtra.Absent,
+            performanceHint = StartExtra.Absent,
             animationHz = animationHz,
             sparkles = sparkles,
             slideEffect = slideEffect,

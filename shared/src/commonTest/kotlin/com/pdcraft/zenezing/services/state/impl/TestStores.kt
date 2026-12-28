@@ -11,12 +11,14 @@ import com.pdcraft.zenezing.services.state.api.MainThreadCheck
 import com.pdcraft.zenezing.services.state.api.ResultReleaser
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SetParameter
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StoreFailureHandler
 import com.pdcraft.zenezing.domain.bank.BankDefinition
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
+import kotlin.test.assertIs
 
 /** Records the rows it is told about, in order, and how often the bank changed. */
 class Recorder : ChangeSubscriber {
@@ -63,6 +65,9 @@ fun testStore(
 fun Store.base(id: Int): Float = state.value.base(ParameterId(id))
 
 fun Store.set(id: Int, value: Float, source: ActionSource = ActionSource.User) = dispatch(SetParameter(ParameterId(id), value, source))
+
+/** The Sounds of a state after `PresetsLoaded`. */
+fun State.loadedSounds(): Sounds.Loaded = assertIs<Sounds.Loaded>(presets.sounds)
 
 /** Picks and loads a bank [id] of no samples; the engine still plays the bank before it, until [applyBank]. */
 fun Store.loadBank(id: String, pitched: Boolean) {

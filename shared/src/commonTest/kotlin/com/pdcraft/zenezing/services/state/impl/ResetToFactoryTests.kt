@@ -57,7 +57,7 @@ class ResetToFactoryTests {
 
     private val start = startedStore().state.value
 
-    private fun id(key: String): ParameterId = ParameterCatalogue.find(rows, key)!!
+    private fun id(key: String): ParameterId = ParameterCatalogue.idOf(rows, key)
 
     private fun applied(state: State, vararg actions: Action): State =
         actions.fold(state) { before, action -> assertIs<Result.Applied>(reduce(before, action), "$action").state }
@@ -78,7 +78,7 @@ class ResetToFactoryTests {
         assertEquals(Settings(), state.settings)
         for (row in phoneRows) assertEquals(row.default, state.base(id(row.key)), row.key)
         for (index in rows.indices) assertEquals(start.base(ParameterId(index)), state.base(ParameterId(index)), rows[index].key)
-        assertEquals(factory, state.presets.library)
+        assertEquals(factory, state.loadedSounds().library)
         assertEquals(emptyList(), state.layers)
         assertEquals(PlayView.Stage, state.playView)
     }
@@ -87,8 +87,8 @@ class ResetToFactoryTests {
     fun Reset_GivesTheFirstStart_AndKeepsTheSessionCounter() {
         val before = applied(start, *changes)
         for (row in phoneRows) assertNotEquals(row.default, before.base(id(row.key)), row.key)
-        assertEquals(own, before.presets.library?.activeId)
-        assertNotEquals(factory.activePreset(), before.presets.library?.presets?.first { it.id == factory.activeId })
+        assertEquals(own, before.loadedSounds().library.activeId)
+        assertNotEquals(factory.activePreset(), before.loadedSounds().library.presets.first { it.id == factory.activeId })
         assertFalse(demoDue(before))
 
         val after = applied(before, reset)

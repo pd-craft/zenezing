@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.services.state.impl
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
+import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.pitch.PitchState
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.presets.PresetId
@@ -13,6 +14,7 @@ import com.pdcraft.zenezing.domain.presets.mergeSaved
 import com.pdcraft.zenezing.domain.presets.savedPresets
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
+import com.pdcraft.zenezing.services.state.api.BankState
 import com.pdcraft.zenezing.services.state.api.DuplicatePreset
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.ResetAllPresets
@@ -21,7 +23,6 @@ import com.pdcraft.zenezing.services.state.api.SelectPreset
 import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.SetTranspose
 import com.pdcraft.zenezing.services.state.api.State
-import com.pdcraft.zenezing.services.state.api.currentBankId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -33,7 +34,7 @@ class PresetFavouriteTests {
     private val factory = FactoryPresets.defaultLibrary()
     private val u1 = PresetId("u1")
 
-    private fun id(key: String): ParameterId = ParameterCatalogue.find(rows, key)!!
+    private fun id(key: String): ParameterId = ParameterCatalogue.idOf(rows, key)
 
     private fun rowDefault(key: String): Float = rows[id(key).index].default
 
@@ -53,7 +54,7 @@ class PresetFavouriteTests {
 
         assertEquals(rowDefault("delay.mix"), state.base(id("delay.mix")))
         assertEquals(PitchState(), state.pitch)
-        assertEquals(factory.activePreset(), state.presets.library!!.activePreset())
+        assertEquals(factory.activePreset(), state.loadedSounds().library.activePreset())
         assertEquals(switchRevisionBefore + 1L, state.presets.switchRevision)
     }
 
@@ -74,10 +75,10 @@ class PresetFavouriteTests {
     fun ResetPreset_BringsBackAPin_TheLimitHolds_AsAfterARestart() {
         val cello = factory.presets.first { it.id == FactoryPresets.ID_CELLO }
         val own = cello.copy(id = u1, name = PresetName.Default(1))
-        val library = mergeSaved(SavedPresets(cello.id, listOf(cello.copy(pinned = false), own)), factory)
+        val library = mergeSaved(SavedPresets(SavedValue.Present(cello.id), listOf(cello.copy(pinned = false), own)), factory)
         assertEquals(listOf(false, true), listOf(cello.id, u1).map { id -> library.presets.first { it.id == id }.pinned })
 
-        val reset = applied(loadedState(library), ResetPreset(cello.id, ActionSource.User)).presets.library!!
+        val reset = applied(loadedState(library), ResetPreset(cello.id, ActionSource.User)).loadedSounds().library
 
         assertEquals(factory.presets + own.copy(pinned = false), reset.presets)
         val restarted = mergeSaved(savedPresets(reset, factory, rows), factory)
@@ -102,9 +103,9 @@ class PresetFavouriteTests {
 
         state = applied(state, ResetAllPresets(ActionSource.User))
 
-        assertEquals(factory.presets, state.presets.library!!.presets)
-        assertEquals(factory.activeId, state.presets.library.activeId)
-        assertEquals(FIRST_BANK, currentBankId(state.bank))
+        assertEquals(factory.presets, state.loadedSounds().library.presets)
+        assertEquals(factory.activeId, state.loadedSounds().library.activeId)
+        assertEquals(FIRST_BANK, assertIs<BankState.Requested>(state.bank).bankId)
     }
 
     @Test
@@ -115,9 +116,9 @@ class PresetFavouriteTests {
 
         state = applied(state, ResetAllPresets(ActionSource.User))
 
-        assertEquals(factory.activeId, state.presets.library!!.activeId)
+        assertEquals(factory.activeId, state.loadedSounds().library.activeId)
         assertEquals(rowDefault("delay.mix"), state.base(id("delay.mix")))
-        assertEquals(FIRST_BANK, currentBankId(state.bank))
+        assertEquals(FIRST_BANK, assertIs<BankState.Requested>(state.bank).bankId)
     }
 
 }

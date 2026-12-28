@@ -23,6 +23,7 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterUnit.Hz
 import com.pdcraft.zenezing.domain.catalogue.ParameterUnit.Ms
 import com.pdcraft.zenezing.domain.catalogue.ParameterUnit.Percent
 import com.pdcraft.zenezing.domain.catalogue.ParameterUnit.Seconds
+import com.pdcraft.zenezing.domain.catalogue.RowSwitch.OffAt
 import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.domain.gesture.MacroSweep.CutoffLower
@@ -47,7 +48,8 @@ object ParameterCatalogue {
         ),
         ParameterRow(
             key = "delay.mix", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Delay,
-            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Space, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, switch = OffAt(0f, firstOn = 30f),
+            macro = MacroLink(Macro.Space, Raise),
         ),
         ParameterRow(
             key = "delay.tone", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Delay,
@@ -76,7 +78,8 @@ object ParameterCatalogue {
         ),
         ParameterRow(
             key = "reverb.mix", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Reverb,
-            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Space, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, switch = OffAt(0f, firstOn = 30f),
+            macro = MacroLink(Macro.Space, Raise),
             openedBy = Shimmer,
         ),
         ParameterRow(
@@ -86,13 +89,14 @@ object ParameterCatalogue {
         // Shimmer: heard only through the Reverb.
         ParameterRow(
             key = "shimmer.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Shimmer,
-            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Magic, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, switch = OffAt(0f, firstOn = 30f),
+            macro = MacroLink(Macro.Magic, Raise),
         ),
         // Filter: per-pad low-pass; Cutoff (open = off) or Mode Swell switches it on.
         ParameterRow(
             key = "filter.cutoff", default = FILTER_CUTOFF_OPEN_HZ, min = 400f, max = FILTER_CUTOFF_OPEN_HZ, unit = Hz,
             curve = Exponential, scope = Pads, effect = Filter, main = true, saved = RowSaved.Sound, modulatable = true,
-            neutral = FILTER_CUTOFF_OPEN_HZ, firstOn = 2000f, macro = MacroLink(Macro.Tone, CutoffLower),
+            switch = OffAt(FILTER_CUTOFF_OPEN_HZ, firstOn = 2000f), macro = MacroLink(Macro.Tone, CutoffLower),
         ),
         ParameterRow(
             key = "filter.resonance", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Pads, effect = Filter,
@@ -100,12 +104,13 @@ object ParameterCatalogue {
         ),
         ParameterRow(
             key = "filter.mode", default = 0f, min = 0f, max = 1f, unit = Choice, curve = Linear, scope = Master, effect = Filter,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f, choices = FilterMode.entries,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f), choices = FilterMode.entries,
         ),
         // Distortion: Drive switches it; Mix 0 is a gate (off whatever Drive).
         ParameterRow(
             key = "distortion.drive", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Pads, effect = Distortion,
-            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Crunch, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, switch = OffAt(0f, firstOn = 30f),
+            macro = MacroLink(Macro.Crunch, Raise),
         ),
         ParameterRow(
             key = "distortion.tone", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
@@ -113,7 +118,7 @@ object ParameterCatalogue {
         ),
         ParameterRow(
             key = "distortion.mix", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
-            effect = Distortion, main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f, firstOn = 100f, gate = true,
+            effect = Distortion, main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f, firstOn = 100f), gate = true,
         ),
         // Output Volume: saved in presets, no off value, so the Output card has no switch.
         ParameterRow(
@@ -124,7 +129,7 @@ object ParameterCatalogue {
         // saved (back to its default Off on every preset load).
         ParameterRow(
             key = "resonator.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
-            effect = Resonator, main = true, saved = RowSaved.Never, modulatable = true, neutral = 0f, firstOn = 30f,
+            effect = Resonator, main = true, saved = RowSaved.Never, modulatable = true, switch = OffAt(0f, firstOn = 30f),
         ),
         ParameterRow(
             key = "resonator.decay", default = 4f, min = 0.5f, max = 15f, unit = Seconds, curve = Exponential, scope = Master,
@@ -141,51 +146,53 @@ object ParameterCatalogue {
         ),
         ParameterRow(
             key = "chorus.mix", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = Chorus,
-            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 50f, macro = MacroLink(Macro.Magic, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, switch = OffAt(0f, firstOn = 50f),
+            macro = MacroLink(Macro.Magic, Raise),
         ),
         // Lo-Fi: each row switches it (Tone off = 100 %, no band limit).
         ParameterRow(
             key = "lofi.wobble", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = LoFi,
-            main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f, firstOn = 30f, macro = MacroLink(Macro.Crunch, Raise),
+            main = true, saved = RowSaved.Sound, modulatable = true, switch = OffAt(0f, firstOn = 30f),
+            macro = MacroLink(Macro.Crunch, Raise),
         ),
         ParameterRow(
             key = "lofi.noise", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = LoFi,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f, firstOn = 20f,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f, firstOn = 20f),
         ),
         ParameterRow(
             key = "lofi.tone", default = 100f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master, effect = LoFi,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 100f, firstOn = 60f,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(100f, firstOn = 60f),
         ),
         // EQ: Input at chain start, Output at chain end; separate switches. Output Treble +6 dB at start, so the EQ starts on;
         // a switch-on from flat brings only that lift back.
         ParameterRow(
             key = "eq.in.bass", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = InputEq,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f),
         ),
         ParameterRow(
             key = "eq.in.mid", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = InputEq,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f),
         ),
         ParameterRow(
             key = "eq.in.treble", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = InputEq,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f),
         ),
         ParameterRow(
             key = "eq.out.bass", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = OutputEq,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f),
         ),
         ParameterRow(
             key = "eq.out.mid", default = 0f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = OutputEq,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f),
         ),
         ParameterRow(
             key = "eq.out.treble", default = 6f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = OutputEq,
-            main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f, firstOn = 6f,
+            main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f, firstOn = 6f),
         ),
         // Compressor: Amount 0 = off; it drives threshold, ratio and make-up along one curve in the engine mapping.
         ParameterRow(
             key = "compressor.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
-            effect = Compressor, main = true, saved = RowSaved.Sound, modulatable = false, neutral = 0f, firstOn = 50f,
+            effect = Compressor, main = true, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f, firstOn = 50f),
         ),
         ParameterRow(
             key = "compressor.attack", default = 10f, min = 1f, max = 100f, unit = Ms, curve = Exponential, scope = Master,
@@ -297,11 +304,25 @@ object ParameterCatalogue {
         ),
     )
 
-    /** Id of the row with this key in [rows], or null. Cold paths only; hot paths keep the id. */
-    fun find(rows: List<ParameterRow>, key: String): ParameterId? {
-        for (i in rows.indices) if (rows[i].key == key) return ParameterId(i)
-        return null
+    /** The row with this key in [rows], which may have none. Cold paths only; hot paths keep the id. */
+    fun find(rows: List<ParameterRow>, key: String): FoundRow {
+        for (i in rows.indices) if (rows[i].key == key) return FoundRow.At(ParameterId(i))
+        return FoundRow.None
     }
 
-    private fun defaultOf(key: String): Float = rows[checkNotNull(find(rows, key)) { "ZENEZING catalogue: no row $key" }.index].default
+    /** Id of the row with this key; [rows] without it is a programmer error. Cold paths only, as [find]. */
+    fun idOf(rows: List<ParameterRow>, key: String): ParameterId =
+        when (val found = find(rows, key)) {
+            is FoundRow.At -> found.id
+            FoundRow.None -> error("ZENEZING catalogue: no row $key")
+        }
+
+    private fun defaultOf(key: String): Float = rows[idOf(rows, key).index].default
+}
+
+/** What [ParameterCatalogue.find] gives for a key. */
+sealed interface FoundRow {
+    data object None : FoundRow
+
+    data class At(val id: ParameterId) : FoundRow
 }

@@ -144,8 +144,8 @@ class SettingsStateTests {
     @Test
     fun SettingsLoaded_AppliesClampedSettingsAndOutputRows() {
         val rows = ParameterCatalogue.rows
-        val lowCutId = ParameterCatalogue.find(rows, "output.lowcut")!!
-        val limiterId = ParameterCatalogue.find(rows, "output.limiter")!!
+        val lowCutId = ParameterCatalogue.idOf(rows, "output.lowcut")
+        val limiterId = ParameterCatalogue.idOf(rows, "output.limiter")
         val initial = State.initial(rows)
 
         // Defaults matching initial state → NoChange.

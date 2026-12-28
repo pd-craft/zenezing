@@ -13,13 +13,14 @@ val DemoTake.lengthMs: Long get() = touches.maxOfOrNull { it.downMs + it.holdMs 
 
 /**
  * The take of [touches] seen on [grid], the way back of [demoTouches]: only those that went down on the pad canvas, with time 0 at the
- * first of them; null when they break the format's limits. The touches' times may count from any moment, in any order. A down between
- * the pads or beside them moves to the edge of the pad it played.
+ * first of them; [DemoTakeResult.Refused] when they break the format's limits. The touches' times may count from any moment, in any
+ * order. A down between the pads or beside them moves to the edge of the pad it played.
  */
-fun recordedTake(touches: List<DemoWindowTouch>, grid: DemoGrid): DemoTake? {
+fun recordedTake(touches: List<DemoWindowTouch>, grid: DemoGrid): DemoTakeResult {
     val played = touches.filter { grid.padAt(it.xPx, it.yPx) != GridHitTest.NO_HIT }.sortedBy { it.downMs }
     val startMs = played.firstOrNull()?.downMs ?: 0L
-    return played.map { takeTouch(it, grid, startMs) }.takeIf(::isPlayable)?.let(::DemoTake)
+    val takeTouches = played.map { takeTouch(it, grid, startMs) }
+    return if (isPlayable(takeTouches)) DemoTakeResult.Playable(DemoTake(takeTouches)) else DemoTakeResult.Refused
 }
 
 private fun takeTouch(touch: DemoWindowTouch, grid: DemoGrid, startMs: Long): DemoTakeTouch {

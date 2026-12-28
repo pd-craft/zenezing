@@ -7,6 +7,7 @@ import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.ui.theme.AppTheme
 import com.pdcraft.zenezing.ui.theme.atHeadroom
+import kotlinx.coroutines.Dispatchers
 
 private val PREVIEW_APP_INFO = AppInfo(appName = "ZENEZING Preview Name", versionName = "0.1.0", versionCode = 1)
 private val PREVIEW_SETTINGS = Settings(ThemeMode.Dark, minVelocity = 20, maxVelocity = 110)
@@ -95,10 +96,11 @@ private fun SettingsLightPreview() {
 }
 
 @Preview
+@Suppress("InjectDispatcher") // A preview reads the licence text at once, on the thread that composes it.
 @Composable
 private fun AboutLightPreview() {
     AppTheme(themeMode = ThemeMode.Light) {
-        AboutScreen(appInfo = PREVIEW_APP_INFO, onBack = {}, uiLog = null)
+        AboutScreen(appInfo = PREVIEW_APP_INFO, onBack = {}, uiLog = null, loader = Dispatchers.Unconfined)
     }
 }
 
@@ -190,9 +192,10 @@ private fun SettingsChristmasHeadroomPreview() {
 
 /** About with every string at headroom length: no text may be cut. */
 @Preview(widthDp = 360, heightDp = 640)
+@Suppress("InjectDispatcher") // A preview reads the licence text at once, on the thread that composes it.
 @Composable
 private fun AboutHeadroomPreview() {
     AppTheme(themeMode = ThemeMode.Light) {
-        AboutScreen(appInfo = PREVIEW_APP_INFO, onBack = {}, uiLog = null, shown = ::atHeadroom)
+        AboutScreen(appInfo = PREVIEW_APP_INFO, onBack = {}, uiLog = null, loader = Dispatchers.Unconfined, shown = ::atHeadroom)
     }
 }

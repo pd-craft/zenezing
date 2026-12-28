@@ -3,8 +3,7 @@ package com.pdcraft.zenezing.domain.demo
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class DemoRecordingTests {
@@ -35,7 +34,9 @@ class DemoRecordingTests {
         moves: List<DemoWindowMove> = emptyList(),
     ): DemoWindowTouch = DemoWindowTouch(downMs, finger, xPx, yPx, moves, liftMs)
 
-    private fun take(vararg touches: DemoWindowTouch): DemoTake = assertNotNull(recordedTake(touches.toList(), grid))
+    private fun take(vararg touches: DemoWindowTouch): DemoTake = playable(recordedTake(touches.toList(), grid))
+
+    private fun playable(result: DemoTakeResult): DemoTake = assertIs<DemoTakeResult.Playable>(result).take
 
     private fun moveTimesMs(take: DemoTake): List<Long> = take.touches.single().moves.map { it.atMs }
 
@@ -146,8 +147,8 @@ class DemoRecordingTests {
     @Test
     fun ATakeOverTheLimits_IsRefused() {
         fun takeOfMs(lengthMs: Long) = recordedTake(listOf(touch(downMs = 500, xPx = 90f, yPx = 560f, liftMs = 500 + lengthMs)), grid)
-        assertNotNull(takeOfMs(MAX_TAKE_MS))
-        assertNull(takeOfMs(MAX_TAKE_MS + 1))
+        assertIs<DemoTakeResult.Playable>(takeOfMs(MAX_TAKE_MS))
+        assertEquals(DemoTakeResult.Refused, takeOfMs(MAX_TAKE_MS + 1))
     }
 
     @Test
@@ -162,8 +163,8 @@ class DemoRecordingTests {
                 val moves = List(index % 4 * 9) { DemoWindowMove(11L * (it + 1), xPx + 1.37f * (it + 1), yPx - 3.91f * (it + 1)) }
                 touch(startMs + 211L * index, xPx, yPx, liftMs = startMs + 211L * index + 400, finger = index % 2, moves = moves)
             }
-        val text = writeDemoTake(assertNotNull(recordedTake(played, grid)))
-        val replayed = demoTouches(assertNotNull(parseDemoTake(text)), grid.layout)
+        val text = writeDemoTake(playable(recordedTake(played, grid)))
+        val replayed = demoTouches(playable(parseDemoTake(text)), grid.layout)
         assertEquals(played.size, replayed.size)
         played.zip(replayed).forEach { (before, after) ->
             assertEquals(before.finger, after.finger)

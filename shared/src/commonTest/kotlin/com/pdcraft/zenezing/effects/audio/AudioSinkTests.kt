@@ -54,7 +54,7 @@ class AudioSinkTests {
     // The Resonator's strings for a pitched bank: the C major triad over three octaves (C3 to G5).
     private val triadStrings = intArrayOf(48, 52, 55, 60, 64, 67, 72, 76, 79)
 
-    private fun id(key: String): ParameterId = ParameterCatalogue.find(ParameterCatalogue.rows, key)!!
+    private fun id(key: String): ParameterId = ParameterCatalogue.idOf(ParameterCatalogue.rows, key)
 
     private fun TestScope.rig(): SinkRig = SinkRig(this, fakeAssets(bank))
 
@@ -154,7 +154,7 @@ class AudioSinkTests {
             // No flush yet: the posted flush would run after this note; the note path flushes first.
             assertTrue(rig.notes.noteOn(PadIndex(4), layer = 0, gain = 1f, eventTimeNanos = 7L))
             assertEquals(listOf(Call.SetParam(EngineParameter.DELAY_MIX, 0, 0.4f), Call.NoteOn(PadIndex(4), 0, 1f, 7L)), rig.engine.calls)
-            assertFalse(rig.store.isDirty)
+            assertFalse(rig.store.isAudioDirty)
         }
 
     @Test

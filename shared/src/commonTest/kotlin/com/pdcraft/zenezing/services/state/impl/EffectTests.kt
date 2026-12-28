@@ -2,6 +2,7 @@ package com.pdcraft.zenezing.services.state.impl
 
 import com.pdcraft.zenezing.domain.catalogue.DelayMode
 import com.pdcraft.zenezing.domain.catalogue.RowSaved
+import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.SetEffect
 import com.pdcraft.zenezing.services.state.api.anyAwayFromOff
@@ -31,12 +32,13 @@ class EffectTests {
     private val rows = listOf(
         ParameterRow(
             key = "delay.mix", default = 0f, min = 0f, max = 100f, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Delay, main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f,
-            firstOn = 30f,
+            scope = ParameterScope.Master, effect = Effect.Delay, main = true, saved = RowSaved.Sound, modulatable = true,
+            switch = RowSwitch.OffAt(0f, firstOn = 30f),
         ),
         ParameterRow(
             key = "delay.feedback", default = 0f, min = 0f, max = 100f, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Delay, main = false, saved = RowSaved.Sound, modulatable = false, neutral = 0f,
+            scope = ParameterScope.Master, effect = Effect.Delay, main = false, saved = RowSaved.Sound, modulatable = false,
+            switch = RowSwitch.OffAt(0f),
         ),
         ParameterRow(
             key = "delay.time", default = 300f, min = 10f, max = 2000f, unit = ParameterUnit.Ms, curve = ParameterCurve.Linear,
@@ -49,13 +51,13 @@ class EffectTests {
         ),
         ParameterRow(
             key = "reverb.mix", default = 0f, min = 0f, max = 100f, unit = ParameterUnit.Percent, curve = ParameterCurve.Linear,
-            scope = ParameterScope.Master, effect = Effect.Reverb, main = true, saved = RowSaved.Sound, modulatable = true, neutral = 0f,
-            firstOn = 25f,
+            scope = ParameterScope.Master, effect = Effect.Reverb, main = true, saved = RowSaved.Sound, modulatable = true,
+            switch = RowSwitch.OffAt(0f, firstOn = 25f),
         ),
         ParameterRow(
             key = "filter.cutoff", default = 22000f, min = 400f, max = 22000f, unit = ParameterUnit.Hz, curve = ParameterCurve.Exponential,
-            scope = ParameterScope.Pads, effect = Effect.Filter, main = true, saved = RowSaved.Sound, modulatable = true, neutral = 22000f,
-            firstOn = 2000f,
+            scope = ParameterScope.Pads, effect = Effect.Filter, main = true, saved = RowSaved.Sound, modulatable = true,
+            switch = RowSwitch.OffAt(22000f, firstOn = 2000f),
         ),
     )
     private val store = testStore(rows)
@@ -140,12 +142,12 @@ class EffectTests {
 
     @Test
     fun EffectTest_SelectsMainRows() {
-        fun ids(effect: Effect?) = EffectTestRows.select(rows, effect).map { it.index }
-        assertEquals(listOf(DELAY_MIX), ids(Effect.Delay))
-        assertEquals(listOf(REVERB_MIX), ids(Effect.Reverb))
-        assertEquals(listOf(DELAY_MIX, REVERB_MIX, FILTER_CUTOFF), ids(null))
-        assertEquals(emptyList(), ids(Effect.InputEq))
-        assertEquals(emptyList(), ids(Effect.OutputEq))
+        fun ids(effects: Set<Effect>) = EffectTestRows.select(rows, effects).map { it.index }
+        assertEquals(listOf(DELAY_MIX), ids(setOf(Effect.Delay)))
+        assertEquals(listOf(REVERB_MIX), ids(setOf(Effect.Reverb)))
+        assertEquals(listOf(DELAY_MIX, REVERB_MIX, FILTER_CUTOFF), ids(Effect.entries.toSet()))
+        assertEquals(emptyList(), ids(setOf(Effect.InputEq)))
+        assertEquals(emptyList(), ids(setOf(Effect.OutputEq)))
         assertEquals(100f, EffectTestRows.testValue(rows[DELAY_MIX]))
         assertEquals(400f, EffectTestRows.testValue(rows[FILTER_CUTOFF])) // open = off, so the test value is the other end
     }
@@ -168,10 +170,10 @@ class EffectTests {
         flat.switch(Effect.OutputEq, on = true)
         for (id in outputEq) assertEquals(if (id == treble) 6f else 0f, flat.base(id), ParameterCatalogue.rows[id].key)
         // Each EQ stage has no main row, so its rows with an off value are its test rows; Output has neither.
-        assertEquals(inputEq, EffectTestRows.select(ParameterCatalogue.rows, Effect.InputEq).map { it.index })
-        assertEquals(outputEq, EffectTestRows.select(ParameterCatalogue.rows, Effect.OutputEq).map { it.index })
-        assertEquals(emptyList(), EffectTestRows.select(ParameterCatalogue.rows, Effect.Output))
-        assertTrue(EffectTestRows.select(ParameterCatalogue.rows, null).map { it.index }.containsAll(inputEq + outputEq))
+        assertEquals(inputEq, EffectTestRows.select(ParameterCatalogue.rows, setOf(Effect.InputEq)).map { it.index })
+        assertEquals(outputEq, EffectTestRows.select(ParameterCatalogue.rows, setOf(Effect.OutputEq)).map { it.index })
+        assertEquals(emptyList(), EffectTestRows.select(ParameterCatalogue.rows, setOf(Effect.Output)))
+        assertTrue(EffectTestRows.select(ParameterCatalogue.rows, Effect.entries.toSet()).map { it.index }.containsAll(inputEq + outputEq))
     }
 
     // Distortion Mix is a gate row: Mix 0 = off whatever Drive; on brings Mix back, off parks Drive only.
@@ -234,12 +236,12 @@ class EffectTests {
         val cardRows = ParameterCatalogue.rows.indices.filter { ParameterCatalogue.rows[it].effect == Effect.Output }
         assertEquals(listOf(volume, id("output.lowcut"), id("output.limiter")), cardRows)
         val row = ParameterCatalogue.rows[volume]
-        assertTrue(row.main && row.neutral == null && row.saved == RowSaved.Sound)
+        assertTrue(row.main && row.switch is RowSwitch.None && row.saved == RowSaved.Sound)
         val production = testStore(ParameterCatalogue.rows)
         production.set(volume, -20f)
         assertFalse(production.on(Effect.Output)) // no off value: never "on", no switch
-        assertEquals(emptyList(), EffectTestRows.select(ParameterCatalogue.rows, Effect.Output))
-        assertFalse(EffectTestRows.select(ParameterCatalogue.rows, null).any { it.index == volume })
+        assertEquals(emptyList(), EffectTestRows.select(ParameterCatalogue.rows, setOf(Effect.Output)))
+        assertFalse(EffectTestRows.select(ParameterCatalogue.rows, Effect.entries.toSet()).any { it.index == volume })
     }
 
     @Test
@@ -265,7 +267,7 @@ class EffectTests {
         production.set(choke, 80f)
         assertEquals(listOf(1f, 80f), listOf(production.base(damping), production.base(choke)))
         assertFalse(production.on(Effect.Input)) // no off value: never "on", no switch
-        assertEquals(emptyList(), EffectTestRows.select(ParameterCatalogue.rows, Effect.Input))
+        assertEquals(emptyList(), EffectTestRows.select(ParameterCatalogue.rows, setOf(Effect.Input)))
     }
 
     @Test
@@ -289,15 +291,16 @@ class EffectTests {
     fun Compressor_OffIsNeutral() {
         val amount = id("compressor.amount")
         val row = ParameterCatalogue.rows[amount]
-        assertEquals(listOf<Float?>(0f, 0f, 50f), listOf(row.default, row.neutral, row.firstOn))
+        assertEquals(0f, row.default)
+        assertEquals(RowSwitch.OffAt(0f, firstOn = 50f), row.switch)
         val production = testStore(ParameterCatalogue.rows)
         assertFalse(production.on(Effect.Compressor))
         production.switch(Effect.Compressor, on = true)
         assertEquals(50f, production.base(amount))
-        assertEquals(listOf(amount), EffectTestRows.select(ParameterCatalogue.rows, Effect.Compressor).map { it.index })
+        assertEquals(listOf(amount), EffectTestRows.select(ParameterCatalogue.rows, setOf(Effect.Compressor)).map { it.index })
     }
 
-    private fun id(key: String): Int = ParameterCatalogue.find(ParameterCatalogue.rows, key)!!.index
+    private fun id(key: String): Int = ParameterCatalogue.idOf(ParameterCatalogue.rows, key).index
 
     private companion object {
         const val DELAY_MIX = 0

@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                                 dispatch = holder.store::dispatch,
                                 notes = holder.notes,
                                 appInfo = appInfo,
+                                loader = holder.loader,
                                 uiLog = uiLog,
                                 traceScreen = holder::traceScreen,
                                 traceFlash = holder.traceFlash,
@@ -138,7 +139,7 @@ class MainActivity : ComponentActivity() {
 
     private fun createUiLog(): UiLog? {
         // Debug builds only, asked by the `demo_record` start extra; else null.
-        val recorderUiLine = startDemoRecorder(this)
+        val recorderUiLine = startDemoRecorder(this, holder.loader)
         if (!BuildConfig.DIAGNOSTICS) return null
         return UiLog {
             Log.i(EngineHolder.TAG, it)
@@ -172,7 +173,7 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         demo.setInFront(hasFocus)
-        if (hasFocus) holder.renewCoresLater() else holder.endGesture()
+        if (hasFocus) holder.focusGained() else holder.endGesture()
     }
 
     override fun onResume() {

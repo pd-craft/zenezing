@@ -1,5 +1,6 @@
 package com.pdcraft.zenezing.effects.statefile
 
+import com.pdcraft.zenezing.app.StartGate
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
@@ -21,13 +22,13 @@ import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
+import com.pdcraft.zenezing.services.state.api.phoneRows
 import com.pdcraft.zenezing.services.state.impl.Result
+import com.pdcraft.zenezing.services.state.impl.loadedSounds
 import com.pdcraft.zenezing.services.state.impl.reduce
-import com.pdcraft.zenezing.services.statefile.api.StateFileLoad
-import com.pdcraft.zenezing.services.statefile.api.StateFileStore
+import com.pdcraft.zenezing.services.statefile.api.FakeStateFileStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -49,7 +50,7 @@ class StateFilePersistenceTests {
     private val file = FakeStateFileStore()
     private val logs = ArrayList<String>()
 
-    private fun id(key: String) = ParameterCatalogue.find(rows, key)!!
+    private fun id(key: String) = ParameterCatalogue.idOf(rows, key)
 
     /** The handler after a start, and the state it was told of last. */
     private inner class Started(scope: TestScope) {
@@ -63,10 +64,10 @@ class StateFilePersistenceTests {
             val before = state
             for (action in actions) states.value = (reduce(state, action) as? Result.Applied)?.state ?: state
             for (i in rows.indices) {
-                val row = ParameterCatalogue.find(rows, rows[i].key)!!
+                val row = ParameterCatalogue.idOf(rows, rows[i].key)
                 if (before.base(row) != state.base(row)) persistence.onParameterChanged(row, state)
             }
-            if (before.settings != state.settings) persistence.onSettingsChanged(state)
+            if (before.settings != state.settings || phoneRows(before) != phoneRows(state)) persistence.onSettingsChanged(state)
             if (before.presets !== state.presets) persistence.onPresetsChanged(state)
         }
 
@@ -157,7 +158,7 @@ class StateFilePersistenceTests {
         assertNothingRuns()
     }
 
-    // The hit may come in the same pass as the change: a note's own flush raises a waiting one just before its hit counts.
+    // The hit may come right after the flush that told of the change, before the wait's scope gets a turn.
     @Test
     fun AHitAfterTheChange_PutsTheWriteOff_UntilFiveSecondsWithoutOne() = runTest {
         for (hitAfterMs in listOf(0L, 999L)) {
@@ -345,34 +346,12 @@ class StateFilePersistenceTests {
         lateinit var started: Started
         gate.openAfter { started = started(this) }
         assertEquals(1, frames)
-        assertEquals(factory, started.state.presets.library)
+        assertEquals(factory, started.state.loadedSounds().library)
         assertEquals(StateFileCodec.defaults(rows, factory).settings, started.state.settings)
         assertEquals(1, logs.size)
         started.apply(SetTheme(ThemeMode.Light, ActionSource.User))
         started.persistence.flushPending()
         advanceTimeBy(10_000L)
         assertEquals(0, file.attempts)
-    }
-
-    private inner class FakeStateFileStore : StateFileStore {
-        var stored = StateFileCodec.defaults(rows, factory)
-        val writes = ArrayList<StateFile>()
-        var attempts = 0
-        var fails = false
-        var saveMs = 0L
-
-        var loadFailure: Exception? = null
-
-        override suspend fun load(): StateFileLoad {
-            loadFailure?.let { throw it }
-            return StateFileLoad(stored, factory)
-        }
-
-        override suspend fun save(file: StateFile): Boolean {
-            attempts++
-            delay(saveMs)
-            if (!fails) writes.add(file)
-            return !fails
-        }
     }
 }

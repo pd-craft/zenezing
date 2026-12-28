@@ -214,8 +214,8 @@ fun PadCanvas(
     val labels =
         remember(textMeasurer, labelStyle, padNotes, showNoteLabels, layout) {
             Array<TextLayoutResult?>(layout.padCount) { pad ->
-                val name = if (showNoteLabels) noteName(padNotes.getOrElse(pad) { NO_MIDI }) else null
-                name?.let { textMeasurer.measure(it, labelStyle) }
+                val midi = padNotes.getOrElse(pad) { NO_MIDI }
+                if (showNoteLabels && midi != NO_MIDI) textMeasurer.measure(noteName(midi), labelStyle) else null
             }
         }
     val rims = drawsRims(mode)

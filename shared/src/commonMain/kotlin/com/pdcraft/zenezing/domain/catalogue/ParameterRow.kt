@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.domain.catalogue
 import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.domain.gesture.MacroSweep
+import com.pdcraft.zenezing.domain.gesture.RowMacro
 import com.pdcraft.zenezing.domain.wire.WireKeyed
 import kotlin.math.floor
 import kotlin.math.ln
@@ -30,8 +31,15 @@ enum class ParameterCurve { Linear, Exponential }
 /** Master: one output for the whole sound. Pads: one output per pad from the one base value (modulation is per pad). */
 enum class ParameterScope { Master, Pads }
 
+/** An [Effect], or [NoEffect] where a row or a card may have none. */
+sealed interface EffectOrNone
+
+data object NoEffect : EffectOrNone
+
 /** The effect card a row belongs to. Output and Input have no rows with an off value, so they are never "on" and show no switch. */
-enum class Effect { Delay, Reverb, Shimmer, Filter, Distortion, Resonator, Chorus, LoFi, InputEq, OutputEq, Output, Compressor, Input }
+enum class Effect : EffectOrNone {
+    Delay, Reverb, Shimmer, Filter, Distortion, Resonator, Chorus, LoFi, InputEq, OutputEq, Output, Compressor, Input,
+}
 
 /** Where a row's value is saved, and what loading a Sound does to it. */
 enum class RowSaved {
@@ -43,6 +51,15 @@ enum class RowSaved {
 
     /** Nowhere: back to its default on every Sound load (Reverb Freeze). */
     Never,
+}
+
+/** What the row does to its effect's on/off. */
+sealed interface RowSwitch {
+    /** The row never switches its effect. */
+    data object None : RowSwitch
+
+    /** At [neutral] the row leaves its effect off; a switch-on with nothing remembered gives it [firstOn] (default: it stays). */
+    data class OffAt(val neutral: Float, val firstOn: Float = neutral) : RowSwitch
 }
 
 /** One sound parameter; data only (labels and hints come from string resources by [key]). */
@@ -61,10 +78,7 @@ data class ParameterRow(
     val saved: RowSaved,
     /** Takes modulation (gestures, milestone 7). */
     val modulatable: Boolean,
-    /** The value at which the row leaves its effect off; null = the row never switches its effect. */
-    val neutral: Float? = null,
-    /** The value an effect switch-on gives the row at its off value when nothing is remembered; null = it stays. */
-    val firstOn: Float? = null,
+    val switch: RowSwitch = RowSwitch.None,
     /** Options of a [ParameterUnit.Choice] row: its enum's entries, one per index from 0; empty for other units. */
     val choices: List<WireKeyed> = emptyList(),
     /** At its off value the effect is off whatever its other rows; an effect switch-off never parks it (Distortion Mix). */
@@ -72,9 +86,9 @@ data class ParameterRow(
     /** The top end means Off (Input Damping, Choke); not an off value, so the row never switches its effect. */
     val offAtMax: Boolean = false,
     /** The macro that moves the row; only a [modulatable] row has one. */
-    val macro: MacroLink? = null,
+    val macro: RowMacro = RowMacro.None,
     /** At its off value the row gives its first-on value while this other effect is pushed (Reverb Mix for Shimmer). */
-    val openedBy: Effect? = null,
+    val openedBy: EffectOrNone = NoEffect,
     /** Drives an engine parameter (EngineTable.targets); false for a row only the app reads (Input Volume: the note path's hit gain). */
     val drivesEngine: Boolean = true,
 )
@@ -110,7 +124,7 @@ fun isOffAtMaxCard(rows: List<ParameterRow>, effect: Effect): Boolean {
     for (index in 0 until rows.size) {
         val row = rows[index]
         if (row.effect != effect) continue
-        if (row.neutral != null) return false
+        if (row.switch is RowSwitch.OffAt) return false
         if (row.offAtMax) any = true
     }
     return any
@@ -139,7 +153,8 @@ fun macroEffects(rows: List<ParameterRow>, macro: Macro): List<Effect> {
     val effects = ArrayList<Effect>()
     for (index in 0 until rows.size) {
         val row = rows[index]
-        if (row.macro?.macro == macro && row.effect !in effects) effects.add(row.effect)
+        val link = row.macro
+        if (link is MacroLink && link.macro == macro && row.effect !in effects) effects.add(row.effect)
     }
     return effects
 }

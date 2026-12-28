@@ -47,9 +47,10 @@ import com.pdcraft.zenezing.services.state.api.SetSparkles
 import com.pdcraft.zenezing.services.state.api.SetStageBackground
 import com.pdcraft.zenezing.services.state.api.SetTheme
 import com.pdcraft.zenezing.services.state.api.SetVelocityRange
+import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.canResetAllSounds
-import com.pdcraft.zenezing.services.state.api.resettablePlayingSound
+import com.pdcraft.zenezing.services.state.api.canResetPlayingSound
 import com.pdcraft.zenezing.ui.components.ConfirmDialog
 import com.pdcraft.zenezing.ui.components.Divider
 import com.pdcraft.zenezing.ui.components.NavRow
@@ -141,6 +142,7 @@ fun SettingsScreen(
     stateFile: StateFileActions? = null,
     stageImages: List<StageBackground> = emptyList(),
 ) {
+    val sounds = state.presets.sounds
     SettingsContent(
         settings = state.settings,
         onTheme = { dispatch(SetTheme(it, ActionSource.User)) },
@@ -163,8 +165,8 @@ fun SettingsScreen(
         stageImages = stageImages,
         onStageBackground = { dispatch(SetStageBackground(it, ActionSource.User)) },
         onAnimationRate = { dispatch(SetAnimationRate(it, ActionSource.User)) },
-        resetCurrentShown = resettablePlayingSound(state) != null,
-        onResetCurrent = { resettablePlayingSound(state)?.let { dispatch(ResetPreset(it.id, ActionSource.User)) } },
+        resetCurrentShown = canResetPlayingSound(state),
+        onResetCurrent = { if (sounds is Sounds.Loaded) dispatch(ResetPreset(sounds.library.activeId, ActionSource.User)) },
         resetAllShown = canResetAllSounds(state),
         onResetAll = { dispatch(ResetAllPresets(ActionSource.User)) },
         onFactoryReset = { dispatch(ResetToFactory(ActionSource.User)) },

@@ -17,6 +17,7 @@ import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonObjectReader
 import com.pdcraft.zenezing.domain.json.JsonParse
 import com.pdcraft.zenezing.domain.json.JsonProblem
+import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.pitch.PitchState
 
@@ -32,17 +33,18 @@ object FactoryPresets {
 
     /**
      * The library in the bundled asset [bytes] (the state file's `presets` object alone, values may be left out), or [defaultLibrary]
-     * when it is missing or holds no Sound. What it finds wrong goes into [problems]; a shipped file has nothing but left-out values.
+     * when they hold no Sound; empty when the asset cannot be read. What it finds wrong goes into [problems]; a shipped file has nothing
+     * but left-out values.
      */
-    fun parseOrDefault(bytes: ByteArray?, catalogueRows: List<ParameterRow>, problems: MutableList<JsonProblem>): PresetLibrary {
-        val root = bytes?.let { parseJson(it.decodeToString()) as? JsonParse.Parsed }?.value as? Json.Obj
+    fun parseOrDefault(bytes: ByteArray, catalogueRows: List<ParameterRow>, problems: MutableList<JsonProblem>): PresetLibrary {
+        val root = (parseJson(bytes.decodeToString()) as? JsonParse.Parsed)?.value as? Json.Obj
         val bundled = root?.let { PresetCodec.decode(JsonObjectReader(it.fields, "", problems), catalogueRows) }
         val first = bundled?.presets?.firstOrNull()
         if (first == null) {
             problems.add(JsonProblem("", JsonProblem.Kind.Damage, "no factory Sound"))
             return defaultLibrary()
         }
-        val active = bundled.presets.firstOrNull { it.id == bundled.activeId }
+        val active = bundled.presets.firstOrNull { SavedValue.Present(it.id) == bundled.activeId }
         if (active == null) problems.add(JsonProblem("activeId", JsonProblem.Kind.Difference, "unknown active Sound"))
         val presets = withinPinLimit(bundled.presets)
         if (presets != bundled.presets) problems.add(JsonProblem("presets", JsonProblem.Kind.Difference, "too many pinned Sounds"))

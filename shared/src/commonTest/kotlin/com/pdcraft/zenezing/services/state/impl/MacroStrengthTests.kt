@@ -31,7 +31,7 @@ class MacroStrengthTests {
     private val user = ActionSource.User
     private val full = ZONE_DP + GestureSpan.DEFAULT.spanDp
 
-    private fun id(key: String): ParameterId = ParameterCatalogue.find(rows, key)!!
+    private fun id(key: String): ParameterId = ParameterCatalogue.idOf(rows, key)
 
     private fun applied(state: State, action: Action): State = assertIs<Result.Applied>(reduce(state, action)).state
 
@@ -67,7 +67,7 @@ class MacroStrengthTests {
     @Test
     fun Codec_RoundTrip_WritesEveryEffect() {
         val s = applied(applied(factory(), SetMacroStrength(Effect.Delay, 25f, user)), SetMacroStrength(Effect.Filter, 0f, user))
-        val sound = captureActivePreset(s)!!.activePreset()
+        val sound = captureActivePreset(s, s.loadedSounds().library).activePreset()
         val text = soundsText(sound)
         assertTrue(""""filter":0,"input_eq":100,"lofi":100,"distortion":100,"delay":25,""" in text, text)
         assertEquals(sound, savedSounds(text).presets.single())
@@ -86,7 +86,7 @@ class MacroStrengthTests {
     @Test
     fun PresetApply_SetsTheSoundsStrengths_APresetWithoutTheBlockClearsThem() {
         val set = applied(factory(), SetMacroStrength(Effect.Reverb, 30f, user))
-        val saved = savedSounds(soundsText(captureActivePreset(set)!!.activePreset())).presets.single()
+        val saved = savedSounds(soundsText(captureActivePreset(set, set.loadedSounds().library).activePreset())).presets.single()
         val reloaded = applied(State.initial(rows), PresetsLoaded(libraryOf(saved), plainFactoryLibrary()))
         assertEquals(30f, reloaded.macroStrengths.percent(Effect.Reverb))
         val cleared = applied(reloaded, PresetsLoaded(libraryOf(soundWith("")), plainFactoryLibrary()))

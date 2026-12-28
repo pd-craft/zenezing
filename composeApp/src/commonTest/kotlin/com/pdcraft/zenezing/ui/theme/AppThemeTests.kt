@@ -4,8 +4,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pdcraft.zenezing.domain.settings.ThemeMode
-import com.pdcraft.zenezing.ui.components.FrostSliderSkin
-import com.pdcraft.zenezing.ui.components.PlainSliderSkin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -69,10 +67,10 @@ class AppThemeTests {
     }
 
     @Test
-    fun SliderSkin_ChristmasFrostBarStudioPlain() {
-        assertIs<FrostSliderSkin>(themeValuesFor(WindowSizeClassBucket.Compact, ThemeMode.Christmas).controls.sliderSkin)
+    fun SliderLook_ChristmasFrostBarStudioPlain() {
+        assertIs<SliderLook.Frost>(themeValuesFor(WindowSizeClassBucket.Compact, ThemeMode.Christmas).controls.sliderLook)
         for (studio in listOf(ThemeMode.Dark, ThemeMode.Light)) {
-            assertSame(PlainSliderSkin, themeValuesFor(WindowSizeClassBucket.Compact, studio).controls.sliderSkin, "$studio")
+            assertSame(SliderLook.Plain, themeValuesFor(WindowSizeClassBucket.Compact, studio).controls.sliderLook, "$studio")
         }
     }
 

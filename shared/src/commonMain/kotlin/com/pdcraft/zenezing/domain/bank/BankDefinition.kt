@@ -16,8 +16,8 @@ private const val DB_PER_DECADE = 20f
  */
 data class BankDefinition(val id: BankId, val pads: List<PadDefinition>, val pitched: Boolean = true)
 
-/** A pad: its sounding MIDI note and its sample per layer; [medium] null = a two-layer bank. */
-data class PadDefinition(val midi: Int, val loud: SampleClip, val medium: SampleClip?, val soft: SampleClip)
+/** A pad: its sounding MIDI note and its sample per layer; [medium] is [soft] in a two-layer bank. */
+data class PadDefinition(val midi: Int, val loud: SampleClip, val medium: SampleClip, val soft: SampleClip)
 
 /**
  * One sample file of a pad layer: where it is, the note it was recorded at, its calibrated gain, the facts its WAV header must show
@@ -36,25 +36,31 @@ data class SampleClip(
     val gainDb: Float,
 )
 
-/** Frames cut from a file's start and end at load; the clip keeps [startTrimFrames, frames − endTrimFrames). */
-data class ClipTrim(val startTrimFrames: Int, val endTrimFrames: Int)
-
 /** Where one bank layout entry plays from: an index into [bankFiles], the layer's gain and its shift. */
 data class LayoutEntry(val fileIndex: Int, val gain: Float, val shiftSemitones: Int)
 
 /** Frames of [durationMs] at [sampleRate] Hz, rounded to the nearest frame (a half rounds up); [durationMs] finite. */
 fun msToFrames(durationMs: Double, sampleRate: Int): Long = (durationMs * sampleRate / MS_PER_SECOND).roundToLong()
 
-/** [sample]'s trims in frames at its file's own rate; null when a trim is negative or not finite, or the two leave no frame. */
-fun trimFrames(sample: SampleClip): ClipTrim? {
-    if (!isValidTrimMs(sample.startTrimMs) || !isValidTrimMs(sample.endTrimMs)) return null
+/** What [trimFrames] found. */
+sealed interface TrimFrames {
+    /** Frames cut from a file's start and end at load; the clip keeps [startTrimFrames, frames − endTrimFrames). */
+    data class Trimmed(val startTrimFrames: Int, val endTrimFrames: Int) : TrimFrames
+
+    /** A trim is negative or not finite, or the two leave no frame. */
+    data object OutOfRange : TrimFrames
+}
+
+/** [sample]'s trims in frames at its file's own rate; [TrimFrames.OutOfRange] when they do not fit the clip. */
+fun trimFrames(sample: SampleClip): TrimFrames {
+    if (!isValidTrimMs(sample.startTrimMs) || !isValidTrimMs(sample.endTrimMs)) return TrimFrames.OutOfRange
     val start = msToFrames(sample.startTrimMs, sample.sampleRate)
     val end = msToFrames(sample.endTrimMs, sample.sampleRate)
     // Each below frames first, so the sum cannot overflow.
     return if (start < sample.frames && end < sample.frames && start + end < sample.frames) {
-        ClipTrim(startTrimFrames = start.toInt(), endTrimFrames = end.toInt())
+        TrimFrames.Trimmed(startTrimFrames = start.toInt(), endTrimFrames = end.toInt())
     } else {
-        null
+        TrimFrames.OutOfRange
     }
 }
 
@@ -73,7 +79,7 @@ fun shiftSemitones(soundingMidi: Int, recordedMidi: Int): Int = soundingMidi - r
 fun PadDefinition.sampleFor(layer: Int): SampleClip =
     when (layer) {
         HitStrength.LOUD -> loud
-        HitStrength.MEDIUM -> medium ?: soft
+        HitStrength.MEDIUM -> medium
         else -> soft
     }
 

@@ -30,6 +30,10 @@ public:
 
     // Main thread only. Opens and starts the stream unless it runs; false when it did not (logged).
     bool start();
+    // Main thread only. For a stream believed to run: opens it as start does when its reopen failed, and the voices that rang
+    // then fade out; false when it did not open (logged). Never waits: true, and nothing done, while the stream runs or a
+    // reopen is under way.
+    bool resume();
     // Main thread only. Stops and closes the stream; no reopen follows.
     void stop();
     // Main thread only. Asks again for the running audio thread's cores, which the system wipes when the app changes
@@ -43,6 +47,7 @@ public:
     void onErrorAfterClose(oboe::AudioStream* stream, oboe::Result error) override;
 
 private:
+    bool start_locked();
     bool open_locked(const char* event);
     void close_locked();
 
@@ -52,10 +57,11 @@ private:
     const bool avoid_cpu0_;
     std::array<char, kExtrasCapacity> extras_{};
 
-    // Open, start, stop, close, the reopen and renew_cores (it never waits) hold this; the data callback never does.
+    // Open, start, stop, close, the reopen, resume and renew_cores (these two never wait) hold this; the data callback never
+    // does.
     std::mutex lifecycle_;
     std::shared_ptr<oboe::AudioStream> stream_;  // guarded by lifecycle_
-    bool running_ = false;                       // start requested and no stop since; guarded by lifecycle_
+    bool running_ = false;                       // the stream runs or awaits its one reopen; guarded by lifecycle_
     std::vector<float> warm_up_block_;           // guarded by lifecycle_
 
     // The cores the audio thread asks for (bit N = core N), 0 = it asks for none. Written under lifecycle_ before the stream

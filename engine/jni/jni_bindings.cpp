@@ -129,6 +129,10 @@ jboolean start_output(JNIEnv*, jclass, jlong output) {
     return zenezing_output_start(output_of(output)) ? JNI_TRUE : JNI_FALSE;
 }
 
+jboolean resume_output(JNIEnv*, jclass, jlong output) {
+    return zenezing_output_resume(output_of(output)) ? JNI_TRUE : JNI_FALSE;
+}
+
 void stop_output(JNIEnv*, jclass, jlong output) { zenezing_output_stop(output_of(output)); }
 
 void renew_output_cores(JNIEnv*, jclass, jlong output) { zenezing_output_renew_cores(output_of(output)); }
@@ -181,7 +185,7 @@ JNINativeMethod native(const char* name, const char* signature, Function* functi
 extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
-    const std::array<JNINativeMethod, 26> methods{
+    const std::array<JNINativeMethod, 27> methods{
         native("createEngine", "(JIZ)J", create_engine),
         native("destroyEngine", "(J)V", destroy_engine),
         native("noteOn", "(JIIFJ)V", note_on),
@@ -197,6 +201,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
         native("freeClip", "(J)V", free_clip),
         native("createOutput", "(JIZZLjava/lang/String;)J", create_output),
         native("startOutput", "(J)Z", start_output),
+        native("resumeOutput", "(J)Z", resume_output),
         native("stopOutput", "(J)V", stop_output),
         native("renewOutputCores", "(J)V", renew_output_cores),
         native("destroyOutput", "(J)V", destroy_output),

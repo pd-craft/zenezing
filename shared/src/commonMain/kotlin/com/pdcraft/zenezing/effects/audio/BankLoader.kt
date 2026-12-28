@@ -7,6 +7,7 @@ import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.bank.ManifestParse
 import com.pdcraft.zenezing.domain.bank.SampleClip
+import com.pdcraft.zenezing.domain.bank.TrimFrames
 import com.pdcraft.zenezing.domain.bank.bankFiles
 import com.pdcraft.zenezing.domain.bank.headerMatches
 import com.pdcraft.zenezing.domain.bank.parseManifest
@@ -158,7 +159,11 @@ private fun decodeFileInto(
             is AssetRead.Bytes -> read.bytes
             AssetRead.Missing, AssetRead.Unreadable -> return BankRead.Failed(BankFailure.UnreadableFile, file.file)
         }
-    val trim = checkNotNull(trimFrames(file)) { "ZENEZING bank: ${file.file} trims passed the manifest reader" }
+    val trim =
+        when (val frames = trimFrames(file)) {
+            is TrimFrames.Trimmed -> frames
+            TrimFrames.OutOfRange -> error("ZENEZING bank: ${file.file} trims passed the manifest reader")
+        }
     return when (val decoded = engine.decodeClip(bytes, startTrimFrames = trim.startTrimFrames, endTrimFrames = trim.endTrimFrames)) {
         is ClipDecodeResult.Failed -> BankRead.Failed(BankFailure.InvalidClip, "${file.file} ${decoded.status.name}")
         is ClipDecodeResult.Decoded -> {

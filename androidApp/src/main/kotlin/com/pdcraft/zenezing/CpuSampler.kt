@@ -64,12 +64,12 @@ internal class CpuSampler(dispatcher: CoroutineDispatcher, private val clock: Cl
 
     private fun audioTicks(): Long {
         val known = audioTid?.let { read("$TASK_DIR/$it/stat") }.orEmpty()
-        return ProcStat.cpuTicks(if (ProcStat.name(known) == AUDIO_THREAD_NAME) known else findAudioThread())
+        return ProcStat.cpuTicks(if (ProcStat.isNamed(known, AUDIO_THREAD_NAME)) known else findAudioThread())
     }
 
     // The audio thread's stat line from the process's threads, its id kept; "" while there is none (no stream yet).
     private fun findAudioThread(): String {
-        audioTid = File(TASK_DIR).list().orEmpty().firstOrNull { ProcStat.name(read("$TASK_DIR/$it/stat")) == AUDIO_THREAD_NAME }
+        audioTid = File(TASK_DIR).list().orEmpty().firstOrNull { ProcStat.isNamed(read("$TASK_DIR/$it/stat"), AUDIO_THREAD_NAME) }
         return audioTid?.let { read("$TASK_DIR/$it/stat") }.orEmpty()
     }
 

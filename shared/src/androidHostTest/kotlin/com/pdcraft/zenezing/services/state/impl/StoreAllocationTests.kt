@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
 class StoreAllocationTests {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val rows = ParameterCatalogue.rows
-    private val volume = ParameterCatalogue.find(rows, "master.volume")!!
+    private val volume = ParameterCatalogue.idOf(rows, "master.volume")
 
     // Built before measuring. Each round is applied from any state the previous round left: Volume alternates, the Reverb goes on and
     // off, and a NaN is rejected.

@@ -156,12 +156,11 @@ internal fun ProRoot(
                     onToggleExpand = { onToggleExpand(card.id) },
                 ) {
                     FxCardBody(
-                        card = card,
+                        model = rememberCardBody(card, dispatch),
                         rows = rows,
                         valueOf = valueOf,
                         outputOf = outputOf,
                         pitch = pitch,
-                        dispatch = dispatch,
                         onApplyChip = onApplyChip,
                         glyphs = glyphs,
                         shown = shown,

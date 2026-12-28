@@ -27,6 +27,8 @@ extern "C" zenezing_output* zenezing_output_create(zenezing_engine* engine, int3
 
 extern "C" bool zenezing_output_start(zenezing_output* output) { return output->output->start(); }
 
+extern "C" bool zenezing_output_resume(zenezing_output* output) { return output->output->resume(); }
+
 extern "C" void zenezing_output_stop(zenezing_output* output) { output->output->stop(); }
 
 extern "C" void zenezing_output_renew_cores(zenezing_output* output) { output->output->renew_cores(); }
