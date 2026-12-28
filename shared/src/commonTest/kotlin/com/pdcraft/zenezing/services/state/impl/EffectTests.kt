@@ -5,6 +5,7 @@ import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.SetEffect
+import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.anyAwayFromOff
 import com.pdcraft.zenezing.services.state.api.isEffectOn
 import com.pdcraft.zenezing.domain.catalogue.Effect
@@ -126,7 +127,92 @@ class EffectTests {
         assertTrue(start.lastOn(ParameterId(DELAY_MIX)).isNaN())
         assertEquals(0f, off.base(ParameterId(DELAY_MIX)))
         assertEquals(50f, off.lastOn(ParameterId(DELAY_MIX)))
-        assertTrue(off.lastOn(ParameterId(DELAY_FEEDBACK)).isNaN()) // at its off value already: nothing parked
+        assertEquals(0f, off.lastOn(ParameterId(DELAY_FEEDBACK))) // at its off value already: remembered there too
+    }
+
+    // Off remembers every row of the effect with an off value (a gate row excepted), so On gives the effect back as it was.
+    @Test
+    fun SetEffect_OffOnGivesLoFiBackAsItWas() {
+        val production = testStore(ParameterCatalogue.rows)
+        val wobble = id("lofi.wobble")
+        val noise = id("lofi.noise")
+        val tone = id("lofi.tone")
+        production.set(wobble, 40f)
+        production.switch(Effect.LoFi, on = false)
+        assertEquals(listOf(0f, 0f, 100f), listOf(production.base(wobble), production.base(noise), production.base(tone)))
+        production.switch(Effect.LoFi, on = true)
+        assertEquals(listOf(40f, 0f, 100f), listOf(production.base(wobble), production.base(noise), production.base(tone)))
+    }
+
+    @Test
+    fun SetEffect_OnKeepsARowRememberedAtItsOffValue() {
+        val production = testStore(ParameterCatalogue.rows)
+        val bass = id("eq.out.bass")
+        val treble = id("eq.out.treble")
+        production.set(bass, 3f)
+        production.set(treble, 0f)
+        production.switch(Effect.OutputEq, on = false)
+        production.switch(Effect.OutputEq, on = true)
+        assertEquals(listOf(3f, 0f), listOf(production.base(bass), production.base(treble))) // Treble stays 0, not the first-on +6 dB
+    }
+
+    @Test
+    fun SetEffect_SecondOffRemembersAgain() {
+        store.set(DELAY_MIX, 50f)
+        store.set(DELAY_FEEDBACK, 40f)
+        store.switch(Effect.Delay, on = false)
+        store.switch(Effect.Delay, on = true)
+        store.set(DELAY_FEEDBACK, 0f)
+        store.switch(Effect.Delay, on = false)
+        store.switch(Effect.Delay, on = true)
+        assertEquals(listOf(50f, 0f), listOf(store.base(DELAY_MIX), store.base(DELAY_FEEDBACK))) // not the 40 of the first Off
+    }
+
+    @Test
+    fun SetEffect_OnFromFlatGivesEveryRowItsFirstOn() {
+        val production = testStore(ParameterCatalogue.rows)
+        val wobble = id("lofi.wobble")
+        val noise = id("lofi.noise")
+        val tone = id("lofi.tone")
+        production.switch(Effect.LoFi, on = true)
+        assertEquals(listOf(30f, 20f, 60f), listOf(production.base(wobble), production.base(noise), production.base(tone)))
+    }
+
+    // A Preset edit forgets one row alone: On still gives a sounding effect, that row at its first-on value.
+    @Test
+    fun SetEffect_OnAfterARowWasForgottenIsNeverSilent() {
+        val production = testStore(ParameterCatalogue.rows)
+        val wobble = id("lofi.wobble")
+        val noise = id("lofi.noise")
+        val tone = id("lofi.tone")
+        production.set(wobble, 40f)
+        production.switch(Effect.LoFi, on = false)
+        production.dispatch(SetParameter(ParameterId(wobble), 0f, ActionSource.Preset))
+        production.switch(Effect.LoFi, on = true)
+        assertEquals(listOf(30f, 0f, 100f), listOf(production.base(wobble), production.base(noise), production.base(tone)))
+        assertTrue(production.on(Effect.LoFi))
+    }
+
+    @Test
+    fun SetEffect_OffWithNothingToMoveChangesNothing() {
+        store.set(DELAY_MIX, 50f)
+        store.switch(Effect.Delay, on = false)
+        val off = store.state.value
+        store.switch(Effect.Delay, on = false)
+        assertSame(off, store.state.value)
+        assertEquals(50f, store.state.value.lastOn(ParameterId(DELAY_MIX)))
+    }
+
+    @Test
+    fun Distortion_OffNeverRemembersTheGate() {
+        val production = testStore(ParameterCatalogue.rows)
+        val drive = id("distortion.drive")
+        val mix = id("distortion.mix")
+        production.set(drive, 30f)
+        production.set(mix, 60f)
+        production.switch(Effect.Distortion, on = false)
+        assertEquals(30f, production.state.value.lastOn(ParameterId(drive)))
+        assertTrue(production.state.value.lastOn(ParameterId(mix)).isNaN())
     }
 
     @Test

@@ -33,8 +33,9 @@ sealed interface Action {
 /** Sets a row's base value; the reducer clamps it to the row and rejects NaN and infinities. */
 data class SetParameter(val id: ParameterId, val value: Float, override val source: ActionSource) : Action
 
-/** Switches an effect off (its rows with an off value are parked and set to it) or on (they get their parked, else first-on value). */
-// Off leaves a gate row as it is; on leaves a row that is away from its off value, or has neither a parked nor a first-on value.
+/** Switches an effect off (its rows with an off value are remembered and set to it) or on (they get their remembered value back). */
+// Off remembers a row already at its off value too, and leaves a gate row as it is. On gives a row with nothing remembered its
+// first-on value, and leaves a row that is away from its off value.
 data class SetEffect(val effect: Effect, val on: Boolean, override val source: ActionSource) : Action
 
 /** Opens [layer] on top; NoChange while it is already open. */

@@ -50,6 +50,7 @@ void zenezing_engine_destroy(zenezing_engine* engine);
 // Main thread only (the one producer). false = nothing queued (bad input, or a full queue, which the engine counts).
 bool zenezing_engine_note_on(zenezing_engine* engine, int32_t pad, int32_t layer, float gain, int64_t event_time_ns);
 bool zenezing_engine_set_param(zenezing_engine* engine, int32_t id, int32_t lane, float value);
+// Every sounding voice fades out; zenezing_output_start and _resume end at once what still rings when they open the stream.
 bool zenezing_engine_all_notes_off(zenezing_engine* engine);
 // The clip (a handle or -1 = silent), gain and shift in semitones of each layout entry; `count` must be
 // ZENEZING_BANK_ENTRIES. Applied as one.
@@ -86,11 +87,10 @@ zenezing_output* zenezing_output_create(zenezing_engine* engine, int32_t buffer_
 // Main thread only. Opens and starts the stream (a no-op when it runs); false when it did not open or start (logged). Every
 // open, a reopen included, drops the notes queued while no stream ran and applies the rest of the queue.
 bool zenezing_output_start(zenezing_output* output);
-// Main thread only. For a started output: opens the stream as zenezing_output_start does when its reopen failed, and the voices
-// that rang then fade out; false when it did not open (logged). Never waits: true, and nothing done, while the stream runs or
-// a reopen is under way.
+// Main thread only. For a started output: opens the stream as zenezing_output_start does when its reopen failed; false when it
+// did not open (logged). Never waits: true, and nothing done, while the stream runs or a reopen is under way.
 bool zenezing_output_resume(zenezing_output* output);
-// Main thread only. Stops and closes the stream; voices and clips stay in the engine.
+// Main thread only. Stops and closes the stream; clips stay in the engine, voices only until the next start.
 void zenezing_output_stop(zenezing_output* output);
 // Main thread only. Asks again for the audio thread's cores (`avoid_cpu0` above), which the system wipes when the app changes
 // cpusets; a no-op when no stream runs or no cores were chosen.

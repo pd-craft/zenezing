@@ -1,6 +1,10 @@
 package com.pdcraft.zenezing.services.state.impl
 
 import com.pdcraft.zenezing.domain.bank.BANK_CELLO
+import com.pdcraft.zenezing.domain.bank.BANK_HAND_CHIMES
+import com.pdcraft.zenezing.domain.bank.BANK_KIT_FUN
+import com.pdcraft.zenezing.domain.bank.BANK_PIANO
+import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.catalogue.Effect
@@ -17,7 +21,9 @@ import com.pdcraft.zenezing.domain.presets.libraryOf
 import com.pdcraft.zenezing.domain.presets.soundWith
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
+import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
+import com.pdcraft.zenezing.services.state.api.BankLoadFailed
 import com.pdcraft.zenezing.services.state.api.BankState
 import com.pdcraft.zenezing.services.state.api.DeletePreset
 import com.pdcraft.zenezing.services.state.api.DuplicatePreset
@@ -59,6 +65,15 @@ class PresetReducerTests {
 
     private fun loadedState(library: PresetLibrary = FactoryPresets.defaultLibrary()): State =
         assertIs<Result.Applied>(reduce(State.initial(rows), PresetsLoaded(library, FactoryPresets.defaultLibrary()))).state
+
+    private fun applied(state: State, action: Action): State = assertIs<Result.Applied>(reduce(state, action)).state
+
+    private fun pick(state: State, bank: BankId): State = applied(state, SelectBank(bank, ActionSource.User))
+
+    private fun setAmount(state: State, percent: Float): State =
+        applied(state, SetParameter(id("compressor.amount"), percent, ActionSource.User))
+
+    private fun compressor(state: State): Float = state.base(id("compressor.amount"))
 
     @Test
     fun SelectPreset_ActiveIsNoOp_SwitchCapturesEditsAndAppliesTarget() {
@@ -322,6 +337,86 @@ class PresetReducerTests {
         val secondLoading = assertIs<BankState.Loading>(switched.bank)
         assertEquals(BankId("kit-fun"), secondLoading.bankId)
         assertTrue(secondLoading.request.value > firstLoading.request.value)
+    }
+
+    @Test
+    fun SelectBank_PickHandChimesWithCompressorOff_TurnsItOnAt85() {
+        assertEquals(85f, compressor(pick(loadedState(), BANK_HAND_CHIMES)))
+    }
+
+    @Test
+    fun SelectBank_PickHandChimesWithCompressorAt40_KeepsIt() {
+        assertEquals(40f, compressor(pick(setAmount(loadedState(), 40f), BANK_HAND_CHIMES)))
+    }
+
+    @Test
+    fun SelectBank_LeaveHandChimesAt85_TurnsCompressorOff() {
+        val picked = pick(loadedState(), BANK_HAND_CHIMES)
+        assertEquals(85f, compressor(picked))
+        val state = pick(picked, BANK_CELLO)
+        assertEquals(0f, compressor(state))
+        assertEquals(BANK_CELLO, state.loadedSounds().library.activePreset().bank)
+    }
+
+    @Test
+    fun SelectBank_LeaveHandChimesAt60_KeepsIt() {
+        assertEquals(60f, compressor(pick(setAmount(pick(loadedState(), BANK_HAND_CHIMES), 60f), BANK_CELLO)))
+    }
+
+    @Test
+    fun SelectBank_LeaveHandChimesAfterCompressorOff_StaysOff_AndOnGivesBackTheParkedValue() {
+        var state = pick(loadedState(), BANK_HAND_CHIMES)
+        assertEquals(85f, compressor(state))
+        state = applied(state, SetEffect(Effect.Compressor, on = false, source = ActionSource.User))
+        state = pick(state, BANK_CELLO)
+        assertEquals(0f, compressor(state))
+        // Off parked 85 in lastOn; On gives it back, on any instrument, until a Sound loads.
+        state = applied(state, SetEffect(Effect.Compressor, on = true, source = ActionSource.User))
+        assertEquals(85f, compressor(state))
+    }
+
+    @Test
+    fun SelectBank_PickAgainWhileHandChimesLoads_LeavesFromTheSoundsBank() {
+        val loadingChimes = pick(loadedState(), BANK_HAND_CHIMES)
+        assertEquals(85f, compressor(loadingChimes))
+        val state = pick(loadingChimes, BANK_PIANO)
+        assertEquals(0f, compressor(state))
+        assertEquals(BANK_PIANO, assertIs<BankState.Loading>(state.bank).bankId)
+    }
+
+    @Test
+    fun SelectBank_LoadSavedHandChimesSoundWithCompressorOff_StaysOff() {
+        val sound = soundWith(""","rows":{"compressor.amount":0.0}""").copy(bank = BANK_HAND_CHIMES)
+        val state = loadedState(libraryOf(sound))
+        assertEquals(BANK_HAND_CHIMES, state.loadedSounds().library.activePreset().bank)
+        assertEquals(0f, compressor(state))
+    }
+
+    @Test
+    fun SelectBank_HandChimesCompressorChange_IsMarkedAndSavedWithTheSound() {
+        val before = loadedState()
+        val state = pick(before, BANK_HAND_CHIMES)
+        assertEquals(before.presets.dirtyRevision + 1L, state.presets.dirtyRevision)
+        assertEquals(85f, captureActivePreset(state, state.loadedSounds().library).activePreset().rows["compressor.amount"])
+    }
+
+    @Test
+    fun SelectBank_OtherInstruments_NeverChangeTheCompressor() {
+        var state = pick(setAmount(loadedState(), 85f), BANK_CELLO)
+        assertEquals(85f, compressor(state))
+        state = pick(state, BANK_PIANO)
+        assertEquals(85f, compressor(state))
+        state = pick(setAmount(state, 0f), BANK_KIT_FUN)
+        assertEquals(0f, compressor(state))
+    }
+
+    @Test
+    fun SelectBank_RetryOfAFailedHandChimes_KeepsTheCompressorThePlayerSwitchedOff() {
+        var state = setAmount(pick(loadedState(), BANK_HAND_CHIMES), 0f)
+        val request = assertIs<BankState.Loading>(state.bank).request
+        state = applied(state, BankLoadFailed(BANK_HAND_CHIMES, BankFailure.InvalidManifest, request, ActionSource.Loader))
+        state = pick(state, BANK_HAND_CHIMES)
+        assertEquals(0f, compressor(state))
     }
 
     @Test

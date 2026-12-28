@@ -97,7 +97,7 @@ void render_voice(Voice& voice, double step, int32_t frames, int32_t sample_rate
         float gain = voice.volume * voice.gain * envelope;
         left = clamp_f(left * gain, -kVoiceClamp, kVoiceClamp);
         right = clamp_f(right * gain, -kVoiceClamp, kVoiceClamp);
-        // A voice released before its first frame (release gain 0: choked by a note started in the same block)
+        // A voice released before its first frame (release gain 0: all notes off in the block it started in)
         // stays silent to its end: its onset is that first frame, so every note keeps its onset record.
         if (voice.diagnostic_id != 0 && ((voice.releasing && voice.release_gain == 0.0f) ||
                                          max_f(std::fabs(left), std::fabs(right)) > kOnsetThreshold)) {

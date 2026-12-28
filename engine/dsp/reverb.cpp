@@ -177,10 +177,10 @@ void fdn_frame(EffectState& state, FdnSetup& setup, float left, float right, flo
     [[clang::nonblocking]] {
     float* memory = state.memory;
     if (!setup.glide_ready) fdn_glide_start(state, setup);
-    float low_left = state.history[8] + setup.low_cut * (left - state.history[8]);
-    float low_right = state.history[9] + setup.low_cut * (right - state.history[9]);
-    state.history[8] = low_left;
-    state.history[9] = low_right;
+    float low_left = state.history[kReverbLowCutHistory] + setup.low_cut * (left - state.history[kReverbLowCutHistory]);
+    float low_right = state.history[kReverbLowCutHistory + 1] + setup.low_cut * (right - state.history[kReverbLowCutHistory + 1]);
+    state.history[kReverbLowCutHistory] = low_left;
+    state.history[kReverbLowCutHistory + 1] = low_right;
     int32_t write = state.write;
     const ptrdiff_t write_offset = static_cast<ptrdiff_t>(write) * 2;
     memory[write_offset] = safe(left - low_left);

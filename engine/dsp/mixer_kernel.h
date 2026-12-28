@@ -15,7 +15,7 @@
 namespace zenezing {
 
 constexpr int32_t kVoiceCapacity = 512;  // the voice pool; a note with no free voice is dropped, never stolen
-// Fixed capacities of a chain; the full instrument chain uses about 50 buses, 120 effects and 500 parameters.
+// Fixed capacities of a chain, above what the instrument chain uses (chain/chain_definition.cpp).
 constexpr int32_t kMaxBuses = 64;
 constexpr int32_t kMaxEffects = 192;
 constexpr int32_t kMaxParameters = 1024;
@@ -47,6 +47,8 @@ public:
     // Allocates the effect memory and the bus buffers for `sample_rate` and blocks of up to `max_block_frames`, and
     // resets the effect and output-stage state. Not real-time (allocates).
     void configure(int32_t sample_rate, int32_t max_block_frames);
+    // Not real-time; only while no render runs: ends every voice at once, with no fade; each completes as at its own end.
+    void end_voices() noexcept;
 
     // Everything below: audio thread only once rendering starts.
 
@@ -57,7 +59,8 @@ public:
     void set_target(int32_t parameter, float value) noexcept [[clang::nonblocking]];
     // Sets a parameter's value and target at once, with no smoothing (start-up values, tests).
     void set_parameter_now(int32_t parameter, float value) noexcept [[clang::nonblocking]];
-    // Starts `voice` in `slot` (the caller owns slot allocation); a pad voice with Choke on fades every sounding pad voice.
+    // Starts `voice` in `slot` (the caller owns slot allocation); a pad voice with Choke on fades every pad voice
+    // that has rendered a frame.
     void start(int32_t slot, const Voice& voice) noexcept [[clang::nonblocking]];
     // Releases the voice in `slot` if it still plays `token`.
     void release(int32_t slot, int32_t token) noexcept [[clang::nonblocking]];
@@ -93,7 +96,7 @@ private:
     void choke(float frames) noexcept [[clang::nonblocking]];
     float key_ratio(int32_t group) const noexcept [[clang::nonblocking]];
     float slot_value(const Effect& effect, int32_t slot, float fallback) const noexcept [[clang::nonblocking]];
-    bool is_off(const Effect& effect, int32_t group, float wet) const noexcept [[clang::nonblocking]];
+    bool is_off(const Effect& effect, const EffectState& state, int32_t group, float wet) const noexcept [[clang::nonblocking]];
     void skip_off(const Effect& effect, EffectState& state, int32_t offset, int32_t frames) noexcept [[clang::nonblocking]];
     void render_bus(int32_t group, std::array<bool, kMaxBuses>& fed, float* output, int32_t frames,
                     int32_t channels) noexcept [[clang::nonblocking]];

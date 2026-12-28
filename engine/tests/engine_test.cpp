@@ -86,6 +86,16 @@ float peak(const std::vector<float>& output, size_t from) {
     return worst;
 }
 
+// What a start or resume after a closed stream does to the engine before the first callback: the order of
+// AudioOutput::start_locked and open_locked (io/oboe/audio_output.cpp), which need a device.
+void start_stream(Engine& engine) {
+    std::vector<float> dropped(kSubBlock * 2);
+    engine.end_voices();
+    engine.configure(kRate, kSubBlock);
+    engine.warm_up(dropped.data(), kSubBlock, 2);
+    engine.apply_queued_without_notes();
+}
+
 // Debug builds stop at a mismatch; the host presets (NDEBUG) get no engine.
 TEST(Engine, RefusesAnotherTableFingerprint) {
     EXPECT_NE(Engine::create(chain::kTableFingerprint, kRate, kSubBlock), nullptr);
@@ -294,6 +304,103 @@ TEST(Engine, HitsQueuedWhileNoStreamRanAreDroppedAtTheNextOpen) {
     EXPECT_GT(peak(render(*engine, kSubBlock), 0), .01f);
     EXPECT_EQ(engine->voices_in_use(), 1);
     EXPECT_EQ(engine->dropped_notes(), static_cast<int64_t>(kCommandCapacity));
+}
+
+// Whatever rang at a stop, and in whatever sound, is gone at the next start: held or choked, the all-notes-off still queued
+// at the close or taken by a last callback, not one sample is left of the voice or of what it fed the effects.
+TEST(Engine, NothingOfANoteThatRangAtAStopIsLeftAtTheNextStart) {
+    struct Sound {
+        const char* name;
+        EngineParameter first;
+        float first_value;
+        EngineParameter second;
+        float second_value;
+    };
+    const Sound sounds[] = {
+        {"default", EngineParameter::DelayMix, 0.0f, EngineParameter::ReverbMix, 0.0f},
+        {"filter", EngineParameter::FilterCutoff, 500.0f, EngineParameter::FilterResonance, 4.0f},
+        {"delay", EngineParameter::DelayMix, .5f, EngineParameter::DelayTime, 300.0f},
+        {"reverb", EngineParameter::ReverbMix, .5f, EngineParameter::ReverbDecay, 2.0f},
+    };
+    for (const Sound& sound : sounds) {
+        for (bool choked : {false, true}) {
+            for (int32_t last_callback : {0, 96}) {  // frames rendered between the all-notes-off and the close
+                SCOPED_TRACE(testing::Message() << sound.name << (choked ? ", choked" : ", held") << ", last callback of "
+                                                << last_callback << " frames");
+                std::unique_ptr<Engine> engine = make_engine();
+                int32_t handle = engine->register_clip(sine_clip(kRate * 5, .25f, 440.0));
+                BankLayout layout = every_layer(handle);
+                layout[1][0].gain = 0.0f;  // the choking note is silent: every level is the choked note's
+                ASSERT_TRUE(engine->set_bank(layout));
+                ASSERT_TRUE(engine->set_param(id(sound.first), 0, sound.first_value));
+                ASSERT_TRUE(engine->set_param(id(sound.second), 0, sound.second_value));
+                ASSERT_TRUE(engine->set_param(id(EngineParameter::Choke), 0, choked ? 1000.0f : 0.0f));
+                run(*engine, kRate / 4);  // the parameters settle
+                ASSERT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+                run(*engine, kRate / 10);
+                if (choked) ASSERT_TRUE(engine->note_on(1, 0, 1.0f, 0));
+                ASSERT_GT(peak(render(*engine, kRate / 5), 0), .1f);
+
+                ASSERT_TRUE(engine->all_notes_off());
+                if (last_callback > 0) render(*engine, last_callback);
+                start_stream(*engine);
+                EXPECT_EQ(peak(render(*engine, kSubBlock), 0), 0.0f) << "first block";
+                EXPECT_EQ(engine->voices_in_use(), 0);
+                EXPECT_EQ(peak(render(*engine, 2 * kRate), 0), 0.0f) << "the next 2 s";
+            }
+        }
+    }
+}
+
+// The clip of a note ended at a start is let go of by the first render, and the all-notes-off left in the queue by the stop
+// neither ends nor fades a note played after the start.
+TEST(Engine, AStartFreesTheOldClipAndTheNextNoteRings) {
+    std::unique_ptr<Engine> engine = make_engine();
+    int32_t held = engine->register_clip(constant_clip(kRate, .1f));
+    int32_t next = engine->register_clip(constant_clip(kRate, .1f));
+    ASSERT_TRUE(engine->set_bank(every_layer(held)));
+    ASSERT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+    run(*engine, kRate / 10);
+    ASSERT_EQ(engine->voices_in_use(), 1);
+
+    ASSERT_TRUE(engine->all_notes_off());
+    ASSERT_TRUE(engine->set_bank(every_layer(next)));
+    ASSERT_TRUE(engine->retire_clip(held));
+    start_stream(*engine);
+    ASSERT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+    run(*engine, kSubBlock);
+    EXPECT_EQ(engine->voices_in_use(), 1);
+    EXPECT_EQ(engine->collect_retired(), 1);
+    run(*engine, kRate / 10);  // ten times the voice release
+    EXPECT_EQ(engine->voices_in_use(), 1);
+    EXPECT_GT(peak(render(*engine, kSubBlock), 0), .05f);
+}
+
+// A note played right after a start, over the all-notes-off of the stop, sounds sample for sample as in an engine where
+// nothing rang before: held, choked and limited notes of the last stream take nothing from its attack or level.
+TEST(Engine, TheFirstNoteAfterAStartSoundsAsIfNothingRangBefore) {
+    std::unique_ptr<Engine> returned = make_engine();
+    std::unique_ptr<Engine> reference = make_engine();
+    for (Engine* engine : {returned.get(), reference.get()}) {
+        int32_t clip = engine->register_clip(sine_clip(kRate * 2, .8f, 440.0));
+        ASSERT_TRUE(engine->set_bank(every_layer(clip)));
+        ASSERT_TRUE(engine->set_param(id(EngineParameter::Choke), 0, 500.0f));
+        ASSERT_TRUE(engine->set_param(id(EngineParameter::ReverbMix), 0, .5f));
+        ASSERT_TRUE(engine->set_param(id(EngineParameter::DelayMix), 0, .5f));
+        run(*engine, kRate / 4);  // the parameters settle
+        for (int32_t pad = 0; engine == returned.get() && pad < 4; pad++) {
+            ASSERT_TRUE(engine->note_on(pad, 0, 1.0f, 0));
+            run(*engine, kRate / 50);
+        }
+        if (engine == reference.get()) run(*engine, kRate / 50 * 4);
+        ASSERT_EQ(engine->voices_in_use(), engine == returned.get() ? 4 : 0);
+        ASSERT_TRUE(engine->all_notes_off());
+        start_stream(*engine);
+        ASSERT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+    }
+    std::vector<float> output = render(*returned, kRate / 4), expected = render(*reference, kRate / 4);
+    EXPECT_GT(peak(expected, 0), .1f);
+    for (size_t i = 0; i < expected.size(); i++) ASSERT_EQ(output[i], expected[i]) << "sample " << i;
 }
 
 // Opening a stream at another rate with an all-notes-off, parameters, a new bank and a retire queued: every sample is the

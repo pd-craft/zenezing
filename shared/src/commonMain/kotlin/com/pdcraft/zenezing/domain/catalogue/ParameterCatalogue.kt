@@ -191,7 +191,7 @@ object ParameterCatalogue {
         ),
         // Compressor: Amount 0 = off; it drives threshold, ratio and make-up along one curve in the engine mapping.
         ParameterRow(
-            key = "compressor.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
+            key = KEY_COMPRESSOR_AMOUNT, default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
             effect = Compressor, main = true, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f, firstOn = 50f),
         ),
         ParameterRow(
@@ -247,6 +247,9 @@ object ParameterCatalogue {
     /** Input Volume row keys: the hit gain's dB at the softest and at the hardest hit. */
     const val KEY_INPUT_VOLUME_MIN = "input.volume_min"
     const val KEY_INPUT_VOLUME_MAX = "input.volume_max"
+
+    /** Compressor Amount row key: a bank pick moves it (`reduceSelectBank`, `Reduce.kt`), so the reducer finds the row by it. */
+    const val KEY_COMPRESSOR_AMOUNT = "compressor.amount"
 
     /** The Input Volume rows' defaults packed for [HitStrength.gain]: the hit gain where no store value reaches (previews, tests). */
     val defaultHitVolumeDb: Int = HitStrength.packDbRange(defaultOf(KEY_INPUT_VOLUME_MIN), defaultOf(KEY_INPUT_VOLUME_MAX))

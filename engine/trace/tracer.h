@@ -21,7 +21,7 @@ class MixerKernel;
 
 namespace zenezing::trace {
 
-// Audio ring slots: about 4 s of 96-frame callbacks at 48 kHz plus their notes (a writer stalled that long
+// Audio ring slots: about 8 s of 96-frame callbacks at 48 kHz plus their notes (a writer stalled that long
 // loses none).
 constexpr uint32_t kAudioRingCapacity = 4096;
 // Main ring slots: a note, a hit and a flash per touch, a few screen changes; the writer drains it every tick.

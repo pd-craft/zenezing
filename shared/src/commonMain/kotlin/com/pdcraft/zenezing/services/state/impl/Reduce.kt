@@ -2,6 +2,10 @@
 
 package com.pdcraft.zenezing.services.state.impl
 
+import com.pdcraft.zenezing.domain.catalogue.Effect
+import com.pdcraft.zenezing.domain.catalogue.FoundRow
+import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
+import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.services.state.api.Action
@@ -70,6 +74,7 @@ import com.pdcraft.zenezing.services.state.api.demoMayPlay
 import com.pdcraft.zenezing.services.state.api.hitsPlay
 import com.pdcraft.zenezing.services.state.api.isDemoLayout
 import com.pdcraft.zenezing.services.state.api.isShownBy
+import com.pdcraft.zenezing.domain.bank.BANK_HAND_CHIMES
 import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
@@ -195,12 +200,36 @@ internal fun nextBankLoading(current: BankState, target: BankId): BankState {
 private fun reduceSelectBank(state: State, action: SelectBank): Result {
     val nextBank = nextBankLoading(state.bank, action.bank)
     if (nextBank === state.bank) return Result.NoChange
-    return Result.Applied(
-        state.withBank(
-            nextBank,
-            presets = withActiveBank(dirtyPresetOnUserEdit(state, action.source), action.bank),
-        ),
-    )
+    val presets = withActiveBank(dirtyPresetOnUserEdit(state, action.source), action.bank)
+    return Result.Applied(withPickedCompressor(state, action.bank).withBank(nextBank, presets = presets))
+}
+
+// The owner's listening test (2026-12-28): at this Amount the Hand Chimes crackle stops; the row's default stays off.
+private const val HAND_CHIMES_COMPRESSOR_PERCENT = 85f
+
+/**
+ * [state] with the Compressor Amount that picking [picked] gives it; [state] itself when the pick keeps it. Hand Chimes turns an off
+ * Amount on, and leaving it turns off an Amount still at its value. The bank being left is the playing Sound's, also while a pick loads;
+ * picking Hand Chimes again (a retry) changes nothing.
+ */
+private fun withPickedCompressor(state: State, picked: BankId): State {
+    val found = ParameterCatalogue.find(state.rows, ParameterCatalogue.KEY_COMPRESSOR_AMOUNT)
+    if (found !is FoundRow.At) return state
+    val target = pickedCompressorAmount(state, picked, found.id)
+    return if (target == state.base(found.id)) state else state.with(base = state.copyBase().also { it[found.id.index] = target })
+}
+
+/** The Amount that picking [picked] gives the Compressor row [id]: its current Amount when the pick keeps it. */
+private fun pickedCompressorAmount(state: State, picked: BankId, id: ParameterId): Float {
+    val amount = state.base(id)
+    val switch = state.rows[id.index].switch
+    if (switch !is RowSwitch.OffAt) return amount
+    val leaving = (state.presets.sounds as? Sounds.Loaded)?.library?.activePreset()?.bank
+    return when {
+        picked == BANK_HAND_CHIMES && leaving != BANK_HAND_CHIMES && amount == switch.neutral -> HAND_CHIMES_COMPRESSOR_PERCENT
+        leaving == BANK_HAND_CHIMES && picked != BANK_HAND_CHIMES && amount == HAND_CHIMES_COMPRESSOR_PERCENT -> switch.neutral
+        else -> amount
+    }
 }
 
 private fun reduceBankFailed(state: State, action: BankLoadFailed): Result {
@@ -469,13 +498,14 @@ private fun reduceEffect(state: State, action: SetEffect): Result {
     var anyChanged = false
     var anyPersistChanged = false
     for (index in base.indices) {
+        val row = state.rows[index]
+        // Off remembers the value a row has, its off value too, so On gives the effect back as it was.
+        if (!action.on && remembersOffValue(row, action.effect)) lastOn[index] = base[index]
         val target = effectRowTarget(state, ParameterId(index), action)
         if (target.isNaN()) continue
-        // Off parks the value the row had.
-        if (!action.on) lastOn[index] = base[index]
         base[index] = target
         anyChanged = true
-        if (state.rows[index].saved == RowSaved.Sound) anyPersistChanged = true
+        if (row.saved == RowSaved.Sound) anyPersistChanged = true
     }
     if (!anyChanged) return Result.NoChange
     val presets = if (anyPersistChanged) dirtyPresetOnUserEdit(state, action.source) else state.presets
@@ -500,3 +530,7 @@ private fun effectRowTarget(state: State, id: ParameterId, action: SetEffect): F
         if (row.gate || value == switch.neutral) Float.NaN else switch.neutral
     }
 }
+
+/** A row that Off remembers: it has an off value and is not a gate row (Distortion Mix keeps its own rule). */
+private fun remembersOffValue(row: ParameterRow, effect: Effect): Boolean =
+    row.effect == effect && row.switch is RowSwitch.OffAt && !row.gate

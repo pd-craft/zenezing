@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+
+#include "test_signals.h"
+
 namespace zenezing::test {
 
 namespace {
@@ -93,6 +97,91 @@ int32_t master_effect(int32_t position) {
     int32_t index = position;
     for (int32_t bus = 0; bus < chain::kOutputBus; bus++) index += definition.buses[bus].effect_count;
     return index;
+}
+
+std::vector<float> sine_clip(double hz, float amplitude, int32_t rate) {
+    std::vector<float> clip(static_cast<size_t>(rate));
+    for (int32_t n = 0; n < rate; n++) clip[n] = amplitude * static_cast<float>(std::sin(2.0 * kTestPi * hz * n / rate));
+    return clip;
+}
+
+Voice looping_voice(const std::vector<float>& clip, int32_t bus) {
+    Voice voice;
+    voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
+    voice.channels = 1;
+    voice.frequency = static_cast<int32_t>(clip.size());
+    voice.bus = bus;
+    voice.token = 1;
+    voice.loop = true;
+    return voice;
+}
+
+void append_render(MixerKernel& kernel, int32_t frames, std::vector<float>& output) {
+    std::vector<float> part(static_cast<size_t>(frames) * 2);
+    kernel.render(part.data(), frames, 2);
+    output.insert(output.end(), part.begin(), part.end());
+}
+
+float max_step(const std::vector<float>& output, int32_t from) {
+    float worst = 0.0f;
+    for (size_t n = static_cast<size_t>(from) + 1; n < output.size() / 2; n++)
+        worst = std::fmax(worst, std::fabs(output[n * 2] - output[(n - 1) * 2]));
+    return worst;
+}
+
+float jump_at(const std::vector<float>& output, size_t frame, int32_t channel) {
+    auto step = [&](size_t n) { return output[n * 2 + channel] - output[(n - 1) * 2 + channel]; };
+    return std::fabs(step(frame) - .5f * (step(frame - 1) + step(frame + 1)));
+}
+
+GainMove move_gain(MasterChain chain, EngineParameter gain, double hz, float amplitude, int32_t block) {
+    constexpr int32_t rate = 48000, drag_frames = rate * 16 / 1000, max_blocks = 2000;
+    const std::vector<float> clip = sine_clip(hz, amplitude);
+    const int32_t id = kernel_id(gain);
+    GainMove result;
+    std::vector<float> dry, wet;
+    for (std::vector<float>* output : {&dry, &wet}) {
+        chain.set(gain, output == &wet ? 1.0f : 0.0f);
+        std::unique_ptr<MixerKernel> kernel = chain.build(rate, block);
+        kernel->start(0, looping_voice(clip, 0));
+        append_render(*kernel, 4 * rate, *output);
+    }
+    for (size_t i = static_cast<size_t>(rate) * 4; i < wet.size(); i++)
+        result.wet_peak = std::fmax(result.wet_peak, std::fabs(wet[i] - dry[i]));
+
+    chain.set(gain, 0.0f);
+    std::unique_ptr<MixerKernel> kernel = chain.build(rate, block);
+    kernel->start(0, looping_voice(clip, 0));
+    std::vector<float> output;
+    append_render(*kernel, rate / 10, output);
+    std::vector<size_t> edges;
+    std::vector<float> ways{0.0f};  // each block's change of the gain per frame
+    auto run = [&](int32_t frames) {
+        const float before = kernel->parameter(id);
+        edges.push_back(output.size() / 2);
+        append_render(*kernel, frames, output);
+        ways.push_back((kernel->parameter(id) - before) / static_cast<float>(frames));
+    };
+    for (int32_t round = 0; round < 6; round++) {
+        for (float target : {1.0f, .3f, 1.0f, 0.0f}) {
+            run(block / 2 + round * 7);  // uneven lengths, so the change meets the sine at different phases
+            kernel->set_target(id, target);
+            for (int32_t i = 0; i * block < rate / 20 || (i < max_blocks && kernel->parameter(id) != target); i++) run(block);
+            EXPECT_EQ(target, kernel->parameter(id)) << "the change is over";
+        }
+    }
+    const size_t drag_start = edges.size();
+    for (int32_t percent = 5; block <= drag_frames && percent <= 200; percent += 5) {
+        kernel->set_target(id, static_cast<float>(percent <= 100 ? percent : 200 - percent) / 100.0f);
+        for (int32_t frames = 0; frames < drag_frames; frames += block) run(block);
+    }
+    run(block);
+    for (size_t i = 0; i + 1 < edges.size(); i++) {
+        const float needed = .5f * result.wet_peak * std::fabs(ways[i + 1] - ways[i]);
+        float& worst = i < drag_start ? result.jump_excess : result.drag_excess;
+        for (int32_t channel = 0; channel < 2; channel++) worst = std::fmax(worst, jump_at(output, edges[i], channel) - needed);
+    }
+    return result;
 }
 
 }  // namespace zenezing::test

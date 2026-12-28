@@ -162,8 +162,6 @@ bool AudioOutput::resume() {
     // Never waits, as renew_cores: the main thread goes on taking touches while a reopen is under way.
     std::unique_lock lock(lifecycle_, std::try_to_lock);
     if (!lock.owns_lock() || running_) return true;
-    // Applied by the open: the voices that rang when the stream failed fade as after a stop, not go on after the silence.
-    static_cast<void>(engine_.all_notes_off());
     return start_locked();
 }
 
@@ -210,6 +208,10 @@ void AudioOutput::onErrorAfterClose(oboe::AudioStream* stream, oboe::Result erro
 }
 
 bool AudioOutput::start_locked() {
+    // What rang when the last stream was stopped or failed must not go on after the silence. Not through the queue: a full one
+    // refuses an all-notes-off, and the last callback before a close may have taken it and only begun the fade. No callback
+    // runs here: running_ is false only once the last stream is closed (Oboe's close waits for its callback).
+    engine_.end_voices();
     engine_.touch_clips();
     running_ = open_locked("open");
     return running_;

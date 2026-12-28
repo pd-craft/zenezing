@@ -60,6 +60,9 @@ public:
     // Resets the effect memory; sounding voices go on at the new rate.
     void configure(int32_t sample_rate, int32_t sub_block_frames);
     int32_t sub_block_frames() const noexcept { return sub_block_frames_; }
+    // Not real-time; only while no render runs (the last stream closed), before configure and warm_up, which would else carry
+    // the voices into the effect memory: every voice ends at once, so nothing that rang goes on in the next stream.
+    void end_voices() noexcept { kernel_.end_voices(); }
     // Not real-time; only while no render runs: the diagnostic all-effects bypass (a start extra).
     void set_effects_bypassed(bool bypassed) noexcept;
     // Not real-time; only while no render runs: the latency trace (nullptr = off: no stamp, record or note id).

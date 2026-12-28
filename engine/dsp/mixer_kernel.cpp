@@ -1,6 +1,7 @@
 #include "dsp/mixer_kernel.h"
 
 #include <cstddef>
+#include <initializer_list>
 #include <limits>
 
 #include "dsp/chorus.h"
@@ -29,6 +30,10 @@ constexpr float kButterworthQ = .707f, kMinQ = .1f, kMaxQ = 10.0f;
 constexpr float kCompressorRatio = 10.0f, kDuckMinRatio = .2f, kDuckMaxRatio = 10.0f;
 constexpr float kMinAttackMs = .01f, kMinReleaseMs = 1.0f;
 constexpr float kSecondsToMs = 1000.0f;
+constexpr int32_t kVolumeGainHistory = 0;  // Attenuation's history: the volume gain its last block ended with
+// The last history slot of an effect whose gains move across the block (start_gains): above 0 while its history holds the
+// gains of a last block.
+constexpr int32_t kGainsHeldHistory = kEffectHistoryFloats - 1;
 constexpr float kSilentBusPeak = 1e-6f;  // −120 dBFS: an unfed pad bus whose block stays below this has rung out
 
 bool is_biquad(EffectKind kind) noexcept [[clang::nonblocking]] {
@@ -112,6 +117,58 @@ float bus_pitch_factor(const MixerKernel::Bus* buses, const float* parameters, i
     return inherited;
 }
 
+// The change per frame that takes a value linearly from `from`, the last block's end, to `to` at this block's last frame.
+float ramp_step(float from, float to, int32_t frames) noexcept [[clang::nonblocking]] {
+    return (to - from) / static_cast<float>(frames);
+}
+
+// The gain a block starts from: where the last block ended (history `slot`), or `gain` when there is none to go on from
+// (after configure, a bypass or a silent pad bus, or a value set at once), so a first note has its full level at once.
+float ramp_start(const EffectState& state, int32_t slot, float gain) noexcept [[clang::nonblocking]] {
+    return state.history[kGainsHeldHistory] > 0.0f ? state.history[slot] : gain;
+}
+
+void hold_gain(EffectState& state, int32_t slot, float gain) noexcept [[clang::nonblocking]] {
+    state.history[slot] = gain;
+    state.history[kGainsHeldHistory] = 1.0f;
+}
+
+// A gain that moves across the block: the history slot of its last value, its value now and its change per frame.
+struct MovingGain {
+    int32_t slot;
+    float* gain;
+    float* step;
+};
+
+// Every gain of an effect: the block starts where the last one ended (ramp_start), `step` takes it to the value it came
+// with, and that value is held for the next block. All in one call: the first held gain would make the others count as held.
+void start_gains(EffectState& state, int32_t frames, std::initializer_list<MovingGain> gains) noexcept
+    [[clang::nonblocking]] {
+    for (const MovingGain& moving : gains) {
+        const float start = ramp_start(state, moving.slot, *moving.gain);
+        state.history[moving.slot] = *moving.gain;
+        *moving.step = ramp_step(start, *moving.gain, frames);
+        *moving.gain = start;
+    }
+    state.history[kGainsHeldHistory] = 1.0f;
+}
+
+// The volume at rest, or moving linearly across the block, so a change makes no step at a block edge.
+void attenuate(EffectState& state, float* bus, int32_t frames, float volume, float wet) noexcept [[clang::nonblocking]] {
+    float gain = volume, step = 0.0f;
+    start_gains(state, frames, {{kVolumeGainHistory, &gain, &step}});
+    if (gain == volume) {
+        for (int32_t i = 0; i < frames * 2; i++) bus[i] = safe(lerp(bus[i], bus[i] * volume, wet));
+        return;
+    }
+    for (int32_t frame = 0; frame < frames; frame++) {
+        gain += step;
+        const ptrdiff_t left = static_cast<ptrdiff_t>(frame) * 2;
+        bus[left] = safe(lerp(bus[left], bus[left] * gain, wet));
+        bus[left + 1] = safe(lerp(bus[left + 1], bus[left + 1] * gain, wet));
+    }
+}
+
 // True when every one of `count` samples is within ±`level`.
 bool peak_below(const float* samples, int32_t count, float level) noexcept [[clang::nonblocking]] {
     for (int32_t i = 0; i < count; i++)
@@ -139,13 +196,21 @@ void mix_bus_frames(const MixerKernel::Bus& bus, const float* source, float* par
 }
 
 bool try_process_block_effect(const MixerKernel::Effect& effect, const MixerKernel::Bus& bus_info, const float* parameters,
-                              EffectState& state, float* bus, int32_t frames, int32_t capacity, int32_t sample_rate,
-                              float wet) noexcept [[clang::nonblocking]] {
+                              const float* targets, EffectState& state, float* bus, int32_t frames, int32_t capacity,
+                              int32_t sample_rate, float wet) noexcept [[clang::nonblocking]] {
     if (effect.kind == EffectKind::Resonator) {
         std::array<float, kResonatorCount> tunes{};
-        for (int32_t r = 0; r < kResonatorCount; r++) tunes[r] = read_slot(effect, parameters, kResonatorTuneSlot + r, 0.0f);
-        resonate(state, bus, frames, capacity, read_slot(effect, parameters, kResonatorAmountSlot, 0.0f),
-                 read_slot(effect, parameters, kResonatorDecaySlot, 4.0f), tunes.data(), sample_rate);
+        // From note to note a string follows the smoothed tuning: a jump would make its ring grow more. A target
+        // without a note counts at once: smoothed, it would sweep the ring down through every lower pitch.
+        for (int32_t r = 0; r < kResonatorCount; r++) {
+            const int32_t slot = kResonatorTuneSlot + r;
+            if (resonator_tuned(read_slot(effect, targets, slot, 0.0f), sample_rate))
+                tunes[r] = read_slot(effect, parameters, slot, 0.0f);
+        }
+        float amount = saturate(read_slot(effect, parameters, kResonatorAmountSlot, 0.0f)), amount_step = 0.0f;
+        start_gains(state, frames, {{kResonatorAmountHistory, &amount, &amount_step}});
+        resonate(state, bus, frames, capacity, amount, read_slot(effect, parameters, kResonatorDecaySlot, 4.0f), tunes.data(),
+                 sample_rate, amount_step);
         state.cleared = 0;
         return true;
     }
@@ -156,8 +221,7 @@ bool try_process_block_effect(const MixerKernel::Effect& effect, const MixerKern
         return true;
     }
     if (effect.kind == EffectKind::Attenuation) {
-        float volume = db_to_gain(parameters[bus_info.volume]);
-        for (int32_t i = 0; i < frames * 2; i++) bus[i] = safe(lerp(bus[i], bus[i] * volume, wet));
+        attenuate(state, bus, frames, db_to_gain(parameters[bus_info.volume]), wet);
         return true;
     }
     return false;
@@ -181,26 +245,38 @@ bool run_dynamics_setup(const MixerKernel::Effect& effect, const float* paramete
     return dynamics_rest_block(state, out, bus, frames);
 }
 
-EchoSetup prepare_echo(const MixerKernel::Effect& effect, const float* parameters, EffectState& state, int32_t frames,
-                       int32_t sample_rate) noexcept [[clang::nonblocking]] {
+EchoSetup prepare_echo(const MixerKernel::Effect& effect, const float* parameters, const float* targets, EffectState& state,
+                       int32_t frames, int32_t sample_rate) noexcept [[clang::nonblocking]] {
     bool tape = effect.parameter_count > kEchoModeSlot;
     float ping_pong = tape ? saturate(read_slot(effect, parameters, kEchoModeSlot, 0.0f)) : 0.0f;
+    // The Time target, not the smoothed Time: the Echo makes its own one way to it, and measures that way whole.
     EchoSetup echo = echo_coefficients(
-        read_slot(effect, parameters, kEchoDelaySlot, 500.0f), read_slot(effect, parameters, kEchoFeedbackSlot, .5f),
+        read_slot(effect, targets, kEchoDelaySlot, 500.0f), read_slot(effect, parameters, kEchoFeedbackSlot, .5f),
         read_slot(effect, parameters, kEchoDrySlot, 1.0f), read_slot(effect, parameters, kEchoWetSlot, 1.0f),
-        read_slot(effect, parameters, kEchoToneSlot, 1.0f), ping_pong, tape, state.memory_floats / 2, state.phase, frames,
-        sample_rate);
+        read_slot(effect, parameters, kEchoToneSlot, 1.0f), ping_pong, tape,
+        state.delay > 0.0 ? state.history[kEchoWowHistory] : -1.0f, state.memory_floats / 2, state.phase, frames, sample_rate);
+    state.history[kEchoWowHistory] = echo.wow_depth;
     if (state.delay <= 0.0) state.delay = echo.target;
+    // The last block before the skip: feedback and blend go to 0, so the line goes over to the plain input the skip writes,
+    // and a return starts from there.
+    if (echo.wet == 0.0f) echo.feedback = echo.ping_pong = 0.0f;
+    start_gains(state, frames, {{kEchoDryHistory, &echo.dry, &echo.dry_step},
+                                {kEchoWetHistory, &echo.wet, &echo.wet_step},
+                                {kEchoFeedbackHistory, &echo.feedback, &echo.feedback_step},
+                                {kEchoPingPongHistory, &echo.ping_pong, &echo.ping_pong_step}});
     return echo;
 }
 
-FdnSetup prepare_reverb(const MixerKernel::Effect& effect, const float* parameters, const EffectState& state,
+FdnSetup prepare_reverb(const MixerKernel::Effect& effect, const float* parameters, EffectState& state,
                         int32_t frames, int32_t sample_rate) noexcept [[clang::nonblocking]] {
-    return fdn_coefficients(
+    FdnSetup fdn = fdn_coefficients(
         read_slot(effect, parameters, kReverbSizeSlot, .5f), read_slot(effect, parameters, kReverbDecaySlot, 2.0f),
         read_slot(effect, parameters, kReverbPreDelaySlot, 20.0f), read_slot(effect, parameters, kReverbToneSlot, 1.0f),
         read_slot(effect, parameters, kReverbMixSlot, 0.0f), read_slot(effect, parameters, kReverbFreezeSlot, 0.0f),
         sample_rate, state.phase, frames, read_slot(effect, parameters, kReverbShimmerSlot, 0.0f));
+    start_gains(state, frames, {{kReverbWetHistory, &fdn.wet, &fdn.wet_step},
+                                {kShimmerAmountHistory, &fdn.shimmer, &fdn.shimmer_amount_step}});
+    return fdn;
 }
 
 DistortionSetup prepare_distortion(const MixerKernel::Effect& effect, const float* parameters, EffectState& state,
@@ -214,12 +290,9 @@ DistortionSetup prepare_distortion(const MixerKernel::Effect& effect, const floa
     DistortionSetup distortion = distortion_coefficients(
         drive, read_slot(effect, parameters, kDistortionToneSlot, 1.0f),
         read_slot(effect, parameters, kDistortionMixSlot, 1.0f), state.history[kDistortionTrimHistory], sample_rate);
-    // The effective Mix moves linearly across the block from the last block's (0 = dry after a skip), so a Drive
-    // or Mix step between blocks becomes a block-long crossfade, not a click.
-    float from = state.cleared > 0 ? 0.0f : state.history[kDistortionMixHistory];
-    state.history[kDistortionMixHistory] = distortion.mix;
-    distortion.mix_step = (distortion.mix - from) / static_cast<float>(frames);
-    distortion.mix = from;
+    // The effective Mix moves like the other gains; after a skip from dry, so the return never clicks.
+    if (state.cleared > 0) hold_gain(state, kDistortionMixHistory, 0.0f);
+    start_gains(state, frames, {{kDistortionMixHistory, &distortion.mix, &distortion.mix_step}});
     return distortion;
 }
 
@@ -229,15 +302,18 @@ ChorusSetup prepare_chorus(const MixerKernel::Effect& effect, const float* param
     float rate = read_slot(effect, parameters, kChorusRateSlot, .8f), phase = state.history[kChorusPhaseHistory];
     ChorusSetup chorus = chorus_coefficients(read_slot(effect, parameters, kChorusMixSlot, 0.0f), rate,
                                              read_slot(effect, parameters, kChorusDepthSlot, 0.0f), phase, frames,
-                                             sample_rate);
+                                             sample_rate, state.history[kChorusSweepHistory]);
+    state.history[kChorusSweepHistory] = chorus.sweep;
     state.history[kChorusPhaseHistory] =
         frac_f(phase + clamp_f(rate, 0.0f, kChorusMaxRateHz) * static_cast<float>(frames) / static_cast<float>(sample_rate));
+    start_gains(state, frames, {{kChorusBlendHistory, &chorus.blend, &chorus.blend_step}});
     return chorus;
 }
 
 // A silent pad bus is at rest: the filter histories prime_cleared_effect would prime are silence instead, and
 // kSettledAtRest marks the effect skipped without priming, so the next note starts as on a bus that never stopped.
 void settle_filters(EffectKind kind, EffectState& state) noexcept [[clang::nonblocking]] {
+    state.history[kGainsHeldHistory] = 0.0f;  // the next note starts at its gains
     int32_t count = 0;
     if (kind == EffectKind::Lowpass || kind == EffectKind::LoFi) count = 4;  // two values per channel
     if (kind == EffectKind::Distortion) count = 2;                          // the Tone low-pass per channel
@@ -251,6 +327,8 @@ void prime_cleared_effect(EffectKind kind, EffectState& state, const float* bus,
     if (kind == EffectKind::Reverb) {
         // Back before the off-time slices reached the end: the rest of the tank is cleared now, no stale tail.
         for (int32_t i = state.cleared; i < state.memory_floats; i++) state.memory[i] = 0.0f;
+        // The input low cut at the current input: the empty tank is fed from 0, not with a step that its lines repeat.
+        for (int32_t channel = 0; channel < 2; channel++) state.history[kReverbLowCutHistory + channel] = bus[channel];
     } else if (kind == EffectKind::Lowpass) {
         // The steady state of the current input (DC gain 1), not silence, which clicks.
         for (int32_t channel = 0; channel < 2; channel++) {
@@ -271,6 +349,8 @@ void prime_cleared_effect(EffectKind kind, EffectState& state, const float* bus,
     }
 }
 
+// `kGainsMove`: the gains of the Echo, the Chorus or the Reverb move across this block; at rest the loop has no work for them.
+template <bool kGainsMove>
 void process_effect_frames(EffectKind kind, EffectState& state, float* bus, int32_t frames, int32_t sample_rate, float wet,
                            const Biquad& filter, const DynamicsSetup& dynamics_values, EchoSetup& echo, FdnSetup& fdn,
                            DistortionSetup& distortion, ChorusSetup& chorus, const LoFiSetup& lofi) noexcept
@@ -289,9 +369,20 @@ void process_effect_frames(EffectKind kind, EffectState& state, float* bus, int3
                 dynamics_frame(state, dynamics_values, left, right, processed_left, processed_right);
                 break;
             case EffectKind::Echo:
+                if constexpr (kGainsMove) {
+                    echo.dry += echo.dry_step;
+                    echo.wet += echo.wet_step;
+                    echo.ping_pong += echo.ping_pong_step;
+                    // Both ends lie within the limit; the sum's rounding must not pass it.
+                    echo.feedback = min_f(echo.feedback + echo.feedback_step, kEchoMaxFeedback);
+                }
                 echo_frame(state, echo, left, right, processed_left, processed_right);
                 break;
             case EffectKind::Reverb:
+                if constexpr (kGainsMove) {
+                    fdn.wet += fdn.wet_step;
+                    fdn.shimmer += fdn.shimmer_amount_step;
+                }
                 fdn_frame(state, fdn, left, right, processed_left, processed_right);
                 break;
             case EffectKind::Distortion:
@@ -300,6 +391,7 @@ void process_effect_frames(EffectKind kind, EffectState& state, float* bus, int3
                 processed_right = distort(state, distortion, right, 1);
                 break;
             case EffectKind::Chorus:
+                if constexpr (kGainsMove) chorus.blend += chorus.blend_step;
                 chorus_frame(state, chorus, left, right, processed_left, processed_right);
                 break;
             case EffectKind::LoFi:
@@ -408,6 +500,16 @@ void MixerKernel::configure(int32_t sample_rate, int32_t max_block_frames) {
     pad_bus_silent_.fill(true);
 }
 
+void MixerKernel::end_voices() noexcept {
+    for (int32_t slot = 0; slot < kVoiceCapacity; slot++) {
+        Voice& voice = voices_[slot];
+        if (!voice.active) continue;
+        voice.active = false;
+        completed_[slot] = voice.token;
+    }
+    active_voices_ = 0;
+}
+
 void MixerKernel::set_all_effects_bypassed(bool bypassed) noexcept [[clang::nonblocking]] {
     if (all_effects_bypassed_ == bypassed) return;
     all_effects_bypassed_ = bypassed;
@@ -434,6 +536,8 @@ void MixerKernel::set_parameter_now(int32_t parameter, float value) noexcept [[c
     ZENEZING_DEBUG_CHECK(valid_id(parameter, parameter_count_));
     if (!valid_id(parameter, parameter_count_) || !std::isfinite(value)) return;
     parameters_[parameter] = targets_[parameter] = value;
+    // At once for a gain too: every effect forgets its last block's gains, so none ramps from them.
+    for (int32_t i = 0; i < effect_count_; i++) states_[i].history[kGainsHeldHistory] = 0.0f;
 }
 
 void MixerKernel::start(int32_t slot, const Voice& voice) noexcept [[clang::nonblocking]] {
@@ -449,8 +553,7 @@ void MixerKernel::start(int32_t slot, const Voice& voice) noexcept [[clang::nonb
     started.elapsed = 0;
     started.released = 0;
     started.releasing = false;
-    // Inactive until the end: the choke below must not fade the voice being started.
-    started.active = false;
+    started.active = true;
     started.key_ratio = key_ratio(voice.bus);
     bool pad = buses_[voice.bus].pad;
     // Read from the targets (the newest value, as the key ratio); the all-effects bypass keeps the plain attack.
@@ -462,7 +565,6 @@ void MixerKernel::start(int32_t slot, const Voice& voice) noexcept [[clang::nonb
                   damping_curve_ >= 0 ? targets_[damping_curve_] : 0.0f, sample_rate_);
     float choke_length = pad_effects && choke_ >= 0 ? choke_frames(targets_[choke_], sample_rate_) : 0.0f;
     if (choke_length > 0.0f) choke(choke_length);
-    started.active = true;
     completed_[slot] = -voice.token;
 }
 
@@ -475,11 +577,12 @@ void MixerKernel::release(int32_t slot, int32_t token) noexcept [[clang::nonbloc
 }
 
 // Choke scope: a new note on a pad bus fades every sounding pad voice out over `frames` (any pad, every layer); other
-// buses keep theirs.
+// buses keep theirs. A voice with no frame rendered yet does not sound: it is the note being started or one of the same
+// block, and the notes of a chord must not silence each other.
 void MixerKernel::choke(float frames) noexcept [[clang::nonblocking]] {
     for (int32_t i = 0; i < kVoiceCapacity; i++) {
         Voice& other = voices_[i];
-        if (other.active && !other.releasing && buses_[other.bus].pad) begin_release(other, frames);
+        if (other.active && other.elapsed > 0 && !other.releasing && buses_[other.bus].pad) begin_release(other, frames);
     }
 }
 
@@ -601,14 +704,14 @@ void MixerKernel::process_effect(int32_t group, int32_t index, int32_t frames) n
     int32_t offset = group * capacity_ * 2;
     float* bus = bus_buffer_.data() + offset;
     float wet = effect.wet_mix ? saturate(db_to_gain(parameters_[effect.mix])) : 1.0f;
-    if (is_off(effect, group, wet)) {
+    if (is_off(effect, state, group, wet)) {
         skip_off(effect, state, offset, frames);
         return;
     }
     // Parameters change only between blocks (smoothed once per block), so every value that depends on parameters
     // alone is computed once here, not per sample.
-    if (try_process_block_effect(effect, buses_[group], parameters_.data(), state, bus, frames, capacity_, sample_rate_,
-                                 wet)) {
+    if (try_process_block_effect(effect, buses_[group], parameters_.data(), targets_.data(), state, bus, frames,
+                                 capacity_, sample_rate_, wet)) {
         return;
     }
     Biquad filter;
@@ -619,7 +722,7 @@ void MixerKernel::process_effect(int32_t group, int32_t index, int32_t frames) n
         return;
     }
     EchoSetup echo{};
-    if (kind == EffectKind::Echo) echo = prepare_echo(effect, parameters_.data(), state, frames, sample_rate_);
+    if (kind == EffectKind::Echo) echo = prepare_echo(effect, parameters_.data(), targets_.data(), state, frames, sample_rate_);
     FdnSetup fdn{};
     if (kind == EffectKind::Reverb) fdn = prepare_reverb(effect, parameters_.data(), state, frames, sample_rate_);
     DistortionSetup distortion{};
@@ -637,33 +740,44 @@ void MixerKernel::process_effect(int32_t group, int32_t index, int32_t frames) n
     // Leaving a skip: the state each effect resumes from (filter priming), so the return never clicks.
     if (state.cleared > 0) prime_cleared_effect(kind, state, bus, filter, distortion);
     state.cleared = 0;
-    process_effect_frames(kind, state, bus, frames, sample_rate_, wet, filter, dynamics_values, echo, fdn, distortion,
-                          chorus, lofi);
+    if (echo.dry_step != 0.0f || echo.wet_step != 0.0f || echo.feedback_step != 0.0f || echo.ping_pong_step != 0.0f ||
+        chorus.blend_step != 0.0f || fdn.wet_step != 0.0f || fdn.shimmer_amount_step != 0.0f)
+        process_effect_frames<true>(kind, state, bus, frames, sample_rate_, wet, filter, dynamics_values, echo, fdn,
+                                    distortion, chorus, lofi);
+    else
+        process_effect_frames<false>(kind, state, bus, frames, sample_rate_, wet, filter, dynamics_values, echo, fdn,
+                                     distortion, chorus, lofi);
 }
 
 // The skip rules: an effect is off when its wet mix is 0 or its amount control sits at its off value; it then passes
 // its input unchanged, whatever its other controls, and its per-sample work is skipped. Kinds without a rule always
 // run (the dynamics have their exact rest rule in process_effect; the pitch shifter is never processed).
-bool MixerKernel::is_off(const Effect& effect, int32_t group, float wet) const noexcept [[clang::nonblocking]] {
+bool MixerKernel::is_off(const Effect& effect, const EffectState& state, int32_t group, float wet) const noexcept
+    [[clang::nonblocking]] {
     constexpr float kMissing = std::numeric_limits<float>::quiet_NaN();  // a missing amount slot is never "off"
     switch (effect.kind) {
         case EffectKind::LoFi:  // two amounts (Wobble acts on the voices): off while Noise is 0 and Tone fully open
             return slot_value(effect, kLoFiNoiseSlot, 0.0f) <= 0.0f && slot_value(effect, kLoFiToneSlot, 1.0f) >= 1.0f;
-        case EffectKind::Attenuation:  // volume 0 dB
-            return wet == 0.0f || parameters_[buses_[group].volume] == 0.0f;
+        case EffectKind::Attenuation:  // volume 0 dB, and no ramp from another gain left to play
+            return wet == 0.0f ||
+                   (parameters_[buses_[group].volume] == 0.0f && ramp_start(state, kVolumeGainHistory, 1.0f) == 1.0f);
         case EffectKind::Lowpass:  // cutoff at or above 20 kHz
             return wet == 0.0f || slot_value(effect, 0, kMissing) >= kOffCutoffHz;
         case EffectKind::Distortion:  // Mix 0 (an entry without a Mix slot is never off by Mix), or Drive 0
             return slot_value(effect, kDistortionMixSlot, 1.0f) <= 0.0f || wet == 0.0f ||
                    slot_value(effect, kDistortionDriveSlot, kMissing) <= 0.0f;
-        case EffectKind::Echo:  // wet 0
-            return wet == 0.0f || slot_value(effect, kEchoWetSlot, kMissing) == 0.0f;
-        case EffectKind::Chorus:  // Mix 0
-            return wet == 0.0f || slot_value(effect, kChorusMixSlot, kMissing) <= 0.0f;
-        case EffectKind::Resonator:  // Amount 0
-            return wet == 0.0f || slot_value(effect, kResonatorAmountSlot, kMissing) <= 0.0f;
-        case EffectKind::Reverb:  // Mix 0
-            return wet == 0.0f || slot_value(effect, kReverbMixSlot, kMissing) <= 0.0f;
+        case EffectKind::Echo:  // wet 0, and no ramp down to it left to play
+            return wet == 0.0f || (slot_value(effect, kEchoWetSlot, kMissing) == 0.0f &&
+                                   ramp_start(state, kEchoWetHistory, 0.0f) == 0.0f);
+        case EffectKind::Chorus:  // Mix 0, and no ramp down to it left to play
+            return wet == 0.0f || (slot_value(effect, kChorusMixSlot, kMissing) <= 0.0f &&
+                                   ramp_start(state, kChorusBlendHistory, 0.0f) == 0.0f);
+        case EffectKind::Resonator:  // Amount 0, and no ramp down to it left to play
+            return wet == 0.0f || (slot_value(effect, kResonatorAmountSlot, kMissing) <= 0.0f &&
+                                   ramp_start(state, kResonatorAmountHistory, 0.0f) == 0.0f);
+        case EffectKind::Reverb:  // Mix 0, and no ramp down to it left to play
+            return wet == 0.0f || (slot_value(effect, kReverbMixSlot, kMissing) <= 0.0f &&
+                                   ramp_start(state, kReverbWetHistory, 0.0f) == 0.0f);
         default:
             return false;
     }
@@ -671,18 +785,21 @@ bool MixerKernel::is_off(const Effect& effect, int32_t group, float wet) const n
 
 // The state side of an effect that is off, so it resumes without stale sound: filters are primed on return
 // (process_effect), Echo and Chorus keep writing the input into their line (no feedback while off: old repeats end),
-// the reverb clears its memory in slices.
+// the reverb clears its memory in slices. Resonator and Reverb also forget their last gains: they return at their own
+// gains, into silent strings and an empty tank.
 void MixerKernel::skip_off(const Effect& effect, EffectState& state, int32_t offset, int32_t frames) noexcept
     [[clang::nonblocking]] {
     switch (effect.kind) {
+        case EffectKind::Attenuation:  // the input passed unchanged: the next block ramps from unity
+            hold_gain(state, kVolumeGainHistory, 1.0f);
+            break;
         case EffectKind::Lowpass:
         case EffectKind::Distortion:
         case EffectKind::LoFi:
             state.cleared = 1;
             break;
         case EffectKind::Resonator:  // the rings end: no stale halo when Amount returns
-            if (state.cleared == 0)
-                for (int32_t i = 0; i <= kResonatorInputHistory + 1; i++) state.history[i] = 0.0f;
+            if (state.cleared == 0) state.history.fill(0.0f);
             state.cleared = 1;
             break;
         case EffectKind::Echo:
@@ -692,15 +809,23 @@ void MixerKernel::skip_off(const Effect& effect, EffectState& state, int32_t off
                 state.delay = 0.0;
                 state.fade = 0.0f;
                 for (int32_t i = 0; i < 4; i++) state.history[i] = 0.0f;
+                hold_gain(state, kEchoDryHistory, 1.0f);
+                hold_gain(state, kEchoWetHistory, 0.0f);
+            } else {
+                hold_gain(state, kChorusBlendHistory, 0.0f);
+                state.history[kChorusSweepHistory] = 0.0f;  // unheard while off: the taps start anew at the Depth of the return
             }
             const float* bus = bus_buffer_.data() + offset;
+            // As the running effect writes it: a line that saturates only while the Echo is on would jump at both ends.
+            const bool saturated = effect.kind == EffectKind::Echo;
             int32_t wrap = state.memory_floats / 2 > 1 ? state.memory_floats / 2 : 1;
             double frame_seconds = 1.0 / sample_rate_;
             for (int32_t frame = 0; frame < frames; frame++) {
                 const ptrdiff_t write_offset = static_cast<ptrdiff_t>(state.write) * 2;
                 const ptrdiff_t bus_offset = static_cast<ptrdiff_t>(frame) * 2;
-                state.memory[write_offset] = bus[bus_offset];
-                state.memory[write_offset + 1] = bus[bus_offset + 1];
+                const float left = bus[bus_offset], right = bus[bus_offset + 1];
+                state.memory[write_offset] = saturated ? echo_saturate(left) : left;
+                state.memory[write_offset + 1] = saturated ? echo_saturate(right) : right;
                 state.write = (state.write + 1) % wrap;
                 state.phase += frame_seconds;
             }

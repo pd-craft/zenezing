@@ -36,4 +36,26 @@ struct MasterChain {
 // The kernel's index of the output bus's effect at `position` (0 = Attenuation … 11 = DuckVolume).
 int32_t master_effect(int32_t position);
 
+// A looping clip of whole cycles of a `hz` sine at `amplitude` (1 s at `rate`).
+std::vector<float> sine_clip(double hz, float amplitude, int32_t rate = 48000);
+// Loops a mono clip of 1 s on `bus` at its own pitch.
+Voice looping_voice(const std::vector<float>& clip, int32_t bus);
+// Renders `frames` frames at the end of `output` (interleaved stereo).
+void append_render(MixerKernel& kernel, int32_t frames, std::vector<float>& output);
+// Largest frame-to-frame change of the left channel of interleaved stereo, from frame `from`.
+float max_step(const std::vector<float>& output, int32_t from);
+// The jump onto frame `frame` (at least 2 frames before it and one after) of one channel of interleaved stereo: how far its
+// step is from the mean of the steps before and after it. About 0 in a smooth signal, the whole of a jump.
+float jump_at(const std::vector<float>& output, size_t frame, int32_t channel);
+
+// A sustained sine under a gain (0–1) that adds an effect's wet signal to it, in `chain`.
+struct GainMove {
+    float wet_peak = 0.0f;      // the wet signal at gain 1, sounding on
+    // The largest jump at a block edge, less what the gain's even way across the block needs: over changes at once (on from
+    // the skip, up, down and off into it), and over a drag of 5 % per 16 ms up and down (0 when a block is longer).
+    float jump_excess = 0.0f, drag_excess = 0.0f;
+};
+// The gain moved by set_target.
+GainMove move_gain(MasterChain chain, chain::EngineParameter gain, double hz, float amplitude, int32_t block);
+
 }  // namespace zenezing::test

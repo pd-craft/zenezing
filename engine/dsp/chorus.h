@@ -15,20 +15,24 @@ constexpr float kChorusMaxRateHz = 20.0f;
 
 // Parameter slots: 5 Rate (Hz), 6 Depth, 7 Mix; slots 0–4 are not read.
 constexpr int32_t kChorusRateSlot = 5, kChorusDepthSlot = 6, kChorusMixSlot = 7;
-constexpr int32_t kChorusPhaseHistory = 0;  // history: the LFO's cycle position (0–1)
+// history: the LFO's cycle position (0–1); the blend and the sweep (frames, 0 = none) the last block ended with.
+constexpr int32_t kChorusPhaseHistory = 0, kChorusBlendHistory = 1, kChorusSweepHistory = 2;
 
 // Per side the read delays (frames) of the three taps at the block's first frame and their change per frame;
-// blend = Mix × wet headroom (0 = dry).
+// blend = Mix × wet headroom (0 = dry) and its change per frame (0 at rest).
 struct ChorusSetup {
     Float3 delay_left, delay_right, step_left, step_right;
-    float blend;
+    float blend, blend_step;
+    float sweep;  // the tap sweep (frames) this block ends with
 };
 
 // Per-block values: `phase` = the LFO's cycle position (0–1) at the block's first frame, `rate` in Hz, `depth` and
 // `mix` 0–1. Tap k reads kChorusDelayMs + sweep × (0.5 + 0.5 sin 2π(phase + k/3)), the right side kChorusRightPhase
-// later in the cycle; sweep = kChorusSweepMinMs … kChorusSweepMaxMs over Depth. The delays move linearly in the block.
-ChorusSetup chorus_coefficients(float mix, float rate, float depth, float phase, int32_t frames, int32_t sample_rate) noexcept
-    [[clang::nonblocking]];
+// later in the cycle; sweep = kChorusSweepMinMs … kChorusSweepMaxMs over Depth. The delays move linearly in the block, from
+// where `last_sweep` (ChorusSetup::sweep of the last block, 0 = none goes before) left them, so a Depth change never jumps
+// a read position.
+ChorusSetup chorus_coefficients(float mix, float rate, float depth, float phase, int32_t frames, int32_t sample_rate,
+                                float last_sweep = 0.0f) noexcept [[clang::nonblocking]];
 
 // One stereo frame: the input enters the ring at state.write; per side the mean of its three taps is crossfaded in by
 // `blend` (a crossfade, so the level stays, and Mix 0 returns the input exactly); dry undelayed.

@@ -10,8 +10,8 @@ import com.pdcraft.zenezing.domain.touch.PadIndex
 @Suppress("TooManyFunctions") // Single engine port interface covering output, notes, clips, and trace.
 interface AudioEngine {
     /**
-     * Opens and starts the output stream; false when it did not (the engine logs why). Voices, clips and parameters survive a [stop];
-     * notes queued while no stream ran are dropped.
+     * Opens and starts the output stream; false when it did not (the engine logs why). Clips and parameters survive a [stop]; notes
+     * that rang at it end here, notes queued while no stream ran are dropped.
      */
     fun start(): Boolean
 
@@ -32,7 +32,7 @@ interface AudioEngine {
     /** Queued, so it applies before any note queued after it; [lane] is the pad of a pad parameter, else 0. */
     fun setParam(id: EngineParameterId, lane: Int, value: Float)
 
-    /** Every sounding voice fades out; none is cut. */
+    /** Every sounding voice fades out; a [start] or [resume] that opens the output ends at once what still rings. */
     fun allNotesOff()
 
     /**

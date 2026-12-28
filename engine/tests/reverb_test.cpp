@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <memory>
 #include <vector>
 
 #include "dsp/reverb.h"
 #include "fdn_loop.h"
 #include "kernel_bus.h"
+#include "master_chain.h"
 #include "test_signals.h"
 
 namespace zenezing {
@@ -301,6 +303,56 @@ TEST(Reverb, FdnPreDelayShiftsOnset) {
     EXPECT_GE(second, 0) << "no echo with pre-delay";
     // 100 ms = 4800 frames; ±1 allows for sin rounding in the LFO on another CPU.
     EXPECT_NEAR(4800.0, second - first, 1.0) << "onset shift in frames";
+}
+
+// Mix back from 0 under a sustained sine, at eight of its phases: the tank was emptied, and its lines must not repeat the
+// sine's hard start. The block edges are left out: the wet gain is no part of this test.
+TEST(Reverb, ReturnUnderASineRepeatsNoHardStart) {
+    constexpr float amplitude = .3f;
+    constexpr size_t block = 96;
+    const float own_step = amplitude * static_cast<float>(2.0 * test::kTestPi * 220.0 / kRate);
+    const std::vector<float> clip = test::sine_clip(220.0, amplitude);
+    float worst = 0.0f;
+    for (int32_t phase = 0; phase < 8; phase++) {
+        std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, block);
+        kernel->start(0, test::looping_voice(clip, 0));
+        std::vector<float> before, output;
+        test::append_render(*kernel, kRate / 10 + phase * 27, before);
+        kernel->set_target(test::kernel_id(chain::EngineParameter::ReverbMix), 1.0f);
+        test::append_render(*kernel, kRate / 5, output);
+        EXPECT_GT(test::max_step(output, kRate / 10), own_step * 1.05f) << "the tail sounds";
+        for (size_t n = block; n + block < output.size() / 2; n++)
+            if (n % block > 1 && n % block < block - 1)
+                worst = std::fmax(worst, std::fmax(test::jump_at(output, n, 0), test::jump_at(output, n, 1)));
+    }
+    // A line's first repeat may start at the sine's slope: half of that change of slope shows as a jump.
+    EXPECT_LE(worst, .5f * own_step * kReverbInputGain * kReverbOutputGain);
+}
+
+// The jumps the moving reads of the lines leave in the tail of a sine at .3 (.00007 measured on the host, 2026-12-28).
+constexpr float kReadNoise = 2e-4f;
+
+// Mix moved under a sustained sine, off and on included.
+TEST(Reverb, MixMovesWithoutAStepAtABlockEdge) {
+    for (int32_t block : {96, 128, 8192}) {
+        const test::GainMove move = test::move_gain(test::MasterChain::neutral(), chain::EngineParameter::ReverbMix, 220.0, .3f, block);
+        EXPECT_GT(move.wet_peak, .03f) << "the tail sounds";
+        EXPECT_LE(move.jump_excess, kReadNoise) << "block " << block;
+        EXPECT_LE(move.drag_excess, kReadNoise) << "drag, block " << block;
+    }
+}
+
+// Shimmer moved in a sounding tail.
+TEST(Reverb, ShimmerMovesWithoutAStepAtABlockEdge) {
+    test::MasterChain chain = test::MasterChain::neutral();
+    chain.set(chain::EngineParameter::ReverbMix, 1.0f);
+    chain.set(chain::EngineParameter::ReverbTone, 0.0f);
+    for (int32_t block : {96, 128}) {
+        const test::GainMove move = test::move_gain(chain, chain::EngineParameter::ShimmerAmount, 220.0, .3f, block);
+        EXPECT_GT(move.wet_peak, .03f) << "the Shimmer sounds";
+        EXPECT_LE(move.jump_excess, kReadNoise) << "block " << block;
+        EXPECT_LE(move.drag_excess, kReadNoise) << "drag, block " << block;
+    }
 }
 
 class ReverbReads : public ::testing::TestWithParam<int32_t> {};

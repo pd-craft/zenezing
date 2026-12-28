@@ -28,11 +28,11 @@ public:
     AudioOutput(Engine& engine, int32_t buffer_bursts, bool performance_hint, bool avoid_cpu0,
                 const char* extras) noexcept;
 
-    // Main thread only. Opens and starts the stream unless it runs; false when it did not (logged).
+    // Main thread only. Opens and starts the stream unless it runs, after ending every voice that still rang; false when it did
+    // not (logged).
     bool start();
-    // Main thread only. For a stream believed to run: opens it as start does when its reopen failed, and the voices that rang
-    // then fade out; false when it did not open (logged). Never waits: true, and nothing done, while the stream runs or a
-    // reopen is under way.
+    // Main thread only. For a stream believed to run: opens it as start does when its reopen failed; false when it did not
+    // open (logged). Never waits: true, and nothing done, while the stream runs or a reopen is under way.
     bool resume();
     // Main thread only. Stops and closes the stream; no reopen follows.
     void stop();

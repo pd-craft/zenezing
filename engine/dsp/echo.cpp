@@ -41,12 +41,13 @@ double echo_glide(double delay, double target, double coefficient) noexcept [[cl
 }
 
 EchoSetup echo_coefficients(float delay_ms, float feedback, float dry, float wet, float tone, float ping_pong, bool tape,
-                            int32_t line_frames, double phase, int32_t frames, int32_t sample_rate) noexcept
+                            float last_wow_depth, int32_t line_frames, double phase, int32_t frames, int32_t sample_rate) noexcept
     [[clang::nonblocking]] {
     float rate = static_cast<float>(sample_rate);
     float wow = tape ? (1.0f - ping_pong) * kEchoWowDepthMs * .001f * rate : 0.0f;
     double wow_rate = static_cast<double>(kEchoWowRateHz);
-    float wow_start = wow * std::sin(2.0f * kPi * static_cast<float>(frac_d(phase * wow_rate)));
+    float wow_start = (last_wow_depth >= 0.0f ? last_wow_depth : wow) *
+                      std::sin(2.0f * kPi * static_cast<float>(frac_d(phase * wow_rate)));
     float wow_end = wow * std::sin(2.0f * kPi *
                                    static_cast<float>(frac_d((phase + frames / static_cast<double>(sample_rate)) * wow_rate)));
     EchoSetup setup{};
@@ -59,6 +60,7 @@ EchoSetup echo_coefficients(float delay_ms, float feedback, float dry, float wet
     setup.low_cut = one_pole(kEchoLowCutHz, rate);
     setup.dry = saturate(dry);
     setup.wet = saturate(wet) * kWetHeadroom;
+    setup.wow_depth = wow;
     setup.wow = wow_start;
     setup.wow_step = (wow_end - wow_start) / static_cast<float>(frames > 1 ? frames : 1);
     setup.fade_step = 1.0f / (kEchoJumpFadeMs * .001f * rate);

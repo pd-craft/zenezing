@@ -161,21 +161,19 @@ TEST(VoiceEnd, DampedVoiceThroughFullDistortionEndsWithoutAStep) {
     EXPECT_LE(end_step, kMaxEndStep);
 }
 
-// Two notes started in one block with Choke on: the first is choked before it sounds, yet both report an onset, so
-// the trace keeps one record per note.
-TEST(VoiceEnd, TwoNotesInOneBlockWithChokeKeepBothOnsets) {
+// A note released in the block it started in (all notes off right after the hit) never sounds, yet it reports an onset,
+// so the trace keeps one record per note.
+TEST(VoiceEnd, ANoteReleasedInItsOwnBlockStaysSilentAndKeepsItsOnset) {
     constexpr int32_t rate = 48000;
     std::vector<float> clip(static_cast<size_t>(rate), kLevel);
     std::unique_ptr<MixerKernel> kernel = make_kernel(rate);
-    kernel->set_parameter_now(kChoke, 80.0f);
     kernel->start(0, voice_of(clip, rate, kPadBus, 1));
-    kernel->start(1, voice_of(clip, rate, kPadBus, 2));
-    EXPECT_TRUE(kernel->voice(0).releasing) << "the first note is choked";
-    render(*kernel, kBlock);
-    DiagnosticOnset first = kernel->take_onset(0), second = kernel->take_onset(1);
-    EXPECT_EQ(1, first.id) << "the choked note's onset";
-    EXPECT_EQ(2, second.id) << "the second note's onset";
-    EXPECT_EQ(0, first.frame_offset) << "at the block it started in";
+    kernel->release(0, 1);
+    for (float sample : render(*kernel, rate / 10)) ASSERT_EQ(0.0f, sample);
+    EXPECT_FALSE(kernel->voice(0).active) << "ended";
+    DiagnosticOnset onset = kernel->take_onset(0);
+    EXPECT_EQ(1, onset.id) << "the silent note's onset";
+    EXPECT_EQ(0, onset.frame_offset) << "at the block it started in";
 }
 
 }  // namespace

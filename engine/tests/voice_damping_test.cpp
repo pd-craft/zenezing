@@ -6,7 +6,9 @@
 #include <memory>
 #include <vector>
 
+#include "dsp/dsp_math.h"
 #include "dsp/mixer_kernel.h"
+#include "test_signals.h"
 
 namespace zenezing {
 namespace {
@@ -58,6 +60,21 @@ float damped_level(int32_t frame, int32_t hold, int32_t frames) {
     return .25f * std::pow(kDampingFloor, static_cast<float>(frame - hold) / static_cast<float>(frames - hold));
 }
 
+constexpr int32_t kOneBlock[] = {96, 128};  // frames rendered between two note starts: a phone burst, an engine sub-block
+constexpr float kChokeMs = 80.0f;
+
+// Level in dB of the tone `hz` in the left channel of an interleaved stereo render.
+double tone_db(const std::vector<float>& output, double hz) {
+    double re = 0.0, im = 0.0;
+    size_t frames = output.size() / 2;
+    for (size_t n = 0; n < frames; n++) {
+        double phase = 2.0 * test::kTestPi * hz * static_cast<double>(n) / kRate;
+        re += output[n * 2] * std::cos(phase);
+        im += output[n * 2] * std::sin(phase);
+    }
+    return 20.0 * std::log10(2.0 * std::hypot(re, im) / static_cast<double>(frames) + 1e-12);
+}
+
 class VoiceDamping : public ::testing::Test {
 protected:
     // A constant mono clip of 2 s (0.25 full scale), the samples every rendered voice plays.
@@ -66,9 +83,10 @@ protected:
 
     void set(int32_t id, float value) { kernel_->set_parameter_now(id, value); }
 
-    void start(MixerKernel& target, int32_t slot, int32_t bus) {
+    void start(MixerKernel& target, int32_t slot, int32_t bus) { start(target, slot, bus, clip_); }
+    static void start(MixerKernel& target, int32_t slot, int32_t bus, const std::vector<float>& clip) {
         Voice voice;
-        voice.clip = ClipView{clip_.data(), static_cast<int32_t>(clip_.size())};
+        voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
         voice.channels = 1;
         voice.frequency = kRate;
         voice.bus = bus;
@@ -116,9 +134,11 @@ TEST_F(VoiceDamping, CurveMapping) {
 TEST_F(VoiceDamping, ChokeFadesEveryPad) {
     set(kChoke, 80.0f);
     start(0, kPadA);
+    render(*kernel_, kBlock);
     start(1, kPadB);
     EXPECT_TRUE(kernel_->voice(0).releasing) << "earlier note of another pad";
     start(2, kPlain);
+    render(*kernel_, kBlock);
     start(3, kPadA);
     EXPECT_TRUE(kernel_->voice(1).releasing) << "earlier note of any pad";
     EXPECT_EQ(choke_frames(80.0f, kRate), kernel_->voice(1).release_frames);
@@ -127,12 +147,96 @@ TEST_F(VoiceDamping, ChokeFadesEveryPad) {
     EXPECT_FALSE(kernel_->voice(2).releasing) << "a bus without a Lowpass is no pad";
 }
 
+// C E G started in one block with Choke on: every note sounds as with Choke off, in every order of the notes.
+TEST_F(VoiceDamping, ChokeKeepsEveryNoteOfAChordInOneBlock) {
+    constexpr double kChord[] = {261.63, 329.63, 392.0};
+    std::vector<float> clips[3];
+    for (int32_t note = 0; note < 3; note++)
+        for (int32_t n = 0; n < kRate; n++)
+            clips[note].push_back(.2f * static_cast<float>(std::sin(2.0 * test::kTestPi * kChord[note] * n / kRate)));
+    for (int32_t block : kOneBlock) {
+        int32_t order[] = {0, 1, 2};
+        do {
+            SCOPED_TRACE(testing::Message() << "blocks of " << block << ", order " << order[0] << order[1] << order[2]);
+            std::vector<float> output[2];
+            for (bool choke : {false, true}) {
+                std::unique_ptr<MixerKernel> kernel = make_kernel(true);
+                kernel->set_parameter_now(kChoke, choke ? kChokeMs : 0.0f);
+                for (int32_t slot = 0; slot < 3; slot++) start(*kernel, slot, slot == 1 ? kPadB : kPadA, clips[order[slot]]);
+                for (int32_t frames = 0; frames < kRate / 10; frames += block) {
+                    std::vector<float> part = render(*kernel, block);
+                    output[choke].insert(output[choke].end(), part.begin(), part.end());
+                }
+            }
+            for (double hz : kChord) {
+                double alone = tone_db(output[false], hz);
+                EXPECT_GT(alone, -20.0) << hz << " Hz with Choke off";
+                EXPECT_NEAR(alone, tone_db(output[true], hz), .1) << hz << " Hz";
+            }
+            EXPECT_TRUE(output[false] == output[true]) << "sample for sample, the first milliseconds included";
+        } while (std::next_permutation(std::begin(order), std::end(order)));
+    }
+}
+
+// Two hits of one pad in one block add up as with Choke off, no louder.
+TEST_F(VoiceDamping, ChokeLeavesADoubleHitInOneBlockAsWithChokeOff) {
+    std::unique_ptr<MixerKernel> off = make_kernel(true);
+    set(kChoke, kChokeMs);
+    for (MixerKernel* kernel : {off.get(), kernel_.get()})
+        for (int32_t slot : {0, 1}) start(*kernel, slot, kPadA);
+    std::vector<float> expected = render(*off, kBlock), output = render(*kernel_, kBlock);
+    EXPECT_NEAR(2.0f * .25f, expected[static_cast<size_t>(kBlock - 1) * 2], 1e-3f) << "both sound";
+    EXPECT_TRUE(expected == output);
+}
+
+// A note that has played, if only for one frame, is choked by the next one: it fades over the Choke time from where its
+// attack stood.
+TEST_F(VoiceDamping, ChokeFadesANoteOneBlockOld) {
+    const std::vector<float> silence(kRate, 0.0f);  // the second note: the output is the first one's fade
+    const int32_t fade = static_cast<int32_t>(choke_frames(kChokeMs, kRate));
+    for (int32_t block : {1, kOneBlock[0], kOneBlock[1]}) {
+        SCOPED_TRACE(testing::Message() << block << " frames later");
+        std::unique_ptr<MixerKernel> kernel = make_kernel(true);
+        kernel->set_parameter_now(kChoke, kChokeMs);
+        start(*kernel, 0, kPadA);
+        render(*kernel, block);
+        start(*kernel, 1, kPadA, silence);
+        std::vector<float> output = render(*kernel, fade + kBlock);
+        float reached = smooth(static_cast<float>(block) / attack_frames(false, kRate));
+        for (int32_t frame : {fade / 4, fade / 2, fade * 3 / 4}) {
+            float left = 1.0f - static_cast<float>(frame) / static_cast<float>(fade);
+            EXPECT_NEAR(.25f * reached * smooth(left), output[static_cast<size_t>(frame) * 2], 1e-4f) << "frame " << frame;
+        }
+        EXPECT_FALSE(kernel->voice(0).active) << "ended after the Choke time";
+        EXPECT_FALSE(kernel->voice(1).releasing) << "the new note";
+    }
+}
+
+// A chord hit into a ringing chord chokes every old note and none of the new.
+TEST_F(VoiceDamping, ChokeOfAChordFadesTheOldChordOnly) {
+    for (int32_t block : kOneBlock) {
+        SCOPED_TRACE(testing::Message() << "blocks of " << block);
+        std::unique_ptr<MixerKernel> kernel = make_kernel(true);
+        for (int32_t slot : {0, 1, 2}) start(*kernel, slot, slot == 1 ? kPadB : kPadA);  // Choke off: all three ring
+        render(*kernel, block);
+        kernel->set_parameter_now(kChoke, kChokeMs);
+        for (int32_t slot : {3, 4, 5}) start(*kernel, slot, slot == 4 ? kPadB : kPadA);
+        for (int32_t slot : {0, 1, 2}) EXPECT_TRUE(kernel->voice(slot).releasing) << "old note " << slot;
+        for (int32_t frames = 0; frames <= choke_frames(kChokeMs, kRate); frames += block) render(*kernel, block);
+        for (int32_t slot : {0, 1, 2}) EXPECT_FALSE(kernel->voice(slot).active) << "old note " << slot << " ended";
+        EXPECT_NEAR(soft_clip(3.0f * .25f), render(*kernel, block)[0], 1e-3f) << "the three new notes at full level";
+    }
+}
+
+// A block is rendered before each check's note: a voice with no frame yet would be kept in any case.
 TEST_F(VoiceDamping, ChokeOffAndBypassKeepNotes) {
     start(0, kPadA);
+    render(*kernel_, kBlock);
     start(1, kPadA);
     EXPECT_FALSE(kernel_->voice(0).releasing) << "Choke off";
     set(kChoke, 80.0f);
     kernel_->set_all_effects_bypassed(true);
+    render(*kernel_, kBlock);
     start(2, kPadA);
     EXPECT_FALSE(kernel_->voice(0).releasing || kernel_->voice(1).releasing) << "bypass";
 }

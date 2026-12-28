@@ -31,8 +31,9 @@ constexpr Float4 kReverbModRatesHz{.37f, .51f, .67f, .83f};
 constexpr int32_t kReverbSizeSlot = 0, kReverbDecaySlot = 1, kReverbPreDelaySlot = 2, kReverbToneSlot = 3,
                   kReverbMixSlot = 4, kReverbFreezeSlot = 5, kReverbShimmerSlot = 6;
 // History: 0–7 damping, 8–9 input low cut, 10 Freeze crossfade, 11 Shimmer phase, 12–19 the line delays now,
-// 20 the pre-delay now.
-constexpr int32_t kReverbFreezeHistory = 10, kShimmerPhaseHistory = 11, kReverbGlideHistory = 12;
+// 20 the pre-delay now; 21 the wet gain and 22 the Shimmer amount the last block ended with.
+constexpr int32_t kReverbLowCutHistory = 8, kReverbFreezeHistory = 10, kShimmerPhaseHistory = 11, kReverbGlideHistory = 12,
+                  kReverbWetHistory = 21, kShimmerAmountHistory = 22;
 
 // The Reverb's parameter-only values, computed once per block.
 struct FdnSetup {
@@ -40,6 +41,7 @@ struct FdnSetup {
     Float4 gain_a, gain_b;     // per-line loop gain (Decay) at the target delays
     Float4 mod_a, mod_step_a;  // lines 0–3: read offset in frames at the next frame, its change per frame
     float tone, low_cut, pre_delay, wet, freeze_target, freeze_step;  // pre_delay: the target (frames)
+    float wet_step, shimmer_amount_step;  // change of the wet gain and of the Shimmer amount per frame; 0 at rest
     float shimmer, shimmer_window, shimmer_step, shimmer_gain;  // amount 0–1; tap sweep (frames); phase step per frame; loop gain at the taps' mean delay
     int32_t line_frames, pre_frames, frames;
     // Set on the block's first frame: the line delays and the pre-delay at the next frame, their change per frame.

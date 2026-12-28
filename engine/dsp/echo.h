@@ -23,12 +23,18 @@ constexpr float kEchoJumpFadeMs = 25.0f;            // that crossfade's length
 // Parameter slots of an Echo entry; slot 2 is not read.
 constexpr int32_t kEchoDelaySlot = 0, kEchoFeedbackSlot = 1, kEchoDrySlot = 3, kEchoWetSlot = 4, kEchoToneSlot = 5,
                   kEchoModeSlot = 6;
+// history: 0–3 the repeats' filters (echo_frame), then the dry and the wet gain, the wow depth (frames), the loop gain and
+// the Ping-Pong blend the last block ended with.
+constexpr int32_t kEchoDryHistory = 4, kEchoWetHistory = 5, kEchoWowHistory = 6, kEchoFeedbackHistory = 7,
+                  kEchoPingPongHistory = 8;
 
 // The Echo's parameter-only values, computed once per block.
 struct EchoSetup {
     double target, glide, jump;
     float feedback, tone, low_cut, dry, wet, ping_pong;
+    float dry_step, wet_step, feedback_step, ping_pong_step;  // change of the gains per frame; 0 at rest
     float wow, wow_step, fade_step;  // Tape wow: read offset (frames) at the next frame and its change per frame; crossfade step per frame
+    float wow_depth;                 // the wow depth (frames) this block ends with
     int32_t line_frames;
 };
 
@@ -43,18 +49,20 @@ float echo_feedback(float value) noexcept [[clang::nonblocking]];
 double echo_glide(double delay, double target, double coefficient) noexcept [[clang::nonblocking]];
 
 // Per-block values. `ping_pong`: Mode 0 Tape … 1 Ping-Pong; `tape`: the entry has a Mode slot (one without it is a
-// plain echo without wow); `phase`: the effect's running time (s) at the block's first frame (the wow moves linearly
-// within the block, one sine per block).
+// plain echo without wow); `last_wow_depth`: EchoSetup::wow_depth of the last block, below 0 when none goes before;
+// `phase`: the effect's running time (s) at the block's first frame. The wow moves linearly within the block, from where
+// the last block's depth left it, so a Mode change never jumps the read position.
 EchoSetup echo_coefficients(float delay_ms, float feedback, float dry, float wet, float tone, float ping_pong, bool tape,
-                            int32_t line_frames, double phase, int32_t frames, int32_t sample_rate) noexcept
+                            float last_wow_depth, int32_t line_frames, double phase, int32_t frames, int32_t sample_rate) noexcept
     [[clang::nonblocking]];
 
 // One stereo frame. The repeats pass Tone and the low cut once per trip round the loop (each repeat darker); the line
 // is written through echo_saturate, so it stays below 1 whatever the feedback. Ping-Pong feeds the input's mono sum
 // into the left line and crosses the feedback, so the repeats alternate left and right. Dry is never delayed.
 // Time change: a small one glides; one above kEchoJumpMs crossfades from the old read tap to a tap at the new delay
-// over kEchoJumpFadeMs, both delays held (read speed 1), so the repeats never freeze or chirp; a further jump waits
-// for the fade's end. history[channel]: the Tone low-pass; history[2 + channel]: the low cut's low-pass.
+// over kEchoJumpFadeMs, both delays held (read speed 1), so the repeats never freeze or chirp; a Time set meanwhile waits
+// for the fade's end, one set during a glide counts at once from where the read is; only the newest is taken.
+// history[channel]: the Tone low-pass; history[2 + channel]: the low cut's low-pass.
 void echo_frame(EffectState& state, EchoSetup& setup, float left, float right, float& out_left, float& out_right) noexcept
     [[clang::nonblocking]];
 

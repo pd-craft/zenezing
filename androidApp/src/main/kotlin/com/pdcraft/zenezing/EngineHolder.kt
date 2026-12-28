@@ -303,7 +303,7 @@ class EngineHolder private constructor(
         if (!streamRunning) return
         streamRunning = false
         mainHandler.removeCallbacks(jvmSampleTask)
-        // Notes ringing at stop must not resume on return: the queued release ramps them out in the first block after restart.
+        // Ringing notes fade as far as the stream still plays; the next start ends what is left of them, so none resumes on return.
         engine.allNotesOff()
         engine.stop()
         core.onStreamStopped()

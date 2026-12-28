@@ -14,37 +14,10 @@ namespace {
 constexpr int32_t kRate = 48000;
 constexpr int32_t kBlock = 128;
 
-// A looping clip of whole cycles of a `hz` sine at `amplitude` (1 s).
-std::vector<float> sine_clip(double hz, float amplitude) {
-    std::vector<float> clip(kRate);
-    for (int32_t n = 0; n < kRate; n++) clip[n] = amplitude * static_cast<float>(std::sin(2.0 * test::kTestPi * hz * n / kRate));
-    return clip;
-}
-
-Voice looping_voice(const std::vector<float>& clip, int32_t bus) {
-    Voice voice;
-    voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
-    voice.channels = 1;
-    voice.frequency = kRate;
-    voice.bus = bus;
-    voice.token = 1;
-    voice.loop = true;
-    return voice;
-}
-
-// Largest frame-to-frame change of the left channel of interleaved stereo, from frame `from`.
-float max_step(const std::vector<float>& output, int32_t from) {
-    float worst = 0.0f;
-    for (size_t n = static_cast<size_t>(from) + 1; n < output.size() / 2; n++)
-        worst = std::fmax(worst, std::fabs(output[n * 2] - output[(n - 1) * 2]));
-    return worst;
-}
-
-void append_render(MixerKernel& kernel, int32_t frames, std::vector<float>& output) {
-    std::vector<float> part(static_cast<size_t>(frames) * 2);
-    kernel.render(part.data(), frames, 2);
-    output.insert(output.end(), part.begin(), part.end());
-}
+using test::append_render;
+using test::looping_voice;
+using test::max_step;
+using test::sine_clip;
 
 // Largest frame-to-frame change of the left channel at a switch: from the step into `frame` to half a block after it.
 float step_at(const std::vector<float>& output, int32_t frame) {
@@ -91,6 +64,144 @@ TEST(Switch, FilterLeavesItsSkipWithoutAStep) {
     // Not asserted: the largest step of the whole run, where the smoothed cutoff moves far from one block to the next
     // (the filter's coefficients change per block).
     RecordProperty("largest_step", std::to_string(max_step(output, kRate / 100)));
+}
+
+// Volume moved by a set_target under a ringing 220 Hz sine, at 96 and 128 frame blocks: from each block's last frame
+// before it to its own end no step above what the block needs: the sine's own largest step at the louder of its two
+// gains, plus the gain's even way across the block. One gain per block steps at the worst phase (host-asan, 2026-12-28, 128
+// frames) by .027 from 2 to 1 dB, .068 to -1, .219 to -10 and .097 back to 2, where the sine's own largest step at 2 dB is
+// .0145. With the ways into and out of the 0 dB skip.
+TEST(Switch, VolumeMovesWithoutAStepAtABlockEdge) {
+    constexpr float amplitude = .4f;
+    constexpr float rounding = 1e-5f;
+    constexpr int32_t rounds = 24, moving_blocks = 40;
+    const double omega = 2.0 * test::kTestPi * 220.0 / kRate;
+    const std::vector<float> clip = sine_clip(220.0, amplitude);
+    const int32_t volume = test::kernel_id(chain::EngineParameter::MasterVolume);
+    struct Change {
+        float from_db, to_db;
+    };
+    for (int32_t block : {96, 128}) {
+        for (Change change : {Change{2.0f, 1.0f}, Change{2.0f, -1.0f}, Change{2.0f, -10.0f}, Change{-10.0f, 2.0f},
+                              Change{0.0f, -10.0f}, Change{-10.0f, 0.0f}}) {
+            std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, block);
+            kernel->start(0, looping_voice(clip, 0));
+            float worst_step = 0.0f, worst_excess = -1.0f;
+            for (int32_t round = 0; round < rounds; round++) {
+                kernel->set_parameter_now(volume, change.from_db);
+                std::vector<float> output;
+                // Uneven lengths, so the change meets the sine at different phases.
+                append_render(*kernel, 1000 + round * 37, output);
+                kernel->set_target(volume, change.to_db);
+                for (int32_t i = 0; i < moving_blocks; i++) {
+                    const double before = db_to_gain(kernel->parameter(volume));
+                    const int32_t start = static_cast<int32_t>(output.size() / 2);
+                    append_render(*kernel, block, output);
+                    const double after = db_to_gain(kernel->parameter(volume));
+                    const double needed = amplitude * (omega * std::fmax(before, after) + std::fabs(after - before) / block);
+                    const float step = max_step(output, start - 1);
+                    worst_step = std::fmax(worst_step, step);
+                    worst_excess = std::fmax(worst_excess, step - static_cast<float>(needed));
+                }
+                EXPECT_NEAR(change.to_db, kernel->parameter(volume), 1e-3f) << "the change is over";
+            }
+            EXPECT_GT(worst_step, 0.0f) << "the sine sounds";
+            EXPECT_LE(worst_excess, rounding) << change.from_db << " to " << change.to_db << " dB, block " << block
+                                              << ": largest step " << worst_step;
+        }
+    }
+}
+
+// The first block of a note has the Volume's full level at once: nothing fades in from a gain no block has played. Fresh
+// from configure (a start or a reopen), back from the all-effects bypass, on a pad bus back from its silent skip, and
+// after a value set at once, each sample equals the note where the last block had this gain already.
+TEST(Switch, NoteAfterAStartHasTheFullVolumeAtOnce) {
+    constexpr float level = .4f;
+    const std::vector<float> clip = sine_clip(220.0, level), silence(kRate);
+    const int32_t volume = test::kernel_id(chain::EngineParameter::MasterVolume);
+    const int32_t pad_volume = chain::definition().buses[0].volume_parameter;
+    auto quiet_kernel = [&]() {
+        std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
+        kernel->set_parameter_now(volume, -10.0f);
+        kernel->set_parameter_now(pad_volume, -6.0f);
+        return kernel;
+    };
+    auto first_block = [&](MixerKernel& kernel) {
+        std::vector<float> output;
+        kernel.start(0, looping_voice(clip, 0));
+        append_render(kernel, kBlock, output);
+        return output;
+    };
+    std::vector<float> played;
+
+    // The reference: a silent voice in another slot keeps the pad bus running, so both stages play this gain already.
+    std::unique_ptr<MixerKernel> running = quiet_kernel();
+    running->start(1, looping_voice(silence, 0));
+    append_render(*running, 10 * kBlock, played);
+    const std::vector<float> expected = first_block(*running);
+    EXPECT_GT(test::peak(expected, expected, 0), level * db_to_gain(-16.0f) * .9f) << "the note sounds";
+
+    std::unique_ptr<MixerKernel> fresh = quiet_kernel();
+    EXPECT_EQ(expected, first_block(*fresh)) << "fresh from configure";
+
+    std::unique_ptr<MixerKernel> skipped = quiet_kernel();
+    append_render(*skipped, 10 * kBlock, played);
+    EXPECT_EQ(expected, first_block(*skipped)) << "after the silent skip";
+
+    std::unique_ptr<MixerKernel> bypassed = quiet_kernel();
+    append_render(*bypassed, 10 * kBlock, played);
+    bypassed->set_all_effects_bypassed(true);
+    append_render(*bypassed, 10 * kBlock, played);
+    bypassed->set_all_effects_bypassed(false);
+    EXPECT_EQ(expected, first_block(*bypassed)) << "after the bypass";
+
+    std::unique_ptr<MixerKernel> set = quiet_kernel();
+    set->set_parameter_now(volume, 2.0f);
+    append_render(*set, 10 * kBlock, played);
+    set->set_parameter_now(volume, -10.0f);
+    EXPECT_EQ(expected, first_block(*set)) << "after a value set at once";
+}
+
+// The first block of a note has the Distortion it is set to at once, not a way from dry or from what the pad bus last
+// played: fresh from configure, on a bus whose Mix moved while it was silent, and back from the all-effects bypass. Each
+// sample equals the note where the last block had this Mix already.
+TEST(Switch, NoteOnASilentPadBusHasItsDistortionAtOnce) {
+    const std::vector<float> clip = sine_clip(220.0, .4f), silence(kRate);
+    const int32_t mix = test::kernel_id(chain::EngineParameter::DistortionMix);
+    test::MasterChain chain = test::MasterChain::neutral();
+    chain.set(chain::EngineParameter::DistortionDrive, .8f);
+    chain.set(chain::EngineParameter::DistortionMix, 1.0f);
+    auto first_block = [&](MixerKernel& kernel) {
+        std::vector<float> output;
+        kernel.start(0, looping_voice(clip, 0));
+        append_render(kernel, kBlock, output);
+        return output;
+    };
+    std::vector<float> played;
+
+    // The reference: a silent voice in another slot keeps the pad bus running.
+    std::unique_ptr<MixerKernel> running = chain.build(kRate, kBlock);
+    running->start(1, looping_voice(silence, 0));
+    append_render(*running, 10 * kBlock, played);
+    const std::vector<float> expected = first_block(*running);
+
+    std::unique_ptr<MixerKernel> fresh = chain.build(kRate, kBlock);
+    EXPECT_EQ(expected, first_block(*fresh)) << "fresh from configure";
+
+    chain.set(chain::EngineParameter::DistortionMix, .2f);
+    std::unique_ptr<MixerKernel> moved = chain.build(kRate, kBlock);
+    EXPECT_NE(expected, first_block(*moved)) << "the Mix is heard";
+    moved->end_voices();
+    moved->set_target(mix, 1.0f);
+    append_render(*moved, kRate, played);
+    ASSERT_EQ(1.0f, moved->parameter(mix));
+    EXPECT_EQ(expected, first_block(*moved)) << "moved while the bus was silent";
+
+    running->end_voices();
+    running->set_all_effects_bypassed(true);
+    append_render(*running, 10 * kBlock, played);
+    running->set_all_effects_bypassed(false);
+    EXPECT_EQ(expected, first_block(*running)) << "after the bypass";
 }
 
 // Low Cut switched on and off between renders of uneven lengths (so the switch lands mid-callback, at a sub-block
