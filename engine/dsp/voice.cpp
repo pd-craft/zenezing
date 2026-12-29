@@ -95,8 +95,8 @@ void render_voice(Voice& voice, double step, int32_t frames, int32_t sample_rate
         float left = lerp(samples[offset_a], samples[offset_b], fraction);
         float right = channels == 1 ? left : lerp(samples[offset_a + 1], samples[offset_b + 1], fraction);
         float gain = voice.volume * voice.gain * envelope;
-        left = clamp_f(left * gain, -kVoiceClamp, kVoiceClamp);
-        right = clamp_f(right * gain, -kVoiceClamp, kVoiceClamp);
+        left *= gain;
+        right *= gain;
         // A voice released before its first frame (release gain 0: all notes off in the block it started in)
         // stays silent to its end: its onset is that first frame, so every note keeps its onset record.
         if (voice.diagnostic_id != 0 && ((voice.releasing && voice.release_gain == 0.0f) ||

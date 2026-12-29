@@ -93,7 +93,7 @@ class StateFileNodesTests {
                 "delay.mode" to listOf("tape", "ping_pong"),
                 "filter.mode" to listOf("manual", "swell"),
                 "output.lowcut" to offOn,
-                "output.limiter" to listOf("off", "minus_3_db", "minus_6_db"),
+                "output.limiter" to listOf("off", "minus_1_db", "minus_3_db", "minus_6_db"),
                 "input.damping_curve" to listOf("fade", "hold_third", "hold_two_thirds"),
                 "input.pad_buses" to listOf("bus_1", "bus_4", "bus_9"),
             )

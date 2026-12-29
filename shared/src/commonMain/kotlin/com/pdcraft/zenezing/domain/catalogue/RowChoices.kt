@@ -2,8 +2,8 @@ package com.pdcraft.zenezing.domain.catalogue
 
 import com.pdcraft.zenezing.domain.wire.WireKeyed
 
-// The options of the catalogue's Choice rows. The entry order is the row's value and the engine's index (the choice comments of
-// EngineParameter in engine/chain/chain_definition.h), so a new option goes last.
+// The options of the catalogue's Choice rows. The entry order is the row's value and, unless the enum says otherwise, the engine's
+// index (the choice comments of EngineParameter in engine/chain/chain_definition.h), so there a new option goes last.
 
 /** Reverb Freeze, Low Cut. */
 enum class OffOn(override val wireKey: String) : WireKeyed {
@@ -21,8 +21,10 @@ enum class FilterMode(override val wireKey: String) : WireKeyed {
     Swell("swell"),
 }
 
+/** The engine takes the depth of each entry in dB ([EngineValueMap.LimiterDepthDb]), not its index. */
 enum class LimiterCeiling(override val wireKey: String) : WireKeyed {
     Off("off"),
+    Minus1Db("minus_1_db"),
     Minus3Db("minus_3_db"),
     Minus6Db("minus_6_db"),
 }

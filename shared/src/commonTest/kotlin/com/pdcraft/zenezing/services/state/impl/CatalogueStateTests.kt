@@ -26,7 +26,7 @@ class CatalogueStateTests {
         for (effect in Effect.entries) assertEquals(effect == Effect.OutputEq, isEffectOn(start, effect), effect.name)
         assertEquals(6f, start.base(ParameterCatalogue.idOf(rows, "eq.out.treble")))
         assertEquals(0f, start.base(ParameterCatalogue.idOf(rows, "output.lowcut")))
-        assertEquals(2f, start.base(ParameterCatalogue.idOf(rows, "output.limiter")))
+        assertEquals(3f, start.base(ParameterCatalogue.idOf(rows, "output.limiter")))
         assertEquals(false, anyAwayFromOff(start, Effect.Input))
         for (index in rows.indices) assertEquals(rows[index].default, start.base(ParameterId(index)), rows[index].key)
     }

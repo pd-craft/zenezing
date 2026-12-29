@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "core/engine.h"
+#include "dsp/output_stage.h"
 #include "trace/build_id.h"
 #include "trace/trace_format.h"
 #include "trace/tracer.h"
@@ -255,6 +257,22 @@ TEST(Trace, WriterWritesEveryRecord) {
     EXPECT_EQ(fields(c1[2])[2], "0");
     EXPECT_EQ(fields(c1[4])[2], "2");
     EXPECT_EQ(fields(c1[4])[3], "fx");
+}
+
+// S2 fullScale counts the samples the last cut of the output leaves at 0 dBFS, not those just below it.
+TEST(Trace, FullScaleCountsTheSamplesAtTheLastCut) {
+    std::unique_ptr<Engine> engine = make_engine();
+    Capture capture;
+    trace::Tracer tracer(*engine, Capture::sink, &capture, /*run_writer=*/false);
+    std::vector<float> block = {1.5f, -4.0f, 1.0f, -1.0f, std::nextafter(1.0f, 0.0f), -.8912509f, 0.0f, .5f};
+    cut_at_full_scale(block.data(), 4, 2);
+    tracer.block_end(block.data(), 4, 2);
+    int64_t start = now_us();
+    tracer.tick(start);
+    tracer.tick(start + trace::kStatsPeriodUs);
+    std::vector<std::string> s2 = capture.lines("S2");
+    ASSERT_FALSE(s2.empty());
+    EXPECT_EQ(fields(s2.back())[12], "4") << s2.back();
 }
 
 // The writer thread, the audio thread and the main producer at once (ThreadSanitizer in host-tsan).

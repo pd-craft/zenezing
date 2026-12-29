@@ -1,4 +1,4 @@
-// Compressor and ducker (one gain computer): peak detection with attack and release, a soft knee, ratio and make-up.
+// The gain computer of DuckVolume (the Compressor card): peak detection with attack and release, a soft knee, ratio and make-up.
 #pragma once
 
 #include "dsp/dsp_math.h"

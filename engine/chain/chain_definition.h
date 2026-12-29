@@ -51,7 +51,7 @@ enum class EngineParameter : int32_t {
     CompressorAttack = 37,  // s
     CompressorRelease = 38,  // s
     LowCut = 39,  // choice 0 off, 1 on
-    Limiter = 40,  // choice 0 off, 1 -3 dB, 2 -6 dB
+    Limiter = 40,  // dB the ceiling lies below 0 dBFS, 0 = off
     Damping = 41,  // s, 0 = off
     Choke = 42,  // ms, 0 = off
     ResonatorTune = 43,  // Hz, 0 = that resonator off, 9 lanes
@@ -67,7 +67,7 @@ constexpr int32_t kPadCount = 9;
 constexpr int32_t kOutputBus = 9;
 // FNV-1a 64: the parameter count, then per id its Kotlin name, a 0 byte, its lane count and its start value bits
 // (chain_definition_test.cpp FingerprintMatchesTheTable).
-constexpr uint64_t kTableFingerprint = 0x33eb1fdae9917eb6ull;
+constexpr uint64_t kTableFingerprint = 0xe795af78a22289f6ull;
 
 // The chain: buses (children first), effects, kernel parameter slots, start values and role ids. Not real-time.
 const MixerDefinition& definition() noexcept;

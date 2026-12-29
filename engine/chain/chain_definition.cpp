@@ -9,7 +9,7 @@ namespace zenezing::chain {
 namespace {
 
 // Kernel parameter ids of each effect's slots, in the slot order each effect reads.
-constexpr std::array<int32_t, 141> kSlots = {
+constexpr std::array<int32_t, 137> kSlots = {
     2, 3, 4, 5,  // 0: pad bus 0, PitchShifter
     6, 7,  // 4: pad bus 0, Lowpass
     8, 9, 10,  // 6: pad bus 0, Distortion
@@ -46,11 +46,10 @@ constexpr std::array<int32_t, 141> kSlots = {
     111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,  // 109: output bus, Resonator
     122, 123, 124, 125, 126, 127, 128,  // 120: output bus, Reverb
     129, 130, 131,  // 127: output bus, ThreeBandEq
-    132, 133, 134, 135,  // 130: output bus, Compressor
-    136, 137, 138, 139, 140, 141, 142,  // 134: output bus, DuckVolume
+    132, 133, 134, 135, 136, 137, 138,  // 130: output bus, DuckVolume
 };
 
-constexpr std::array<EffectDefinition, 48> kEffects = {{
+constexpr std::array<EffectDefinition, 47> kEffects = {{
     {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 0
     {EffectKind::PitchShifter, kSlots.data() + 0, 4, kNoParameter, false, false},  // pad bus 0
     {EffectKind::Lowpass, kSlots.data() + 4, 2, kNoParameter, false, false},  // pad bus 0
@@ -97,8 +96,7 @@ constexpr std::array<EffectDefinition, 48> kEffects = {{
     {EffectKind::Resonator, kSlots.data() + 109, 11, kNoParameter, false, false},  // output bus
     {EffectKind::Reverb, kSlots.data() + 120, 7, kNoParameter, false, false},  // output bus
     {EffectKind::ThreeBandEq, kSlots.data() + 127, 3, kNoParameter, false, false},  // output bus
-    {EffectKind::Compressor, kSlots.data() + 130, 4, kNoParameter, false, false},  // output bus
-    {EffectKind::DuckVolume, kSlots.data() + 134, 7, kNoParameter, false, false},  // output bus
+    {EffectKind::DuckVolume, kSlots.data() + 130, 7, kNoParameter, false, false},  // output bus
 }};
 
 // parent, volume, pitch, muted, is_output, effects, effect_count
@@ -112,12 +110,12 @@ constexpr std::array<BusDefinition, 10> kBuses = {{
     {9, 56, 57, false, false, kEffects.data() + 24, 4},  // pad bus 6
     {9, 65, 66, false, false, kEffects.data() + 28, 4},  // pad bus 7
     {9, 74, 75, false, false, kEffects.data() + 32, 4},  // pad bus 8
-    {-1, 83, 84, false, true, kEffects.data() + 36, 12},  // output bus
+    {-1, 83, 84, false, true, kEffects.data() + 36, 11},  // output bus
 }};
 
 // Start values: a parameter a catalogue row drives starts at the row default in engine units; the rest are
 // the chain's own constants.
-constexpr std::array<float, 150> kInitialValues = {
+constexpr std::array<float, 146> kInitialValues = {
     0.0f,  // 0: pad bus 0 volume (dB), constant
     1.0f,  // 1: pad bus 0 pitch (ratio), constant
     1.0f,  // 2: pad bus 0 PitchShifter slot 0, constant
@@ -250,24 +248,20 @@ constexpr std::array<float, 150> kInitialValues = {
     0.0f,  // 129: OutputEqBass
     0.0f,  // 130: OutputEqMid
     6.0f,  // 131: OutputEqTreble
-    0.0f,  // 132: output bus Compressor slot 0, constant
-    50.0f,  // 133: output bus Compressor slot 1, constant
-    50.0f,  // 134: output bus Compressor slot 2, constant
-    0.0f,  // 135: output bus Compressor slot 3, constant
-    0.0f,  // 136: CompressorThreshold
-    1.0f,  // 137: CompressorRatio
-    0.01f,  // 138: CompressorAttack
-    0.15f,  // 139: CompressorRelease
-    0.0f,  // 140: CompressorMakeup
-    10.0f,  // 141: output bus DuckVolume slot 5, constant
-    0.0f,  // 142: CompressorSidechain
-    0.0f,  // 143: FilterSwell
-    0.0f,  // 144: LowCut
-    2.0f,  // 145: Limiter
-    0.0f,  // 146: Damping
-    0.0f,  // 147: Choke
-    1.0f,  // 148: PadBuses
-    1.0f,  // 149: DampingCurve
+    0.0f,  // 132: CompressorThreshold
+    1.0f,  // 133: CompressorRatio
+    0.01f,  // 134: CompressorAttack
+    0.15f,  // 135: CompressorRelease
+    0.0f,  // 136: CompressorMakeup
+    10.0f,  // 137: output bus DuckVolume slot 5, constant
+    0.0f,  // 138: CompressorSidechain
+    0.0f,  // 139: FilterSwell
+    0.0f,  // 140: LowCut
+    6.0f,  // 141: Limiter
+    0.0f,  // 142: Damping
+    0.0f,  // 143: Choke
+    1.0f,  // 144: PadBuses
+    1.0f,  // 145: DampingCurve
 };
 
 // Kernel parameter of each engine parameter's lanes; parameter i owns entries kLaneStart[i] to kLaneStart[i + 1].
@@ -286,7 +280,7 @@ constexpr std::array<int32_t, 80> kLaneParameters = {
     128,  // ShimmerAmount
     6, 17, 26, 35, 44, 53, 62, 71, 80,  // FilterCutoff
     7, 18, 27, 36, 45, 54, 63, 72, 81,  // FilterResonance
-    143,  // FilterSwell
+    139,  // FilterSwell
     8, 19, 28, 37, 46, 55, 64, 73, 82,  // DistortionDrive
     9,  // DistortionTone
     10,  // DistortionMix
@@ -305,21 +299,21 @@ constexpr std::array<int32_t, 80> kLaneParameters = {
     129,  // OutputEqBass
     130,  // OutputEqMid
     131,  // OutputEqTreble
-    136,  // CompressorThreshold
-    137,  // CompressorRatio
-    140,  // CompressorMakeup
-    142,  // CompressorSidechain
-    138,  // CompressorAttack
-    139,  // CompressorRelease
-    144,  // LowCut
-    145,  // Limiter
-    146,  // Damping
-    147,  // Choke
+    132,  // CompressorThreshold
+    133,  // CompressorRatio
+    136,  // CompressorMakeup
+    138,  // CompressorSidechain
+    134,  // CompressorAttack
+    135,  // CompressorRelease
+    140,  // LowCut
+    141,  // Limiter
+    142,  // Damping
+    143,  // Choke
     113, 114, 115, 116, 117, 118, 119, 120, 121,  // ResonatorTune
     107,  // MasterPitchShift
     84,  // MasterFineTune
-    148,  // PadBuses
-    149,  // DampingCurve
+    144,  // PadBuses
+    145,  // DampingCurve
 };
 constexpr std::array<int32_t, 49> kLaneStart = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 21, 30, 31,
@@ -332,16 +326,16 @@ constexpr MixerDefinition kDefinition{
     kBuses.data(),
     10,
     kInitialValues.data(),
-    150,
+    146,
     7,  // shared_lowpass_resonance
-    143,  // swell
+    139,  // swell
     88,  // wobble
-    144,  // low_cut
-    145,  // limiter
-    146,  // damping
-    147,  // choke
-    148,  // pad_buses
-    149,  // damping_curve
+    140,  // low_cut
+    141,  // limiter
+    142,  // damping
+    143,  // choke
+    144,  // pad_buses
+    145,  // damping_curve
 };
 
 }  // namespace

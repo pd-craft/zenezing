@@ -13,7 +13,7 @@ namespace {
 using chain::EngineParameter;
 
 // Master positions of the effects active() drives through a slot no engine parameter names.
-constexpr int32_t kMasterDistortion = 3, kMasterPitchShifter = 6, kMasterCompressor = 10;
+constexpr int32_t kMasterDistortion = 3, kMasterPitchShifter = 6;
 
 // A slot of the output bus's effect at `position`.
 int32_t master_slot(int32_t position, int32_t slot) {
@@ -73,7 +73,6 @@ MasterChain MasterChain::active() {
     chain.set(EngineParameter::ShimmerAmount, .5f);
     chain.set(EngineParameter::OutputEqBass, -2.0f);
     chain.set(EngineParameter::OutputEqMid, 1.0f);
-    chain.values[master_slot(kMasterCompressor, 0)] = -20.0f;
     chain.set(EngineParameter::CompressorThreshold, -20.0f);
     chain.set(EngineParameter::CompressorRatio, 4.0f);
     chain.set(EngineParameter::CompressorMakeup, 3.0f);

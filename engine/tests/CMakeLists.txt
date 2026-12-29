@@ -35,7 +35,6 @@ add_executable(zenezing_engine_tests
     reverb_test.cpp
     shimmer_test.cpp
     smoothing_test.cpp
-    soft_clip_test.cpp
     spsc_queue_test.cpp
     switch_test.cpp
     tail_test.cpp

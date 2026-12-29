@@ -6,8 +6,8 @@
 
 namespace zenezing {
 
-// Stored as numbers in the chain definition: append-only, never renumbered. ParamEq and SfxReverb are retired kinds
-// the kernel does not process (create rejects them).
+// Stored as numbers in the chain definition: append-only, never renumbered. ParamEq, Compressor and SfxReverb are retired
+// kinds the kernel does not process (create rejects them).
 enum class EffectKind : int32_t {
     Attenuation = 0,
     Lowpass = 1,
@@ -57,7 +57,7 @@ struct MixerDefinition {
     int32_t swell = kNoParameter;                     // pad voices' Swell attack (0 Manual, 1 Swell)
     int32_t wobble = kNoParameter;                    // Lo-Fi Wobble on every voice's step
     int32_t low_cut = kNoParameter;                   // output Low Cut (0 off, 1 on)
-    int32_t limiter = kNoParameter;                   // output Limiter choice (0 Off, 1 −3 dB, 2 −6 dB)
+    int32_t limiter = kNoParameter;                   // output Limiter: its ceiling's depth below 0 dBFS (dB, 0 = Off)
     int32_t damping = kNoParameter;                   // pad voices' Damping time (s)
     int32_t choke = kNoParameter;                     // pad voices' Choke time (ms)
     int32_t pad_buses = kNoParameter;                 // pad buses new voices go to (a count; absent = every one)

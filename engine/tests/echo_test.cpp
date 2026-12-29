@@ -110,13 +110,6 @@ TEST(Echo, SaturateUnityBelowKneeAndBounded) {
     }
 }
 
-TEST(Echo, SoftKneeMatchesSoftClip) {
-    for (int32_t i = 0; i <= 8000; i++) {
-        float x = -4.0f + i * .001f;
-        EXPECT_EQ(soft_knee(x, kSoftClipKnee), soft_clip(x)) << "x=" << x;  // same arithmetic: exact
-    }
-}
-
 TEST(Echo, HermiteExactAtNodesAndLinear) {
     float a = .2f, b = -.5f, c = .8f, d = .3f;
     EXPECT_EQ(b, hermite(a, b, c, d, 0.0f));  // t = 0 returns x0 exactly
@@ -537,7 +530,8 @@ TEST(Echo, OffAndOnUnderALoudInputMakesNoStepInTheRepeats) {
     const auto mix = chain::EngineParameter::DelayMix;
     for (int32_t block : {96, 128}) {
         MovedLine at_rest(0.0f, 1.0f, 1.0f, block, loud), line(0.0f, 1.0f, 0.0f, block, loud);
-        // The two soft clips bend a loud sine at rest too; on top half the change of slope of Mix's way over one block.
+        // The line's knee and the cut at 0 dBFS bend a loud sine at rest too; on top half the change of slope of Mix's way
+        // over one block.
         const float allowed = at_rest.worst_jump(mix, {1.0f}, 24100) + .5f / static_cast<float>(block);
         EXPECT_LE(line.worst_jump(mix, {1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f}, 24100), allowed) << "block " << block;
         RecordProperty("allowed_" + std::to_string(block), std::to_string(allowed));

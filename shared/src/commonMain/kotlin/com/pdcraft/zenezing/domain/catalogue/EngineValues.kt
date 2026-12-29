@@ -18,6 +18,9 @@ const val COMPRESSOR_RATIO_SPAN = 5f
 /** Pad Buses option index → active pad buses: 1 shares one bus (one Filter and Distortion) across pads, all gives each its own. */
 private val PAD_BUS_COUNTS = floatArrayOf(1f, 4f, PadConfig.PAD_BUS_COUNT.toFloat())
 
+/** Limiter option index → dB its ceiling lies below 0 dBFS; the engine takes up to kLimiterMaxDepthDb (engine/dsp/output_stage.h). */
+private val LIMITER_DEPTHS_DB = floatArrayOf(0f, 1f, 3f, 6f)
+
 // The engine's start values repeat these maps (EngineTable.startValues); EngineTableTests rejects a mismatch.
 
 /**
@@ -39,5 +42,6 @@ fun engineValue(row: ParameterRow, map: EngineValueMap, value: Float): Float {
         EngineValueMap.CompressorMakeup -> COMPRESSOR_MAKEUP_FRACTION * -threshold * (1f - 1f / ratio)
         EngineValueMap.CompressorSidechain -> 0f
         EngineValueMap.PadBusCount -> PAD_BUS_COUNTS[value.toInt()]
+        EngineValueMap.LimiterDepthDb -> LIMITER_DEPTHS_DB[value.toInt()]
     }
 }

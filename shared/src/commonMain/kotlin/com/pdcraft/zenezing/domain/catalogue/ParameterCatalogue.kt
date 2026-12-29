@@ -208,7 +208,7 @@ object ParameterCatalogue {
             main = false, saved = RowSaved.Phone, modulatable = false, choices = OffOn.entries,
         ),
         ParameterRow(
-            key = "output.limiter", default = 2f, min = 0f, max = 2f, unit = Choice, curve = Linear, scope = Master, effect = Output,
+            key = "output.limiter", default = 3f, min = 0f, max = 3f, unit = Choice, curve = Linear, scope = Master, effect = Output,
             main = false, saved = RowSaved.Phone, modulatable = false, choices = LimiterCeiling.entries,
         ),
         // Input Volume: the hit gain in dB at the softest and at the hardest hit, the squared curve between them (HitStrength.gain);

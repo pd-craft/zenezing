@@ -121,6 +121,7 @@
     <string name="option_ping_pong">Pingpong</string>
     <string name="option_manual">Kézi</string>
     <string name="option_swell">Beúszás</string>
+    <string name="option_minus_1_db">−1 dB</string>
     <string name="option_minus_3_db">−3 dB</string>
     <string name="option_minus_6_db">−6 dB</string>
     <string name="option_bus_1">1</string>

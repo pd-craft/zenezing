@@ -1,4 +1,4 @@
-// A playing sample voice: resampled clip read, attack / swell, damping, release and clip-end fades, per-voice clamp.
+// A playing sample voice: resampled clip read, attack / swell, damping, release and clip-end fades.
 #pragma once
 
 #include <array>
@@ -15,7 +15,6 @@ constexpr std::array<float, 3> kDampingHoldShares = {0.0f, 1.0f / 3.0f, 2.0f / 3
 constexpr float kVoiceReleaseSeconds = .01f;    // a released voice's declick; a choked voice fades over its Choke time instead
 constexpr float kClipEndFadeSeconds = .01f;     // fade into the clip's last audible frame (a non-looping voice)
 constexpr float kMinFadeFrames = 2.0f;          // every fade lasts at least this many frames, at any rate
-constexpr float kVoiceClamp = .89125094f;       // −1 dBFS: one voice never exceeds it
 constexpr float kOnsetThreshold = 1e-5f;        // a voice's first frame above this is its onset
 constexpr float kMinVoiceRatio = .01f, kMaxVoiceRatio = 16.0f;  // the voice's total resampling ratio
 constexpr float kMinBusPitch = .01f, kMaxBusPitch = 8.0f;       // one bus's pitch control
@@ -70,6 +69,8 @@ int32_t clip_frames(const Voice& voice) noexcept [[clang::nonblocking]];
 
 // Renders `frames` of an active voice into `destination` (interleaved stereo, added) at `step` clip frames per output
 // frame; clears voice.active when it ends. `output_start`: the block's first frame within the callback, for the onset.
+// The level is not limited. The loader makes finite samples only; a NaN or infinite one would pass here and stop at safe():
+// in the pad effects' states and in the mix of the bus into the next.
 void render_voice(Voice& voice, double step, int32_t frames, int32_t sample_rate, float* destination, int32_t output_start,
                   DiagnosticOnset& onset) noexcept [[clang::nonblocking]];
 

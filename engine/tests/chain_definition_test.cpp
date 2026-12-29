@@ -64,7 +64,7 @@ TEST(ChainDefinition, OutputBusHoldsTheExpectedOrder) {
     const EffectKind expected[] = {EffectKind::Attenuation, EffectKind::ThreeBandEq, EffectKind::LoFi,
                                    EffectKind::Distortion,  EffectKind::Echo,        EffectKind::Chorus,
                                    EffectKind::PitchShifter, EffectKind::Resonator,  EffectKind::Reverb,
-                                   EffectKind::ThreeBandEq, EffectKind::Compressor,  EffectKind::DuckVolume};
+                                   EffectKind::ThreeBandEq, EffectKind::DuckVolume};
     const BusDefinition& output = bus(chain::kOutputBus);
     ASSERT_EQ(static_cast<int32_t>(std::size(expected)), output.effect_count);
     for (int32_t e = 0; e < output.effect_count; e++) EXPECT_EQ(expected[e], output.effects[e].kind) << "position " << e;
@@ -144,9 +144,9 @@ TEST(ChainDefinition, KernelSlotsMatchTheParameters) {
 }
 
 // The Compressor card's stage is the output bus's DuckVolume (slots: 0 threshold, 1 ratio, 2 attack, 3 release,
-// 4 make-up, 6 sidechain mix); the old Compressor effect before it holds none of the card's parameters.
+// 4 make-up, 6 sidechain mix), and the bus's last effect.
 TEST(ChainDefinition, CompressorAmountDrivesTheMasterDuckVolume) {
-    const EffectDefinition& duck = master(11);
+    const EffectDefinition& duck = master(10);
     ASSERT_EQ(EffectKind::DuckVolume, duck.kind);
     expect_slot(duck, 0, EngineParameter::CompressorThreshold);
     expect_slot(duck, 1, EngineParameter::CompressorRatio);
@@ -154,11 +154,6 @@ TEST(ChainDefinition, CompressorAmountDrivesTheMasterDuckVolume) {
     expect_slot(duck, 3, EngineParameter::CompressorRelease);
     expect_slot(duck, 4, EngineParameter::CompressorMakeup);
     expect_slot(duck, 6, EngineParameter::CompressorSidechain);
-    const EffectDefinition& old = master(10);
-    ASSERT_EQ(EffectKind::Compressor, old.kind);
-    for (int32_t slot = 0; slot < old.parameter_count; slot++)
-        for (int32_t p = 0; p < chain::kEngineParameterCount; p++)
-            EXPECT_NE(chain::kernel_parameter(p, 0), old.parameters[slot]) << "old Compressor slot " << slot;
 }
 
 // A created kernel holds every lane of every engine parameter at the catalogue default in engine units: Percent rows
@@ -190,7 +185,7 @@ TEST(ChainDefinition, FirstStartEqualsTheCatalogueDefaults) {
         {EngineParameter::CompressorRatio, 1.0f},     {EngineParameter::CompressorMakeup, 0.0f},
         {EngineParameter::CompressorSidechain, 0.0f}, {EngineParameter::CompressorAttack, .01f},
         {EngineParameter::CompressorRelease, .15f},   {EngineParameter::LowCut, 0.0f},
-        {EngineParameter::Limiter, 2.0f},             {EngineParameter::Damping, 0.0f},
+        {EngineParameter::Limiter, 6.0f},             {EngineParameter::Damping, 0.0f},
         {EngineParameter::Choke, 0.0f},               {EngineParameter::ResonatorTune, 0.0f},
         {EngineParameter::MasterPitchShift, 1.0f},    {EngineParameter::MasterFineTune, 1.0f},
         {EngineParameter::PadBuses, 1.0f},            {EngineParameter::DampingCurve, 1.0f},

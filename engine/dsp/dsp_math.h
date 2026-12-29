@@ -9,8 +9,7 @@ namespace zenezing {
 
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kSqrt2 = 1.41421356237309504880f;
-constexpr float kSoftClipKnee = .50118723f;  // -6 dBFS
-// -6 dB: an effect's wet sum relative to its dry signal, so the wet adds headroom before the soft clip.
+// -6 dB: an effect's wet sum relative to its dry signal, so the two together stay lower on the output.
 constexpr float kWetHeadroom = .50118723f;
 
 struct Float3 {
@@ -65,9 +64,6 @@ inline float soft_knee(float x, float knee) noexcept [[clang::nonblocking]] {
     float over = (magnitude - knee) / (1.0f - knee);
     return sign_f(x) * (knee + (1.0f - knee) * over / (1.0f + over));
 }
-
-// The output soft clip: unity up to -6 dBFS, bounded below 1.
-inline float soft_clip(float x) noexcept [[clang::nonblocking]] { return soft_knee(x, kSoftClipKnee); }
 
 // Shortest decay time a decay → loop or pole gain mapping takes: guards it against a zero decay.
 constexpr float kMinDecaySeconds = .05f;

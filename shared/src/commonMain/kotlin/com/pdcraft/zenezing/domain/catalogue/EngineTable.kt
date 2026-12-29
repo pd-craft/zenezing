@@ -88,7 +88,7 @@ object EngineParameter {
     val COMPRESSOR_RELEASE = EngineParameterId(38)
     /** choice 0 off, 1 on */
     val LOW_CUT = EngineParameterId(39)
-    /** choice 0 off, 1 -3 dB, 2 -6 dB */
+    /** dB the ceiling lies below 0 dBFS, 0 = off */
     val LIMITER = EngineParameterId(40)
     /** s, 0 = off */
     val DAMPING = EngineParameterId(41)
@@ -118,6 +118,7 @@ enum class EngineValueMap {
     CompressorMakeup,
     CompressorSidechain,
     PadBusCount,
+    LimiterDepthDb,
 }
 
 /** An engine parameter a catalogue row drives, and the map of the row value onto it. */
@@ -174,7 +175,7 @@ object EngineTable {
         0.01f, // CompressorAttack
         0.15f, // CompressorRelease
         0.0f, // LowCut
-        2.0f, // Limiter
+        6.0f, // Limiter
         0.0f, // Damping
         0.0f, // Choke
         0.0f, // ResonatorTune
@@ -228,7 +229,7 @@ object EngineTable {
         "compressor.attack" to listOf(EngineTarget(EngineParameter.COMPRESSOR_ATTACK, EngineValueMap.MsToSeconds)),
         "compressor.release" to listOf(EngineTarget(EngineParameter.COMPRESSOR_RELEASE, EngineValueMap.MsToSeconds)),
         "output.lowcut" to listOf(EngineTarget(EngineParameter.LOW_CUT, EngineValueMap.Identity)),
-        "output.limiter" to listOf(EngineTarget(EngineParameter.LIMITER, EngineValueMap.Identity)),
+        "output.limiter" to listOf(EngineTarget(EngineParameter.LIMITER, EngineValueMap.LimiterDepthDb)),
         "input.damping" to listOf(EngineTarget(EngineParameter.DAMPING, EngineValueMap.Identity)),
         "input.damping_curve" to listOf(EngineTarget(EngineParameter.DAMPING_CURVE, EngineValueMap.Identity)),
         "input.choke" to listOf(EngineTarget(EngineParameter.CHOKE, EngineValueMap.Identity)),
@@ -236,5 +237,5 @@ object EngineTable {
     )
 
     /** FNV-1a 64: [EngineParameter.COUNT], then per id its name, a 0 byte, its lanes and start value bits (EngineTableTests). */
-    const val FINGERPRINT: ULong = 0x33eb1fdae9917eb6uL
+    const val FINGERPRINT: ULong = 0xe795af78a22289f6uL
 }

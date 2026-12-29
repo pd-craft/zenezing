@@ -48,8 +48,9 @@ std::vector<NeutralCase> cases() {
         // DuckVolume: threshold, ratio, attack (s), release (s), make-up, knee, sidechain mix.
         {"DuckVolume ratio 1, make-up 0", EffectKind::DuckVolume, {-30.0f, 4.0f, .01f, .1f, 3.0f, 10.0f, 0.0f},
          {-30.0f, 1.0f, .01f, .1f, 0.0f, 10.0f, 0.0f}},
-        // Compressor (fixed ratio): threshold, attack (ms), release (ms), make-up; the signal stays under 0 dBFS.
-        {"Compressor under its threshold", EffectKind::Compressor, {-30.0f, 10.0f, 100.0f, 3.0f}, {0.0f, 10.0f, 100.0f, 0.0f}},
+        // Ratio 4, no knee: the signal stays under the 0 dBFS threshold.
+        {"DuckVolume under its threshold", EffectKind::DuckVolume, {-30.0f, 4.0f, .01f, .1f, 3.0f, 0.0f, 0.0f},
+         {0.0f, 4.0f, .01f, .1f, 0.0f, 0.0f, 0.0f}},
         {"PitchShifter ratio 1", EffectKind::PitchShifter, {1.5f}, {1.0f}},
     };
 }

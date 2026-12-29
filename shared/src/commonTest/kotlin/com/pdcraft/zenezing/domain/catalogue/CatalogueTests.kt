@@ -46,7 +46,7 @@ class CatalogueTests {
         val lowCut = row("output.lowcut")
         assertEquals(0f, lowCut.default)
         val limiter = row("output.limiter")
-        assertEquals(2f, limiter.default) // −6 dB
+        assertEquals(3f, limiter.default) // −6 dB
         val damping = row("input.damping")
         assertEquals(listOf(0.3f, 8f, 8f), listOf(damping.min, damping.max, damping.default))
         val choke = row("input.choke")
@@ -79,7 +79,7 @@ class CatalogueTests {
     }
 
     // Each option's saved key with the value the engine takes for it (EngineParameter in engine/chain/chain_definition.h): the index,
-    // for Pad Buses the bus count. A reordered, dropped, added or renamed option fails here.
+    // for Pad Buses the bus count, for the Limiter the ceiling's depth in dB. A reordered, dropped, added or renamed option fails here.
     @Test
     fun Catalogue_ChoiceOptionsFollowTheEngineIndex() {
         val expected = mapOf(
@@ -87,7 +87,7 @@ class CatalogueTests {
             "reverb.freeze" to listOf("off" to 0f, "on" to 1f),
             "filter.mode" to listOf("manual" to 0f, "swell" to 1f),
             "output.lowcut" to listOf("off" to 0f, "on" to 1f),
-            "output.limiter" to listOf("off" to 0f, "minus_3_db" to 1f, "minus_6_db" to 2f),
+            "output.limiter" to listOf("off" to 0f, "minus_1_db" to 1f, "minus_3_db" to 3f, "minus_6_db" to 6f),
             "input.damping_curve" to listOf("fade" to 0f, "hold_third" to 1f, "hold_two_thirds" to 2f),
             "input.pad_buses" to listOf("bus_1" to 1f, "bus_4" to 4f, "bus_9" to 9f),
         )

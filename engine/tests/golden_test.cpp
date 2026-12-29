@@ -16,8 +16,8 @@ constexpr int32_t kBlock = 128;
 // (another compiler's multiply-add fusing) leaves the hash alone while any audible change moves it.
 constexpr double kQuantum = 1.0 / 65536.0;
 // The hash of the default chain's output for the fixed clips below; recorded from this test's own output on the host
-// build (x86-64 clang, 2026-12-12). Re-record only for an intended change of the sound, and say so in the commit.
-constexpr uint64_t kGoldenHash = 13588818516128928239ull;
+// build (x86-64 clang, 2026-12-28). Re-record only for an intended change of the sound, and say so in the commit.
+constexpr uint64_t kGoldenHash = 1063426979053376307ull;
 
 // The fixed clips: a seeded noise burst and a decaying 330 Hz tone, each 0.5 s.
 struct Clips {

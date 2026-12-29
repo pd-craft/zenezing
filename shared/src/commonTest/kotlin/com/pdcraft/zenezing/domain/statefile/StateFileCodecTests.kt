@@ -1,9 +1,11 @@
 package com.pdcraft.zenezing.domain.statefile
 
 import com.pdcraft.zenezing.domain.catalogue.Effect
+import com.pdcraft.zenezing.domain.catalogue.EngineTable
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.RowSaved
+import com.pdcraft.zenezing.domain.catalogue.engineValue
 import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonParse
 import com.pdcraft.zenezing.domain.json.JsonProblem
@@ -78,6 +80,19 @@ class StateFileCodecTests {
         assertEquals(mapOf<String, Json>("output.lowcut" to Json.Str("on"), "output.limiter" to Json.Str("off")), fields.obj("phoneRows"))
     }
 
+    // The Limiter is saved by its step's key: a key means the same ceiling whatever the order of the steps, and each step survives
+    // save and load.
+    @Test
+    fun LimiterSteps_KeepTheirCeiling_AndSurviveSaveAndLoad() {
+        val row = rows[ParameterCatalogue.idOf(rows, "output.limiter").index]
+        val map = EngineTable.targets.getValue(row.key).single().map
+        for ((key, depthDb) in listOf("off" to 0f, "minus_1_db" to 1f, "minus_3_db" to 3f, "minus_6_db" to 6f)) {
+            val read = valid(text(root() + ("phoneRows" to Json.Obj(mapOf(row.key to Json.Str(key))))))
+            assertEquals(depthDb, engineValue(row, map, read.phoneRows.getValue(row.key)), key)
+            assertEquals(read, valid(encode(read)), key)
+        }
+    }
+
     @Test
     fun Defaults_GiveEmptySections_AndReadBack() {
         val defaults = StateFileCodec.defaults(rows, factory)
@@ -85,7 +100,7 @@ class StateFileCodecTests {
         val sections = """"settings":{},"phoneRows":{},"presets":{"activeId":"factory-recorder","presets":[]}"""
         assertEquals("""{"format":"zenezing-state","version":2,$sections}""", text)
         assertEquals(defaults, valid(text))
-        assertEquals(mapOf("output.lowcut" to 0f, "output.limiter" to 2f), defaults.phoneRows)
+        assertEquals(mapOf("output.lowcut" to 0f, "output.limiter" to 3f), defaults.phoneRows)
     }
 
     // A build with another factory file: the untouched Sounds follow it, the touched one keeps what it was.
@@ -127,7 +142,7 @@ class StateFileCodecTests {
         fields["comment"] = Json.Str("take state")
         val read = valid(text(fields))
         assertEquals(file.settings, read.settings)
-        assertEquals(mapOf("output.lowcut" to 1f, "output.limiter" to 2f), read.phoneRows)
+        assertEquals(mapOf("output.lowcut" to 1f, "output.limiter" to 3f), read.phoneRows)
         assertEquals(valid(encode(file)).library, read.library)
     }
 

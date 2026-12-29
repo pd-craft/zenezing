@@ -38,7 +38,7 @@ struct EchoSetup {
     int32_t line_frames;
 };
 
-// The Echo's in-loop saturation: the soft clip curve with its own knee; |result| < 1 and slope ≤ 1, so the repeats cannot grow.
+// The Echo's in-loop saturation, a soft knee: |result| < 1 and slope ≤ 1, so the repeats cannot grow.
 inline float echo_saturate(float x) noexcept [[clang::nonblocking]] { return soft_knee(x, kEchoSaturationKnee); }
 
 // Tone (0–1) → the repeats' low-pass coefficient: exactly 1 (no filtering) at 1, darker below, exponential in Hz.

@@ -30,7 +30,7 @@
 //     callbacks of one stream) in us over the callbacks since the last S2, 0 when there were none; bufferFrames and
 //     voices (sounding) now. Cumulative per process: audioFrames rendered (the host computes the deficit), xruns from
 //     Oboe summed over the streams (-1 = not available), voicesHigh, droppedNotes (dropped on the audio thread),
-//     droppedCommands (refused by a full queue), fullScale (samples at the output ceiling), jvmAllocBytes and gcCount
+//     droppedCommands (refused by a full queue), fullScale (samples at 0 dBFS), jvmAllocBytes and gcCount
 //     as the app last handed them over (-1 = not yet).
 //   C1,now,state,screen
 //     screen or sheet: state 1 opened, 0 closed, 2 open at the snapshot written after every I1; screen = a key.

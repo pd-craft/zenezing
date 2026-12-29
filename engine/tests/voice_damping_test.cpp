@@ -224,7 +224,7 @@ TEST_F(VoiceDamping, ChokeOfAChordFadesTheOldChordOnly) {
         for (int32_t slot : {0, 1, 2}) EXPECT_TRUE(kernel->voice(slot).releasing) << "old note " << slot;
         for (int32_t frames = 0; frames <= choke_frames(kChokeMs, kRate); frames += block) render(*kernel, block);
         for (int32_t slot : {0, 1, 2}) EXPECT_FALSE(kernel->voice(slot).active) << "old note " << slot << " ended";
-        EXPECT_NEAR(soft_clip(3.0f * .25f), render(*kernel, block)[0], 1e-3f) << "the three new notes at full level";
+        EXPECT_NEAR(3.0f * .25f, render(*kernel, block)[0], 1e-3f) << "the three new notes at full level";
     }
 }
 

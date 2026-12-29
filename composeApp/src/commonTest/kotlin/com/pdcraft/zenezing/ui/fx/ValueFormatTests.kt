@@ -89,7 +89,7 @@ class ValueFormatTests {
     @Test
     fun Format_ChoiceShowsItsOptionKey() {
         assertEquals(ShownValue.Option("ping_pong"), shown("delay.mode", 1f))
-        assertEquals(ShownValue.Option("minus_6_db"), shown("output.limiter", 2f))
+        assertEquals(ShownValue.Option("minus_6_db"), shown("output.limiter", 3f))
         assertEquals(ShownValue.Option("on"), shown("reverb.freeze", 1f))
     }
 }

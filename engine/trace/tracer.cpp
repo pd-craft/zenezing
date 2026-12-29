@@ -21,9 +21,6 @@ namespace {
 
 // What thread listings show for the writer (15 characters at most).
 constexpr const char* kWriterThreadName = "zenezing-trace";
-// A sample counts as at full scale from here: the safety limiter holds peaks at its ceiling, and its gain product can
-// land one float step below it.
-constexpr float kFullScaleLevel = kSafetyCeiling * .9999f;
 
 int64_t microseconds(int64_t ns) noexcept [[clang::nonblocking]] { return ns / 1000; }
 
@@ -208,7 +205,7 @@ void Tracer::block_end(const float* output, int32_t frames, int32_t channels) no
     int64_t end_ns = now_ns();
     int64_t full_scale = 0;
     for (int32_t i = 0; i < frames * channels; i++)
-        if (std::fabs(output[i]) >= kFullScaleLevel) full_scale++;
+        if (std::fabs(output[i]) >= kFullScale) full_scale++;
     if (full_scale > 0) add(full_scale_, full_scale);
     add(audio_frames_, frames);
     AudioRecord record{};

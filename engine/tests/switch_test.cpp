@@ -236,10 +236,10 @@ TEST(Switch, LimiterOffDuringGainReductionRamps) {
     float last = 0.0f;
     for (int32_t i = 0; i < 20; i++) {
         block.assign(block.size(), level);
-        stage.process(block.data(), kBlock, 2, 2.0f);
+        stage.process(block.data(), kBlock, 2, 6.0f);
         last = block[block.size() - 1];
     }
-    EXPECT_NEAR(db_to_gain(-2.0f * kLimiterStepDb), last, 1e-5f) << "held at the -6 dB ceiling";
+    EXPECT_NEAR(db_to_gain(-6.0f), last, 1e-5f) << "held at the -6 dB ceiling";
     float worst = 0.0f;
     bool rising = true;
     for (int32_t i = 0; i < kRate / kBlock; i++) {  // 1 s
@@ -252,16 +252,16 @@ TEST(Switch, LimiterOffDuringGainReductionRamps) {
             last = y;
         }
     }
-    // The release (100 ms) moves the gain by at most (1 − g)·(1 − r) per frame: under 1e-4 here; a snap moves 0.4.
+    // The release moves the gain by at most (1 − g)·(1 − r) per frame: under 2e-4 here; a snap moves 0.4.
     EXPECT_LT(worst, 1e-3f) << "largest step after Off";
     EXPECT_TRUE(rising);
     EXPECT_EQ(level, last) << "back to unity gain after 1 s";
 
-    // The same through the kernel, with the choice set at once (no smoothing) while two voices drive the limiter.
+    // The same through the kernel, with the depth set at once (no smoothing) while two voices drive the limiter.
     std::vector<float> clip(kRate, level);
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
     const int32_t limiter_id = test::kernel_id(chain::EngineParameter::Limiter);
-    kernel->set_parameter_now(limiter_id, 2.0f);
+    kernel->set_parameter_now(limiter_id, 6.0f);
     Voice voice = looping_voice(clip, 0);
     kernel->start(0, voice);
     voice.bus = 1;
@@ -271,6 +271,81 @@ TEST(Switch, LimiterOffDuringGainReductionRamps) {
     kernel->set_parameter_now(limiter_id, 0.0f);
     append_render(*kernel, kRate / 2, output);
     EXPECT_LE(max_step(output, kRate / 100), 1e-3f);
+}
+
+// The ceiling lowered under a lasting sum far above it, at 96 and 128 frame blocks: the level follows it down evenly across
+// each block. One ceiling per block steps at its first frame (host, 2026-12-28, 128 frames, Off to -6 dB: by .25).
+TEST(Switch, LimiterCeilingComesDownWithoutAStepAtABlockEdge) {
+    struct Move {
+        float from_db, to_db;
+    };
+    const std::vector<float> clip(kRate, .8f);
+    for (int32_t block : {96, 128}) {
+        for (const Move move : {Move{0.0f, 1.0f}, Move{0.0f, 6.0f}, Move{1.0f, 3.0f}, Move{1.0f, 6.0f}, Move{3.0f, 6.0f}}) {
+            SCOPED_TRACE(testing::Message() << move.from_db << " to " << move.to_db << " dB, block " << block);
+            test::MasterChain chain = test::MasterChain::neutral();
+            chain.set(chain::EngineParameter::Limiter, move.from_db);
+            std::unique_ptr<MixerKernel> kernel = chain.build(kRate, block);
+            for (int32_t pad = 0; pad < 4; pad++) kernel->start(pad, looping_voice(clip, pad));
+            std::vector<float> output;
+            append_render(*kernel, block * 100, output);
+            EXPECT_NEAR(db_to_gain(-move.from_db), output.back(), 1e-5f) << "held at the first ceiling";
+            kernel->set_target(test::kernel_id(chain::EngineParameter::Limiter), move.to_db);
+            append_render(*kernel, kRate / 2, output);
+            EXPECT_NEAR(db_to_gain(-move.to_db), output.back(), 1e-5f) << "held at the second ceiling";
+            const float way = db_to_gain(-move.from_db) - db_to_gain(-move.to_db);
+            EXPECT_LE(max_step(output, block * 99), way / static_cast<float>(block) + 1e-5f);
+        }
+    }
+}
+
+// Off, then the -1 dB step while the gain is still on its way back from -6 dB: it goes on rising to what -1 dB needs.
+TEST(Switch, LimiterOnAgainWhileTheGainIsStillDownMakesNoStep) {
+    constexpr float level = .9f;
+    RidingLimiterStage stage;
+    stage.configure(kRate);
+    std::vector<float> block(static_cast<size_t>(kBlock) * 2);
+    float last = 0.0f, worst = 0.0f;
+    bool rising = true;
+    auto play = [&](float depth_db, int32_t blocks) {
+        for (int32_t i = 0; i < blocks; i++) {
+            block.assign(block.size(), level);
+            stage.process(block.data(), kBlock, 2, depth_db);
+            for (int32_t frame = 0; frame < kBlock; frame++) {
+                float y = block[frame * 2];
+                worst = std::fmax(worst, std::fabs(y - last));
+                rising = rising && y >= last;
+                last = y;
+            }
+        }
+    };
+    play(6.0f, 20);
+    ASSERT_NEAR(db_to_gain(-6.0f), last, 1e-5f) << "held at the -6 dB ceiling";
+    worst = 0.0f;
+    rising = true;
+    play(0.0f, 5);
+    ASSERT_LT(last, .7f) << "the gain is still down";
+    play(1.0f, kRate / kBlock);
+    EXPECT_LT(worst, 1e-3f) << "largest step";
+    EXPECT_TRUE(rising);
+    EXPECT_NEAR(db_to_gain(-1.0f), last, 1e-4f) << "at the -1 dB ceiling after 1 s";
+
+    // The same through the kernel, which smooths the depth, with two voices whose sum is over 0 dBFS.
+    std::vector<float> clip(kRate, level);
+    test::MasterChain chain = test::MasterChain::neutral();
+    chain.set(chain::EngineParameter::Limiter, 6.0f);
+    std::unique_ptr<MixerKernel> kernel = chain.build(kRate, kBlock);
+    const int32_t limiter_id = test::kernel_id(chain::EngineParameter::Limiter);
+    kernel->start(0, looping_voice(clip, 0));
+    kernel->start(1, looping_voice(clip, 1));
+    std::vector<float> output;
+    append_render(*kernel, kRate / 4, output);
+    kernel->set_target(limiter_id, 0.0f);
+    append_render(*kernel, 5 * kBlock, output);
+    kernel->set_target(limiter_id, 1.0f);
+    append_render(*kernel, kRate / 2, output);
+    EXPECT_LE(max_step(output, kRate / 100), 1e-3f);
+    EXPECT_NEAR(db_to_gain(-1.0f), output.back(), 1e-4f);
 }
 
 }  // namespace

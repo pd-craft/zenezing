@@ -27,7 +27,7 @@ constexpr float kShifterNeutralTolerance = 1e-5f;  // a ratio this close to 1 co
 constexpr uint32_t kNoiseSeed = 0x9E3779B9u;    // Lo-Fi noise seed (non-zero; plus the effect index)
 constexpr float kFilterDefaultHz = 22000.0f, kFilterMinHz = 10.0f, kFilterMaxRateShare = .45f;
 constexpr float kButterworthQ = .707f, kMinQ = .1f, kMaxQ = 10.0f;
-constexpr float kCompressorRatio = 10.0f, kDuckMinRatio = .2f, kDuckMaxRatio = 10.0f;
+constexpr float kDuckMinRatio = .2f, kDuckMaxRatio = 10.0f;
 constexpr float kMinAttackMs = .01f, kMinReleaseMs = 1.0f;
 constexpr float kSecondsToMs = 1000.0f;
 constexpr int32_t kVolumeGainHistory = 0;  // Attenuation's history: the volume gain its last block ended with
@@ -46,7 +46,7 @@ bool valid_role(int32_t id, int32_t count) noexcept [[clang::nonblocking]] { ret
 bool valid_effect(const EffectDefinition& effect, int32_t parameters) noexcept [[clang::nonblocking]] {
     int32_t kind = static_cast<int32_t>(effect.kind);
     if (kind < 0 || kind > static_cast<int32_t>(EffectKind::ThreeBandEq) || effect.kind == EffectKind::ParamEq ||
-        effect.kind == EffectKind::SfxReverb)
+        effect.kind == EffectKind::Compressor || effect.kind == EffectKind::SfxReverb)
         return false;
     if (effect.parameter_count < 0 || effect.parameter_count > kMaxEffectParameters ||
         (effect.parameter_count > 0 && effect.parameters == nullptr))
@@ -229,17 +229,13 @@ bool try_process_block_effect(const MixerKernel::Effect& effect, const MixerKern
 
 bool run_dynamics_setup(const MixerKernel::Effect& effect, const float* parameters, EffectState& state, float* bus,
                         int32_t frames, int32_t sample_rate, DynamicsSetup& out) noexcept [[clang::nonblocking]] {
-    bool duck = effect.kind == EffectKind::DuckVolume;
-    float unit = duck ? kSecondsToMs : 1.0f;  // the ducker's times are in seconds
-    float ratio = effect.kind == EffectKind::Compressor
-                      ? kCompressorRatio
-                      : clamp_f(read_slot(effect, parameters, 1, 1.0f), kDuckMinRatio, kDuckMaxRatio);
-    float attack = max_f(kMinAttackMs, read_slot(effect, parameters, duck ? 2 : 1, 10.0f) * unit);
-    float release = max_f(kMinReleaseMs, read_slot(effect, parameters, duck ? 3 : 2, 100.0f) * unit);
+    float ratio = clamp_f(read_slot(effect, parameters, 1, 1.0f), kDuckMinRatio, kDuckMaxRatio);
+    float attack = max_f(kMinAttackMs, read_slot(effect, parameters, 2, 10.0f) * kSecondsToMs);
+    float release = max_f(kMinReleaseMs, read_slot(effect, parameters, 3, 100.0f) * kSecondsToMs);
     // An external sidechain is silent; its Mix still weights the input's own detection.
-    float detection = duck ? 1.0f - saturate(read_slot(effect, parameters, 6, 1.0f)) : 1.0f;
-    float knee = duck ? max_f(0.0f, read_slot(effect, parameters, 5, 10.0f)) : 0.0f;
-    float makeup = read_slot(effect, parameters, effect.kind == EffectKind::Compressor ? 3 : 4, 0.0f);
+    float detection = 1.0f - saturate(read_slot(effect, parameters, 6, 1.0f));
+    float knee = max_f(0.0f, read_slot(effect, parameters, 5, 10.0f));
+    float makeup = read_slot(effect, parameters, 4, 0.0f);
     out = dynamics_setup(read_slot(effect, parameters, 0, 0.0f), ratio, attack, release, detection, knee, makeup, sample_rate);
     // Skip rule: at rest (make-up 0, and ratio 1 or the level under the knee all block) only the envelope runs.
     return dynamics_rest_block(state, out, bus, frames);
@@ -338,8 +334,9 @@ void prime_cleared_effect(EffectKind kind, EffectState& state, const float* bus,
             state.history[hist + 1] = (filter.b2 - filter.a2) * x;
         }
     } else if (kind == EffectKind::Distortion) {
-        // The Tone low-pass at the current shaped input, not silence.
-        for (int32_t channel = 0; channel < 2; channel++) state.history[channel] = std::tanh(bus[channel] * distortion.gain);
+        // The Tone low-pass at the current shaped input, not silence; safe(), as at Tone 1 no frame writes it again.
+        for (int32_t channel = 0; channel < 2; channel++)
+            state.history[channel] = safe(std::tanh(bus[channel] * distortion.gain));
     } else if (kind == EffectKind::LoFi) {
         // Low-pass at the current input, low cut from 0: the output starts at the input.
         for (int32_t channel = 0; channel < 2; channel++) {
@@ -364,7 +361,6 @@ void process_effect_frames(EffectKind kind, EffectState& state, float* bus, int3
         float left = bus[frame_offset], right = bus[frame_offset + 1];
         float processed_left = left, processed_right = right;
         switch (kind) {
-            case EffectKind::Compressor:
             case EffectKind::DuckVolume:
                 dynamics_frame(state, dynamics_values, left, right, processed_left, processed_right);
                 break;
@@ -482,7 +478,6 @@ void MixerKernel::configure(int32_t sample_rate, int32_t max_block_frames) {
     capacity_ = max_block_frames > 1 ? max_block_frames : 1;
     low_cut_stage_.configure(sample_rate);
     riding_limiter_stage_.configure(sample_rate);
-    safety_limiter_stage_.configure(sample_rate);
     bus_buffer_.assign(static_cast<size_t>(bus_count_) * static_cast<size_t>(capacity_) * 2, 0.0f);
     size_t total = 0;
     for (int32_t i = 0; i < effect_count_; i++)
@@ -657,8 +652,7 @@ void MixerKernel::render_block(float* output, int32_t output_start, int32_t fram
     for (int32_t group = 0; group < bus_count_; group++) render_bus(group, fed, output, frames, channels);
     low_cut_stage_.process(output, frames, channels, low_cut_ >= 0 ? saturate(parameters_[low_cut_]) : 0.0f);
     riding_limiter_stage_.process(output, frames, channels, limiter_ >= 0 ? parameters_[limiter_] : 0.0f);
-    soft_clip_stage(output, frames, channels);
-    safety_limiter_stage_.process(output, frames, channels);
+    cut_at_full_scale(output, frames, channels);
 }
 
 // One bus's effects, then its mix into its parent or the output; `fed` marks the buses a voice or a child bus fed in
@@ -717,7 +711,7 @@ void MixerKernel::process_effect(int32_t group, int32_t index, int32_t frames) n
     Biquad filter;
     if (is_biquad(kind)) filter = filter_coefficients(effect);
     DynamicsSetup dynamics_values{};
-    if ((kind == EffectKind::Compressor || kind == EffectKind::DuckVolume) &&
+    if (kind == EffectKind::DuckVolume &&
         run_dynamics_setup(effect, parameters_.data(), state, bus, frames, sample_rate_, dynamics_values)) {
         return;
     }

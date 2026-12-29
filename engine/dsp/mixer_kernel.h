@@ -129,7 +129,6 @@ private:
     double wobble_seconds_ = 0.0;  // running time of the Lo-Fi Wobble's random drift (s)
     LowCutStage low_cut_stage_;
     RidingLimiterStage riding_limiter_stage_;
-    SafetyLimiterStage safety_limiter_stage_;
 };
 
 }  // namespace zenezing

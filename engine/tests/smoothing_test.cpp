@@ -34,7 +34,7 @@ TEST(Smoothing, ReachesTargetExactlyAt96And128FrameBlocks) {
                           {test::kernel_id(EngineParameter::DelayMix), 1.0f, 0.0f},
                           {test::kernel_id(EngineParameter::ReverbMix), .37f, 0.0f},
                           {test::kernel_id(EngineParameter::FilterCutoff), 1000.0f, 22000.0f},
-                          {test::kernel_id(EngineParameter::Limiter), 2.0f, 0.0f},
+                          {test::kernel_id(EngineParameter::Limiter), 6.0f, 0.0f},
                           {test::kernel_id(EngineParameter::LowCut), 0.0f, 1.0f}};
     for (int32_t block : {96, 128}) {
         for (const Step& step : steps) {

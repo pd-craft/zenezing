@@ -6,8 +6,8 @@ namespace zenezing {
 
 namespace {
 
-// The release 1 − (1 − g)·r stalls just below 1 in float (the step rounds away); above this gain the Off release
-// ends at exactly 1, a step under 0.01 dB, so the stage returns to passing its input unchanged.
+// The release toward 1, 1 − (1 − g)·r, stalls just below 1 in float (the step rounds away); above this gain the Off
+// release ends at exactly 1, a step under 0.01 dB, so the stage returns to passing its input unchanged.
 constexpr float kRidingSnapGain = .999f;
 
 float release_coefficient(int32_t sample_rate, float seconds) noexcept {
@@ -20,8 +20,9 @@ float low_cut_mix_at(float from, float to, int32_t frame, int32_t frames) noexce
     return from + (to - from) * static_cast<float>(frame + 1) / static_cast<float>(frames);
 }
 
-float ride_gain(float gain, float level, float ceiling, float release) noexcept [[clang::nonblocking]] {
-    return min_f(level > ceiling ? ceiling / level : 1.0f, 1.0f - (1.0f - gain) * release);
+float ride_gain(float gain, float held, float ceiling, float release) noexcept [[clang::nonblocking]] {
+    float needed = held > ceiling ? ceiling / held : 1.0f;
+    return min_f(needed, needed - (needed - gain) * release);
 }
 
 void LowCutStage::configure(int32_t sample_rate) noexcept {
@@ -48,47 +49,72 @@ void LowCutStage::process(float* output, int32_t frames, int32_t channels, float
     }
 }
 
-void RidingLimiterStage::configure(int32_t sample_rate) noexcept {
-    release_ = release_coefficient(sample_rate, kLimiterReleaseSeconds);
-    gain_ = 1.0f;
+void PeakHold::configure(int32_t sample_rate, float seconds) noexcept {
+    // Rounded up: the closed parts alone span the hold time.
+    part_frames_ = static_cast<int32_t>(std::ceil(static_cast<float>(sample_rate) * seconds / static_cast<float>(kParts)));
+    clear();
 }
 
-void RidingLimiterStage::process(float* output, int32_t frames, int32_t channels, float choice) noexcept
+float PeakHold::next(float level) noexcept [[clang::nonblocking]] {
+    open_peak_ = max_f(open_peak_, level);
+    float held = max_f(closed_peak_, open_peak_);
+    if (++frame_ == part_frames_) {
+        closed_[static_cast<size_t>(part_)] = open_peak_;
+        part_ = (part_ + 1) % kParts;
+        frame_ = 0;
+        open_peak_ = 0.0f;
+        closed_peak_ = 0.0f;
+        for (float peak : closed_) closed_peak_ = max_f(closed_peak_, peak);
+    }
+    return held;
+}
+
+void PeakHold::clear() noexcept [[clang::nonblocking]] {
+    closed_ = {};
+    closed_peak_ = 0.0f;
+    open_peak_ = 0.0f;
+    part_ = 0;
+    frame_ = 0;
+}
+
+void RidingLimiterStage::configure(int32_t sample_rate) noexcept {
+    hold_.configure(sample_rate, kLimiterHoldSeconds);
+    release_ = release_coefficient(sample_rate, kLimiterReleaseSeconds);
+    gain_ = 1.0f;
+    ceiling_last_ = 0.0f;
+}
+
+void RidingLimiterStage::process(float* output, int32_t frames, int32_t channels, float depth_db) noexcept
     [[clang::nonblocking]] {
-    float limiter = clamp_f(choice, 0.0f, kLimiterMaxChoice);
-    if (limiter == 0.0f && gain_ == 1.0f) return;
-    float ceiling = db_to_gain(-kLimiterStepDb * limiter);
+    float depth = clamp_f(depth_db, 0.0f, kLimiterMaxDepthDb);
+    if (depth == 0.0f) {
+        hold_.clear();  // no old peak when the Limiter returns
+        ceiling_last_ = kFullScale;
+        if (gain_ == 1.0f) return;
+    }
+    const float ceiling_end = db_to_gain(-depth);
+    const float ceiling_start = ceiling_last_ > 0.0f ? ceiling_last_ : ceiling_end;
+    const float ceiling_step = (ceiling_end - ceiling_start) / static_cast<float>(frames);
+    ceiling_last_ = ceiling_end;
     for (int32_t frame = 0; frame < frames; frame++) {
         float* samples = output + static_cast<ptrdiff_t>(frame) * channels;
-        if (limiter > 0.0f) {
+        const float ceiling = ceiling_start + ceiling_step * static_cast<float>(frame + 1);
+        if (depth > 0.0f) {
             float level = 0.0f;
             for (int32_t channel = 0; channel < channels; channel++) level = max_f(level, std::fabs(samples[channel]));
-            gain_ = ride_gain(gain_, level, ceiling, release_);
+            gain_ = ride_gain(gain_, hold_.next(level), ceiling, release_);
         } else {
-            gain_ = 1.0f - (1.0f - gain_) * release_;
+            gain_ = ride_gain(gain_, 0.0f, ceiling, release_);
             if (gain_ >= kRidingSnapGain) gain_ = 1.0f;
         }
         for (int32_t channel = 0; channel < channels; channel++) samples[channel] *= gain_;
     }
 }
 
-void soft_clip_stage(float* output, int32_t frames, int32_t channels) noexcept [[clang::nonblocking]] {
-    for (int32_t i = 0; i < frames * channels; i++) output[i] = soft_clip(output[i]);
-}
-
-void SafetyLimiterStage::configure(int32_t sample_rate) noexcept {
-    release_ = release_coefficient(sample_rate, kSafetyReleaseSeconds);
-    gain_ = 1.0f;
-}
-
-void SafetyLimiterStage::process(float* output, int32_t frames, int32_t channels) noexcept [[clang::nonblocking]] {
-    for (int32_t frame = 0; frame < frames; frame++) {
-        float* samples = output + static_cast<ptrdiff_t>(frame) * channels;
-        float peak = 0.0f;
-        for (int32_t channel = 0; channel < channels; channel++) peak = max_f(peak, std::fabs(samples[channel]));
-        float target = peak > kSafetyCeiling ? kSafetyCeiling / peak : 1.0f;
-        gain_ = min_f(target, 1.0f - (1.0f - gain_) * release_);
-        for (int32_t channel = 0; channel < channels; channel++) samples[channel] *= gain_;
+void cut_at_full_scale(float* output, int32_t frames, int32_t channels) noexcept [[clang::nonblocking]] {
+    for (int32_t i = 0; i < frames * channels; i++) {
+        const float x = output[i];
+        output[i] = x > kFullScale ? kFullScale : x < -kFullScale ? -kFullScale : x;
     }
 }
 

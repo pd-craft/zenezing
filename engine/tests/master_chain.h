@@ -26,14 +26,14 @@ struct MasterChain {
     // the chain passes its input unchanged.
     static MasterChain neutral();
     // Every effect on (for load and timing): filter, drives, echo, chorus, pitch slot, resonator, reverb with Shimmer,
-    // Lo-Fi, EQs, both compressor stages, Low Cut and Limiter.
+    // Lo-Fi, EQs, the Compressor, Low Cut and Limiter.
     static MasterChain active();
 
     // A configured kernel holding this chain at these values. Not real-time.
     std::unique_ptr<MixerKernel> build(int32_t sample_rate, int32_t block_frames) const;
 };
 
-// The kernel's index of the output bus's effect at `position` (0 = Attenuation … 11 = DuckVolume).
+// The kernel's index of the output bus's effect at `position` (0 = Attenuation … 10 = DuckVolume).
 int32_t master_effect(int32_t position);
 
 // A looping clip of whole cycles of a `hz` sine at `amplitude` (1 s at `rate`).

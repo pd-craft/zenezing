@@ -24,7 +24,7 @@ private val ALLOWED_EQUAL: Set<String> = setOf(
     "param_output_limiter_label",
     // Units and signs.
     "common_unit_st", "common_unit_oct", "common_unit_ct", "common_unit_ms", "common_unit_s", "common_unit_hz",
-    "common_unit_khz", "common_unit_db", "option_minus_3_db", "option_minus_6_db",
+    "common_unit_khz", "common_unit_db", "option_minus_1_db", "option_minus_3_db", "option_minus_6_db",
     // The English file already holds the Hungarian sign-off and the name under it.
     "about_signature_greeting", "about_signature_name",
     // Each language is named in itself.
