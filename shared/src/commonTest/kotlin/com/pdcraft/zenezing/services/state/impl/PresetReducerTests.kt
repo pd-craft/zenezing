@@ -75,6 +75,8 @@ class PresetReducerTests {
 
     private fun compressor(state: State): Float = state.base(id("compressor.amount"))
 
+    private fun treble(state: State): Float = state.base(id("eq.out.treble"))
+
     @Test
     fun SelectPreset_ActiveIsNoOp_SwitchCapturesEditsAndAppliesTarget() {
         var state = loadedState()
@@ -340,8 +342,13 @@ class PresetReducerTests {
     }
 
     @Test
-    fun SelectBank_PickHandChimesWithCompressorOff_TurnsItOnAt85() {
-        assertEquals(85f, compressor(pick(loadedState(), BANK_HAND_CHIMES)))
+    fun SelectBank_PickAndLeaveHandChimes_KeepsTheCompressorAmount() {
+        val fromOff = pick(loadedState(), BANK_HAND_CHIMES)
+        assertEquals(0f, compressor(fromOff))
+        assertEquals(0f, compressor(pick(fromOff, BANK_CELLO)))
+        val fromOn = pick(setAmount(loadedState(), 85f), BANK_HAND_CHIMES)
+        assertEquals(85f, compressor(fromOn))
+        assertEquals(85f, compressor(pick(fromOn, BANK_CELLO)))
     }
 
     @Test
@@ -350,38 +357,8 @@ class PresetReducerTests {
     }
 
     @Test
-    fun SelectBank_LeaveHandChimesAt85_TurnsCompressorOff() {
-        val picked = pick(loadedState(), BANK_HAND_CHIMES)
-        assertEquals(85f, compressor(picked))
-        val state = pick(picked, BANK_CELLO)
-        assertEquals(0f, compressor(state))
-        assertEquals(BANK_CELLO, state.loadedSounds().library.activePreset().bank)
-    }
-
-    @Test
     fun SelectBank_LeaveHandChimesAt60_KeepsIt() {
         assertEquals(60f, compressor(pick(setAmount(pick(loadedState(), BANK_HAND_CHIMES), 60f), BANK_CELLO)))
-    }
-
-    @Test
-    fun SelectBank_LeaveHandChimesAfterCompressorOff_StaysOff_AndOnGivesBackTheParkedValue() {
-        var state = pick(loadedState(), BANK_HAND_CHIMES)
-        assertEquals(85f, compressor(state))
-        state = applied(state, SetEffect(Effect.Compressor, on = false, source = ActionSource.User))
-        state = pick(state, BANK_CELLO)
-        assertEquals(0f, compressor(state))
-        // Off parked 85 in lastOn; On gives it back, on any instrument, until a Sound loads.
-        state = applied(state, SetEffect(Effect.Compressor, on = true, source = ActionSource.User))
-        assertEquals(85f, compressor(state))
-    }
-
-    @Test
-    fun SelectBank_PickAgainWhileHandChimesLoads_LeavesFromTheSoundsBank() {
-        val loadingChimes = pick(loadedState(), BANK_HAND_CHIMES)
-        assertEquals(85f, compressor(loadingChimes))
-        val state = pick(loadingChimes, BANK_PIANO)
-        assertEquals(0f, compressor(state))
-        assertEquals(BANK_PIANO, assertIs<BankState.Loading>(state.bank).bankId)
     }
 
     @Test
@@ -390,14 +367,6 @@ class PresetReducerTests {
         val state = loadedState(libraryOf(sound))
         assertEquals(BANK_HAND_CHIMES, state.loadedSounds().library.activePreset().bank)
         assertEquals(0f, compressor(state))
-    }
-
-    @Test
-    fun SelectBank_HandChimesCompressorChange_IsMarkedAndSavedWithTheSound() {
-        val before = loadedState()
-        val state = pick(before, BANK_HAND_CHIMES)
-        assertEquals(before.presets.dirtyRevision + 1L, state.presets.dirtyRevision)
-        assertEquals(85f, captureActivePreset(state, state.loadedSounds().library).activePreset().rows["compressor.amount"])
     }
 
     @Test
@@ -411,12 +380,70 @@ class PresetReducerTests {
     }
 
     @Test
-    fun SelectBank_RetryOfAFailedHandChimes_KeepsTheCompressorThePlayerSwitchedOff() {
-        var state = setAmount(pick(loadedState(), BANK_HAND_CHIMES), 0f)
+    fun SelectBank_RetryOfAFailedHandChimes_KeepsTheCompressorAmount() {
+        var state = pick(setAmount(loadedState(), 40f), BANK_HAND_CHIMES)
         val request = assertIs<BankState.Loading>(state.bank).request
         state = applied(state, BankLoadFailed(BANK_HAND_CHIMES, BankFailure.InvalidManifest, request, ActionSource.Loader))
         state = pick(state, BANK_HAND_CHIMES)
-        assertEquals(0f, compressor(state))
+        assertEquals(40f, compressor(state))
+    }
+
+    @Test
+    fun SelectBank_PickHandChimesWithTrebleAtDefault_TurnsTrebleOff_AndTheOutputEqCardIsOff() {
+        val state = pick(setAmount(loadedState(), 40f), BANK_HAND_CHIMES)
+        assertEquals(0f, treble(state))
+        assertFalse(isEffectOn(state, Effect.OutputEq))
+        assertEquals(40f, compressor(state))
+    }
+
+    @Test
+    fun SelectBank_LeaveHandChimesWithTrebleOff_TurnsTrebleBackToDefault() {
+        val state = pick(pick(setAmount(loadedState(), 40f), BANK_HAND_CHIMES), BANK_CELLO)
+        assertEquals(6f, treble(state))
+        assertTrue(isEffectOn(state, Effect.OutputEq))
+        assertEquals(40f, compressor(state))
+    }
+
+    @Test
+    fun SelectBank_HandChimesWithTrebleOf3Db_KeepsItOnPickAndLeave() {
+        val set = applied(loadedState(), SetParameter(id("eq.out.treble"), 3f, ActionSource.User))
+        val picked = pick(set, BANK_HAND_CHIMES)
+        assertEquals(3f, treble(picked))
+        assertEquals(3f, treble(pick(picked, BANK_CELLO)))
+    }
+
+    @Test
+    fun SelectBank_RetryOfAFailedHandChimes_KeepsTheTrebleAtOff() {
+        var state = pick(loadedState(), BANK_HAND_CHIMES)
+        val request = assertIs<BankState.Loading>(state.bank).request
+        state = applied(state, BankLoadFailed(BANK_HAND_CHIMES, BankFailure.InvalidManifest, request, ActionSource.Loader))
+        state = pick(state, BANK_HAND_CHIMES)
+        assertEquals(0f, treble(state))
+    }
+
+    @Test
+    fun SelectBank_RetryOfAFailedHandChimes_KeepsTheTreblePlayerSetBackToDefault() {
+        var state = applied(pick(loadedState(), BANK_HAND_CHIMES), SetParameter(id("eq.out.treble"), 6f, ActionSource.User))
+        val request = assertIs<BankState.Loading>(state.bank).request
+        state = applied(state, BankLoadFailed(BANK_HAND_CHIMES, BankFailure.InvalidManifest, request, ActionSource.Loader))
+        state = pick(state, BANK_HAND_CHIMES)
+        assertEquals(6f, treble(state))
+    }
+
+    @Test
+    fun SelectBank_LoadSavedHandChimesSoundWithTrebleSix_PlaysAsSaved() {
+        val sound = soundWith(""","rows":{"eq.out.treble":6.0}""").copy(bank = BANK_HAND_CHIMES)
+        val state = loadedState(libraryOf(sound))
+        assertEquals(BANK_HAND_CHIMES, state.loadedSounds().library.activePreset().bank)
+        assertEquals(6f, treble(state))
+    }
+
+    @Test
+    fun SelectBank_HandChimesTrebleChange_IsMarkedAndSavedWithTheSound() {
+        val before = loadedState()
+        val state = pick(before, BANK_HAND_CHIMES)
+        assertEquals(before.presets.dirtyRevision + 1L, state.presets.dirtyRevision)
+        assertEquals(0f, captureActivePreset(state, state.loadedSounds().library).activePreset().rows["eq.out.treble"])
     }
 
     @Test

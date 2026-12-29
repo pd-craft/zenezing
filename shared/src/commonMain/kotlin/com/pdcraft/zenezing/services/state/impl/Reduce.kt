@@ -201,33 +201,29 @@ private fun reduceSelectBank(state: State, action: SelectBank): Result {
     val nextBank = nextBankLoading(state.bank, action.bank)
     if (nextBank === state.bank) return Result.NoChange
     val presets = withActiveBank(dirtyPresetOnUserEdit(state, action.source), action.bank)
-    return Result.Applied(withPickedCompressor(state, action.bank).withBank(nextBank, presets = presets))
+    return Result.Applied(withPickedTreble(state, action.bank).withBank(nextBank, presets = presets))
 }
 
-// The owner's listening test (2026-12-28): at this Amount the Hand Chimes crackle stops; the row's default stays off.
-private const val HAND_CHIMES_COMPRESSOR_PERCENT = 85f
-
-/**
- * [state] with the Compressor Amount that picking [picked] gives it; [state] itself when the pick keeps it. Hand Chimes turns an off
- * Amount on, and leaving it turns off an Amount still at its value. The bank being left is the playing Sound's, also while a pick loads;
- * picking Hand Chimes again (a retry) changes nothing.
- */
-private fun withPickedCompressor(state: State, picked: BankId): State {
-    val found = ParameterCatalogue.find(state.rows, ParameterCatalogue.KEY_COMPRESSOR_AMOUNT)
+// Hand Chimes sets the Output EQ treble to its neutral: its lift brings out the chime's hiss (the owner's listening, 2026-12-29).
+// A pick that keeps the bank (a retry), or a treble away from its default or neutral, changes nothing.
+private fun withPickedTreble(state: State, picked: BankId): State {
+    val found = ParameterCatalogue.find(state.rows, ParameterCatalogue.KEY_EQ_OUT_TREBLE)
     if (found !is FoundRow.At) return state
-    val target = pickedCompressorAmount(state, picked, found.id)
+    val target = pickedTrebleAmount(state, picked, found.id)
     return if (target == state.base(found.id)) state else state.with(base = state.copyBase().also { it[found.id.index] = target })
 }
 
-/** The Amount that picking [picked] gives the Compressor row [id]: its current Amount when the pick keeps it. */
-private fun pickedCompressorAmount(state: State, picked: BankId, id: ParameterId): Float {
+/** The treble that picking [picked] gives the Output EQ row [id]: its current value when the pick keeps it. */
+private fun pickedTrebleAmount(state: State, picked: BankId, id: ParameterId): Float {
     val amount = state.base(id)
-    val switch = state.rows[id.index].switch
+    val row = state.rows[id.index]
+    val switch = row.switch
     if (switch !is RowSwitch.OffAt) return amount
+    // The bank being left is the playing Sound's, also while a pick loads.
     val leaving = (state.presets.sounds as? Sounds.Loaded)?.library?.activePreset()?.bank
     return when {
-        picked == BANK_HAND_CHIMES && leaving != BANK_HAND_CHIMES && amount == switch.neutral -> HAND_CHIMES_COMPRESSOR_PERCENT
-        leaving == BANK_HAND_CHIMES && picked != BANK_HAND_CHIMES && amount == HAND_CHIMES_COMPRESSOR_PERCENT -> switch.neutral
+        picked == BANK_HAND_CHIMES && leaving != BANK_HAND_CHIMES && amount == row.default -> switch.neutral
+        leaving == BANK_HAND_CHIMES && picked != BANK_HAND_CHIMES && amount == switch.neutral -> row.default
         else -> amount
     }
 }

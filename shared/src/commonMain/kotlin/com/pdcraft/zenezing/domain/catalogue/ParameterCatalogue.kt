@@ -186,12 +186,12 @@ object ParameterCatalogue {
             main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f),
         ),
         ParameterRow(
-            key = "eq.out.treble", default = 6f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = OutputEq,
+            key = KEY_EQ_OUT_TREBLE, default = 6f, min = -12f, max = 12f, unit = Db, curve = Linear, scope = Master, effect = OutputEq,
             main = false, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f, firstOn = 6f),
         ),
         // Compressor: Amount 0 = off; it drives threshold, ratio and make-up along one curve in the engine mapping.
         ParameterRow(
-            key = KEY_COMPRESSOR_AMOUNT, default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
+            key = "compressor.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
             effect = Compressor, main = true, saved = RowSaved.Sound, modulatable = false, switch = OffAt(0f, firstOn = 50f),
         ),
         ParameterRow(
@@ -248,8 +248,8 @@ object ParameterCatalogue {
     const val KEY_INPUT_VOLUME_MIN = "input.volume_min"
     const val KEY_INPUT_VOLUME_MAX = "input.volume_max"
 
-    /** Compressor Amount row key: a bank pick moves it (`reduceSelectBank`, `Reduce.kt`), so the reducer finds the row by it. */
-    const val KEY_COMPRESSOR_AMOUNT = "compressor.amount"
+    /** Output EQ treble row key: a bank pick moves it (`reduceSelectBank`, `Reduce.kt`), so the reducer finds the row by it. */
+    const val KEY_EQ_OUT_TREBLE = "eq.out.treble"
 
     /** The Input Volume rows' defaults packed for [HitStrength.gain]: the hit gain where no store value reaches (previews, tests). */
     val defaultHitVolumeDb: Int = HitStrength.packDbRange(defaultOf(KEY_INPUT_VOLUME_MIN), defaultOf(KEY_INPUT_VOLUME_MAX))
