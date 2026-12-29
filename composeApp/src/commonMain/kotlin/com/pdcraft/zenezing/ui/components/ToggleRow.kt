@@ -23,7 +23,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  */
 @Suppress("LongParameterList") // Flat row texts, state and hint; the caller arranges the rows.
 @Composable
-fun ToggleRow(
+internal fun ToggleRow(
     label: String,
     stateText: String,
     checked: Boolean,

@@ -23,7 +23,7 @@ enum class ThemeMode(override val wireKey: String) : WireKeyed {
  * A saved field has its row in [SettingsCodec].
  */
 data class Settings(
-    /** Christmas for a fresh install: the first start shows the stage's scene (owner 2026-12-17). */
+    /** Christmas for a fresh install: the first start shows the stage's scene. */
     val theme: ThemeMode = ThemeMode.Christmas,
     val minVelocity: Int = HitStrength.MIN,
     val maxVelocity: Int = HitStrength.MAX,
@@ -33,7 +33,7 @@ data class Settings(
     val showFxTabs: Boolean = true,
     /** The pads the instrument plays on; kept across preset and bank switches. */
     val padLayout: PadLayoutMode = PadLayoutMode.Grid3x3,
-    /** Note names on the pads; off for a fresh install (owner 2026-12-17). */
+    /** Note names on the pads; off for a fresh install. */
     val showNoteLabels: Boolean = false,
     val gestureSpan: GestureSpan = GestureSpan.DEFAULT,
     val slideEffect: SlideEffect = SlideEffect.DEFAULT,
@@ -41,17 +41,17 @@ data class Settings(
     val padShape: PadShapeMode = PadShapeMode.DEFAULT,
     val formInMs: Int = HitEnvelope.FORM_IN_DEFAULT_MS,
     val formOutMs: Int = HitEnvelope.FORM_OUT_DEFAULT_MS,
-    /** The hit since the last celebration that turns a pad into its form (By hits, Glow by hits; owner 2026-12-18, wave 8 P29). */
+    /** The hit since the last celebration that turns a pad into its form (By hits, Glow by hits). */
     val formHits: Int = PadShapeStyle.FORM_HITS,
-    /** The festive look's sparkle burst on a hit; off by default because the bursts make the CPU swing (owner 2026-12-17). */
+    /** The festive look's sparkle burst on a hit; off by default because the bursts make the CPU swing. */
     val sparkles: Boolean = false,
-    /** The play screen's CPU readout (debug and measure builds only; off by default, owner 2026-12-17, P13). */
+    /** The play screen's CPU readout (debug and measure builds only; off by default). */
     val cpuReadout: Boolean = false,
-    /** The rate every decorative motion steps at (owner 2026-12-17, P17). */
+    /** The rate every decorative motion steps at. */
     val animationRate: AnimationRate = AnimationRate.DEFAULT,
-    /** Shows the Pro view's header segment; off for a fresh install (owner 2026-12-24). */
+    /** Shows the Pro view's header segment; off for a fresh install. */
     val showPro: Boolean = false,
-    /** The Christmas snow over the whole window (on) or in the Stage scene only (off, the default: lower CPU; owner 2026-12-18). */
+    /** The Christmas snow over the whole window (on) or in the Stage scene only (off, the default: lower CPU). */
     val fullScreenSnow: Boolean = false,
     /** Which flakes the Christmas snow drops: of played hits, and the steady snow. */
     val snowMode: SnowMode = SnowMode.DEFAULT,
@@ -75,7 +75,10 @@ data class Settings(
         /** Lowest allowed [maxVelocity] so the instrument cannot be accidentally muted via the velocity range. */
         const val MIN_MAX_VELOCITY = 30
 
-        // Sample layers: 1–42 soft, 43–104 medium, 105–127 loud (owner 2026-12-23).
+        /** The least distance, in strengths, between the layer starts; the settings screen keeps its thumbs this far apart. */
+        const val MIN_LAYER_GAP = 1
+
+        // Sample layers: 1–42 soft, 43–104 medium, 105–127 loud.
         const val DEFAULT_MEDIUM_FROM = 43
         const val DEFAULT_LOUD_FROM = 105
 
@@ -84,10 +87,10 @@ data class Settings(
         /** At most [maxVelocity] (already clamped); equal bounds give one fixed strength. */
         fun clampMinVelocity(minVelocity: Int, maxVelocity: Int): Int = minVelocity.coerceIn(HitStrength.MIN, maxVelocity)
 
-        /** The medium layer's start: above [HitStrength.MIN], below [HitStrength.MAX], so soft and medium each keep a strength. */
-        fun clampMediumFrom(mediumFrom: Int): Int = mediumFrom.coerceIn(HitStrength.MIN + 1, HitStrength.MAX - 1)
+        /** The medium layer's start, kept [MIN_LAYER_GAP] inside both ends, so soft and medium each keep a strength. */
+        fun clampMediumFrom(mediumFrom: Int): Int = mediumFrom.coerceIn(HitStrength.MIN + MIN_LAYER_GAP, HitStrength.MAX - MIN_LAYER_GAP)
 
-        /** The loud layer's start: above [mediumFrom] (already clamped), at most [HitStrength.MAX]. */
-        fun clampLoudFrom(loudFrom: Int, mediumFrom: Int): Int = loudFrom.coerceIn(mediumFrom + 1, HitStrength.MAX)
+        /** The loud layer's start: [MIN_LAYER_GAP] or more above [mediumFrom] (already clamped), at most [HitStrength.MAX]. */
+        fun clampLoudFrom(loudFrom: Int, mediumFrom: Int): Int = loudFrom.coerceIn(mediumFrom + MIN_LAYER_GAP, HitStrength.MAX)
     }
 }

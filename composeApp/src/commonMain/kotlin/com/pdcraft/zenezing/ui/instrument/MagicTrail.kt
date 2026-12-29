@@ -11,7 +11,7 @@ import kotlin.math.sqrt
 
 /** The magic trail's dots in a ring of fixed slots, each a spawn time, start place and serial; where a dot is follows from them. */
 // main thread only. A full ring overwrites its oldest dot rather than grow; the drift comes from FestiveRules, so a slot holds no motion.
-class MagicTrail(val capacity: Int, val seed: Int) {
+internal class MagicTrail(val capacity: Int, val seed: Int) {
     private val spawnNs = LongArray(capacity)
     private val startXPx = FloatArray(capacity)
     private val startYPx = FloatArray(capacity)
@@ -153,7 +153,7 @@ class MagicTrail(val capacity: Int, val seed: Int) {
     }
 }
 
-// A trail dot's soft edge (owner 2026-12-18): concentric circles, few since up to MAGIC_TRAIL_DOTS of them draw every grid step.
+// A trail dot's soft edge: concentric circles, few since up to MAGIC_TRAIL_DOTS of them draw every grid step.
 private const val SOFT_DOT_BANDS = 3
 private val SOFT_DOT_ALPHAS = glowBandAlphas(1f, SOFT_DOT_BANDS)
 

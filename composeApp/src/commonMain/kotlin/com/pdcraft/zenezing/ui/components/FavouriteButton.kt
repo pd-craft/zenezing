@@ -32,7 +32,7 @@ import com.pdcraft.zenezing.ui.theme.favouriteFaceAt
  */
 @Suppress("LongParameterList") // Flat favourite texts and state; the caller arranges the buttons.
 @Composable
-fun FavouriteButton(
+internal fun FavouriteButton(
     label: String,
     description: String,
     selected: Boolean,

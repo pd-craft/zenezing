@@ -2,7 +2,7 @@ package com.pdcraft.zenezing.domain.festive
 
 /**
  * The garland's chase after a celebration: a trail of [TRAIL] bulbs runs over all bulbs in each of [PASSES] passes, left to right and
- * back (owner 2026-12-21), then every bulb stays lit for [ALL_LIT_MS] and goes out.
+ * back, then every bulb stays lit for [ALL_LIT_MS] and goes out.
  */
 object GarlandChase {
     const val PASSES = 4

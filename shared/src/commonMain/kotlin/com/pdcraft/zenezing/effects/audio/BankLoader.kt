@@ -31,10 +31,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** The bundled samples' folder in the assets: the app build copies the bank export there (androidApp build script). */
-const val SAMPLES_DIR = "samples"
+internal const val SAMPLES_DIR = "samples"
 
 /** The bank manifest in [SAMPLES_DIR]; its format: the header comment of ManifestReader. */
-const val MANIFEST_FILE = "manifest.json"
+internal const val MANIFEST_FILE = "manifest.json"
 
 /** Loads one bank at a time on the loader dispatcher and sends the result to the store; a newer request cancels an older load. */
 class BankLoader(

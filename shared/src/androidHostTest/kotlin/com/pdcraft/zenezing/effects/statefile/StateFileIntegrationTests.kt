@@ -567,7 +567,7 @@ class StateFileIntegrationTests {
             val before = release.seen()
             for (action in broken) release.act(action)
             assertEquals(before, release.seen())
-            assertEquals(4, release.refusals.size, "one report per kind: ${release.refusals}")
+            assertEquals(4, release.refusals.size, "one report per action type: ${release.refusals}")
             release.set("delay.mix", 5f)
             release.close()
             assertFalse("NaN" in main.readText() || "nfinity" in main.readText())

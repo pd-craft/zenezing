@@ -5,6 +5,7 @@ package com.pdcraft.zenezing.ui.instrument
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import com.pdcraft.zenezing.domain.bank.BANK_CELLO
 import com.pdcraft.zenezing.domain.bank.BANK_DAN_TRANH
 import com.pdcraft.zenezing.domain.bank.BANK_HAND_CHIMES
@@ -20,6 +21,7 @@ import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_BELLS
 import com.pdcraft.zenezing.domain.bank.BANK_TUBULAR_GLOCKENSPIEL
 import com.pdcraft.zenezing.domain.bank.BANK_XYLOPHONE
 import com.pdcraft.zenezing.domain.bank.BankId
+import com.pdcraft.zenezing.ui.components.AnchoredPopover
 import com.pdcraft.zenezing.ui.components.RadioList
 import com.pdcraft.zenezing.ui.markers.UiLog
 import com.pdcraft.zenezing.ui.markers.rememberUiLineWriter
@@ -43,10 +45,10 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** A bank the picker offers: its manifest id and its name. */
-class BankChoice(val id: BankId, val name: StringResource)
+internal class BankChoice(val id: BankId, val name: StringResource)
 
-/** The banks in picker order; ids are the sample manifest's bank keys until presets list banks. */
-val BANK_CHOICES =
+/** The banks in picker order; ids are the sample manifest's bank keys. */
+internal val BANK_CHOICES =
     listOf(
         BankChoice(BANK_PIANO, Res.string.bank_piano),
         BankChoice(BANK_XYLOPHONE, Res.string.bank_xylophone),
@@ -66,12 +68,12 @@ val BANK_CHOICES =
 
 /** The name of the bank [current] as the picker shows it; null when no bank is chosen. */
 @Composable
-fun bankName(current: BankId?): String? = BANK_CHOICES.firstOrNull { it.id == current }?.let { stringResource(it.name) }
+internal fun bankName(current: BankId?): String? = BANK_CHOICES.firstOrNull { it.id == current }?.let { stringResource(it.name) }
 
 /** The open bank list: one row per bank, the [current] one chosen; a tap on a row calls [onPick] with its id. */
-@Suppress("LongParameterList") // Flat component parameters avoid a wrapper allocation; shown is the A6 headroom preview hook.
+@Suppress("LongParameterList") // Flat component parameters avoid a wrapper allocation; shown is the headroom preview hook.
 @Composable
-fun BankPickerMenu(
+internal fun BankPickerMenu(
     banks: List<BankChoice>,
     current: BankId?,
     onPick: (BankId) -> Unit,
@@ -88,4 +90,21 @@ fun BankPickerMenu(
         itemModifier = { Modifier.uiTarget(line, "bankRow.${banks[it].id.value}") },
         dataNames = true,
     )
+}
+
+/** Scrim and dropdown list for the open bank picker; outside tap calls [onDismiss] and consumes the touch so no pad plays under it. */
+@Suppress("LongParameterList") // Overlay slot parameters passed from the app shell.
+@Composable
+internal fun BankPickerOverlay(
+    currentBank: BankId?,
+    anchorOffset: IntOffset,
+    onPick: (BankId) -> Unit,
+    onDismiss: () -> Unit,
+    uiLog: UiLog?,
+    modifier: Modifier = Modifier,
+    shown: (String) -> String = { it },
+) {
+    AnchoredPopover(anchorOffset, onDismiss, modifier) {
+        BankPickerMenu(banks = BANK_CHOICES, current = currentBank, onPick = onPick, uiLog = uiLog, shown = shown)
+    }
 }

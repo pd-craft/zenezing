@@ -49,7 +49,7 @@ private fun flakeArt(form: FlakeForm, color: Color): ImageVector =
     }
 
 // The shapes in the order of the approved SVG, so the overlaps paint as they were drawn there; solid, without the SVG's
-// centre holes (owner 2026-12-18: no hollow flakes).
+// centre holes (no hollow flakes).
 private fun ImageVector.Builder.star(fill: Brush) {
     filled(
         "M50 2 L58 36.14 L91.57 26 L66 50 L91.57 74 L58 63.86 L50 98 L42 63.86 L8.43 74 L34 50 L8.43 26 L42 36.14 Z",

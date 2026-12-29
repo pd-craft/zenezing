@@ -9,6 +9,8 @@
 
 namespace zenezing {
 
+// Leaves the engine as the C API's ZENEZING_DECODE_ statuses (engine/api/zenezing_engine.h): a new or moved case changes them,
+// their check in engine/core/zenezing_engine.cpp and the app's ClipDecodeStatus (EngineClips.kt) too.
 enum class WavStatus : int32_t { Ok, NotWave, UnsupportedFormat, Truncated, Empty, OutOfMemory, BadTrim };
 
 struct WavResult {

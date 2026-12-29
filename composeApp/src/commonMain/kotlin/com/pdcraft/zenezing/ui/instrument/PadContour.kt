@@ -8,7 +8,7 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 /** A pad's outline: adds the shape of a [width] × [height] pad centred on ([centreX], [centreY]) to [path]. Cold path (drawWithCache). */
-fun interface PadContour {
+internal fun interface PadContour {
     fun addTo(path: Path, centreX: Float, centreY: Float, width: Float, height: Float)
 }
 
@@ -21,7 +21,7 @@ private val HEX_ACROSS = floatArrayOf(-0.5f, -0.5f, 0.5f, 0.5f, 0.5f, -0.5f)
 private const val CORNER_CUT_MAX_SIDE = 0.3f
 
 /** The pad outlines of the pad tilings. */
-object PadContours {
+internal object PadContours {
     /** A rectangle with [cornerRadius] (pixels) corners. */
     fun rect(cornerRadius: Float): PadContour =
         PadContour { path, centreX, centreY, width, height ->

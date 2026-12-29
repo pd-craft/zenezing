@@ -30,7 +30,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  */
 @Suppress("LongParameterList") // Flat tab flags avoid a state holder per recomposition.
 @Composable
-fun TabChip(
+internal fun TabChip(
     title: String,
     selected: Boolean,
     on: Boolean,
@@ -43,7 +43,7 @@ fun TabChip(
     val look = theme.controls
     val accent = theme.colors.accent
     val indicator = theme.sizes.tabIndicatorHeight
-    // No dividers between tabs (owner 2026-12-21, sixth round): only the chosen tab's accent underline.
+    // No dividers between tabs: only the chosen tab's accent underline.
     val underline =
         Modifier.drawBehind {
             val underPx = indicator.toPx()

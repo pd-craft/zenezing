@@ -15,7 +15,7 @@ fun interface FlashFrameWriter {
  * The times of one display frame in ns of the monotonic clock: its start (vsync) and when it is expected on the display
  * (0 = not known). Returns whether the next frame's times are wanted too.
  */
-fun interface FrameTimesListener {
+internal fun interface FrameTimesListener {
     fun onFrame(frameNanos: Long, presentNanos: Long): Boolean
 }
 
@@ -23,14 +23,14 @@ fun interface FrameTimesListener {
  * The platform's times of the next display frame, for [FrameTimesListener]: one callback per [request], and one more each frame
  * while the listener wants it; [cancel] drops an open one. Main thread only.
  */
-interface NextFrameTimes {
+internal interface NextFrameTimes {
     fun request()
 
     fun cancel()
 }
 
 /** Asks for the next frame's times on the calling (main) thread's display clock. */
-expect fun nextFrameTimes(listener: FrameTimesListener): NextFrameTimes
+internal expect fun nextFrameTimes(listener: FrameTimesListener): NextFrameTimes
 
 /**
  * Joins each played hit to the first frame that draws its flash (the trace's `F1`), per pad: [hit] keeps the touch time,
@@ -38,7 +38,7 @@ expect fun nextFrameTimes(listener: FrameTimesListener): NextFrameTimes
  * step, so that frame may come a few frames after the touch. A pad hit again before a draw keeps only its latest hit. Main thread
  * only; allocates nothing.
  */
-class FlashFrameTrace(private val writer: FlashFrameWriter) : FrameTimesListener {
+internal class FlashFrameTrace(private val writer: FlashFrameWriter) : FrameTimesListener {
     private val touchNanos = LongArray(PadConfig.MAX_PAD_COUNT)
     private val frameNanos = LongArray(PadConfig.MAX_PAD_COUNT)
     private val presentNanos = LongArray(PadConfig.MAX_PAD_COUNT)

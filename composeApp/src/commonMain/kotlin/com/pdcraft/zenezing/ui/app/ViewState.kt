@@ -16,7 +16,7 @@ import androidx.compose.runtime.State as ComposeState
 /**
  * The store's [State] for the views: each new one at once, but while a slide is live or its lanes glide, at most one per animation
  * grid step (the latest), so a slide recomposes and redraws at the grid rate. The store still takes every move, so the sound follows
- * each one (owner 2026-12-18, wave 8 P34).
+ * each one.
  */
 @Composable
 fun StateFlow<State>.collectForViews(): ComposeState<State> {

@@ -90,7 +90,7 @@ internal fun garlandBulbs(anchors: FloatArray, sagPx: Float, bulbsPerArc: Int): 
 // One input each (layout, icicles, garland, snow run, celebration, hits, hit total, rate): a holder would group unrelated inputs.
 @Suppress("LongParameterList")
 @Composable
-fun PadsOverlay(
+internal fun PadsOverlay(
     mode: PadLayoutMode,
     icicles: IcicleLook?,
     garland: GarlandLook?,

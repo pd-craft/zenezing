@@ -43,14 +43,14 @@ interface PadShapeStyle {
         const val STEP_SQUARE = 0
         const val STEP_FORM = 1
 
-        /** The inner form's glow: in and out times, fixed (owner 2026-12-17, P13). */
+        /** The inner form's glow: in and out times, fixed. */
         const val GLOW_IN_MS = 1_000
         const val GLOW_OUT_MS = 700
 
         /** Glow + grow: hits since the last celebration that only glow; from the next one a steady light rises to full at the form hit. */
         const val GLOW_HITS = 4
 
-        /** The default hit since the last celebration that turns the outline into the form (owner 2026-12-17, P13; Settings.formHits). */
+        /** The default hit since the last celebration that turns the outline into the form (Settings.formHits). */
         const val FORM_HITS = 10
 
         /** The form hit's range: above [GLOW_HITS] for Glow by hits' light; at most about twice a 3 × 3 pad's share of a celebration. */
@@ -97,7 +97,7 @@ data object NoPadShape : PadShapeStyle {
 }
 
 /** [PadShapeMode.Glow]: the form glows inside the pad on every hit. */
-data object GlowPadShape : PadShapeStyle {
+internal data object GlowPadShape : PadShapeStyle {
     override fun restStep(hitsSinceCelebration: Int): Int = PadShapeStyle.STEP_SQUARE
 
     override fun level(startLevel: Float, target: Int, msSinceTurn: Float): Float = target.toFloat()
@@ -118,7 +118,7 @@ data object GlowPadShape : PadShapeStyle {
 }
 
 /** [PadShapeMode.Pop]: the outline springs into the form as the [envelope] says. */
-data class PopPadShape(private val hitEnvelope: HitEnvelope) : PadShapeStyle {
+internal data class PopPadShape(private val hitEnvelope: HitEnvelope) : PadShapeStyle {
     override fun restStep(hitsSinceCelebration: Int): Int = PadShapeStyle.STEP_SQUARE
 
     override fun level(startLevel: Float, target: Int, msSinceTurn: Float): Float = target.toFloat()
@@ -139,7 +139,7 @@ data class PopPadShape(private val hitEnvelope: HitEnvelope) : PadShapeStyle {
 }
 
 /** [PadShapeMode.ByHits]: the outline turns into the form at [formHits] ([outlineLevel]); no glow. */
-data class ByHitsPadShape(private val hitEnvelope: HitEnvelope, private val formHits: Int) : PadShapeStyle {
+internal data class ByHitsPadShape(private val hitEnvelope: HitEnvelope, private val formHits: Int) : PadShapeStyle {
     init {
         require(formHits == PadShapeStyle.clampFormHits(formHits)) { "formHits out of range: $formHits" }
     }
@@ -167,9 +167,9 @@ data class ByHitsPadShape(private val hitEnvelope: HitEnvelope, private val form
 /**
  * [PadShapeMode.GlowByHits], by the hits since the last celebration: up to [PadShapeStyle.GLOW_HITS] the form glows per hit; then a
  * steady light rises a step per hit to full at [formHits], each hit's glow on top; that hit fades the inner form out over
- * [PadShapeStyle.GLOW_OUT_MS] while [ByHitsPadShape]'s outline turns into the form (owner 2026-12-17, P13).
+ * [PadShapeStyle.GLOW_OUT_MS] while [ByHitsPadShape]'s outline turns into the form.
  */
-data class GlowByHitsPadShape(private val hitEnvelope: HitEnvelope, private val formHits: Int) : PadShapeStyle {
+internal data class GlowByHitsPadShape(private val hitEnvelope: HitEnvelope, private val formHits: Int) : PadShapeStyle {
     init {
         require(formHits == PadShapeStyle.clampFormHits(formHits)) { "formHits out of range: $formHits" }
     }
@@ -211,7 +211,7 @@ private fun steadyLight(hitsSinceCelebration: Int, formHits: Int): Float =
 
 /**
  * The outline level [ms] after it set off from [start] toward [target]: up to the form in one blend over form-in (form-in 0 is at once),
- * down the whole way from the form to the square in one form-out once the sleigh has left (a celebration's return, owner 2026-12-17);
+ * down the whole way from the form to the square in one form-out once the sleigh has left (a celebration's return);
  * never past the target.
  */
 private fun outlineLevel(start: Float, target: Int, ms: Float, envelope: HitEnvelope): Float {

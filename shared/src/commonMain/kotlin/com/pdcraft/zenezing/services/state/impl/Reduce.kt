@@ -9,7 +9,6 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.services.state.api.Action
-import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
 import com.pdcraft.zenezing.services.state.api.BankApplied
 import com.pdcraft.zenezing.services.state.api.BankLoadFailed
@@ -88,7 +87,7 @@ import com.pdcraft.zenezing.domain.touch.PadConfig
 import com.pdcraft.zenezing.services.state.api.SetLanguage
 
 /** Outcome of [reduce]; only [Applied] carries a new state, so a no-change or a rejection allocates nothing. */
-sealed interface Result {
+internal sealed interface Result {
     class Applied(val state: State) : Result
 
     data object NoChange : Result
@@ -97,7 +96,7 @@ sealed interface Result {
 }
 
 /** The store's rules: pure, never writes [state]. An action that takes away what a playing demo needs ([demoMayPlay]) also stops it. */
-fun reduce(state: State, action: Action): Result {
+internal fun reduce(state: State, action: Action): Result {
     val result = reduceAction(state, action)
     // The first check ends it for every hit and move while no demo plays.
     if (!state.demoPlaying || result !is Result.Applied || demoMayPlay(result.state)) return result
@@ -180,7 +179,7 @@ internal inline fun ifLoaded(state: State, change: (Sounds.Loaded) -> Result): R
  * A loaded bank for any request or bank but the one loading now: the store frees its clips instead of dispatching it, and [reduce] drops
  * it.
  */
-fun isStaleBankResult(state: State, result: BankLoaded): Boolean {
+internal fun isStaleBankResult(state: State, result: BankLoaded): Boolean {
     val bank = state.bank
     return bank !is BankState.Loading || bank.request != result.request || bank.bankId != result.bank.id
 }
@@ -204,7 +203,7 @@ private fun reduceSelectBank(state: State, action: SelectBank): Result {
     return Result.Applied(withPickedTreble(state, action.bank).withBank(nextBank, presets = presets))
 }
 
-// Hand Chimes sets the Output EQ treble to its neutral: its lift brings out the chime's hiss (the owner's listening, 2026-12-29).
+// Hand Chimes sets the Output EQ treble to its neutral: its lift brings out the chime's hiss.
 // A pick that keeps the bank (a retry), or a treble away from its default or neutral, changes nothing.
 private fun withPickedTreble(state: State, picked: BankId): State {
     val found = ParameterCatalogue.find(state.rows, ParameterCatalogue.KEY_EQ_OUT_TREBLE)
@@ -471,20 +470,13 @@ private fun reduceParameter(state: State, action: SetParameter): Result {
     if (index < 0 || index >= state.rows.size || !action.value.isFinite()) return Result.Rejected
     val row = state.rows[index]
     val value = row.clamp(action.value)
-    val clearLastOn = action.source == ActionSource.Preset && !state.lastOn(action.id).isNaN()
-    return if (value == state.base(action.id) && !clearLastOn) {
+    return if (value == state.base(action.id)) {
         Result.NoChange
     } else {
         val base = state.copyBase()
         base[index] = value
         val presets = if (row.saved == RowSaved.Sound) dirtyPresetOnUserEdit(state, action.source) else state.presets
-        if (clearLastOn) {
-            val lastOn = state.copyLastOn()
-            lastOn[index] = Float.NaN
-            Result.Applied(state.with(base = base, lastOn = lastOn, presets = presets))
-        } else {
-            Result.Applied(state.with(base = base, presets = presets))
-        }
+        Result.Applied(state.with(base = base, presets = presets))
     }
 }
 

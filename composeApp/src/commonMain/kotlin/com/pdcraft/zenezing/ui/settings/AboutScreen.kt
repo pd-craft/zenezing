@@ -49,12 +49,12 @@ private const val THIRD_PARTY_NOTICES_PATH = "files/licences.txt"
 private const val PRIVACY_POLICY_URL = "https://pd-craft.github.io/zenezing/privacy/"
 
 /**
- * About screen: pad mark, name, version, dedication, the app's licence, privacy, then the third-party licences (read on [loader]);
+ * About screen: logo, name, version, dedication, the app's licence, privacy, then the third-party licences (read on [loader]);
  * Back returns.
  */
 @Suppress("LongParameterList") // The page's app info, back hook, UI log and background dispatcher, then its modifier and text hook.
 @Composable
-fun AboutScreen(
+internal fun AboutScreen(
     appInfo: AppInfo,
     onBack: () -> Unit,
     uiLog: UiLog?,

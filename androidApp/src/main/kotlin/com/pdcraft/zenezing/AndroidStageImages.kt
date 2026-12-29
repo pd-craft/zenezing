@@ -44,7 +44,7 @@ class AndroidStageImages(
         try {
             decodeNow(background, widthPx, heightPx)
         } catch (outOfMemory: OutOfMemoryError) {
-            Log.w(TAG, "ZENEZING stage: image ${fileName(background)} out of memory, the drawn backdrop shows", outOfMemory)
+            Log.w(EngineHolder.TAG, "ZENEZING stage: image ${fileName(background)} out of memory, the drawn backdrop shows", outOfMemory)
             null
         }
 
@@ -67,7 +67,7 @@ class AndroidStageImages(
                 null
             }
         if (sampled == null) {
-            Log.w(TAG, "ZENEZING stage: image $path missing or undecodable")
+            Log.w(EngineHolder.TAG, "ZENEZING stage: image $path missing or undecodable")
             return null
         }
         // The crop again in the subsampled bitmap's own pixels, then one scale to exactly the Stage's size.
@@ -85,8 +85,6 @@ class AndroidStageImages(
     companion object {
         /** The assets dir the build copies the local images into (`copyStageImages` in `androidApp/build.gradle.kts` names it too). */
         const val STAGE_IMAGE_DIR = "stage-images"
-
-        private const val TAG = "ZENEZING"
 
         /** An image's file name: its persisted wire key, so the names in the local dir are the setting's keys. */
         fun fileName(background: StageBackground): String = "${background.wireKey}.jpg"

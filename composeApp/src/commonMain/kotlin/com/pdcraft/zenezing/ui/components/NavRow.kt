@@ -19,7 +19,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  * arrow).
  */
 @Composable
-fun NavRow(
+internal fun NavRow(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

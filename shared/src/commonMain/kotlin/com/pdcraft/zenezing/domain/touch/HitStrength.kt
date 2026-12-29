@@ -86,9 +86,6 @@ object HitStrength {
         return if (fraction < 0f) 0f else if (fraction > 1f) 1f else fraction
     }
 
-    /** Strength from a pad height [fraction]: the top TOUCH_TOP plays [MAX], then a straight line down to [MIN] at 1; NaN plays [MIN]. */
-    fun strengthFromHeight(fraction: Float): Int = forTouch(fraction, MIN, MAX)
-
     /**
      * Touch strength for pad height [fraction] (0 = top, 1 = bottom) mapped onto [minVelocity]..[maxVelocity]:
      * top [PadConfig.TOUCH_TOP] plays [maxVelocity], bottom plays [minVelocity], linear in between; equal bounds give fixed velocity.

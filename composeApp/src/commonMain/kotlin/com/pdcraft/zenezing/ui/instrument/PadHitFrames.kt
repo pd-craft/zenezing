@@ -13,9 +13,9 @@ private const val PENDING = Long.MAX_VALUE
 /**
  * The pad canvas's hit clocks: per pad, the grid step its last played hit's effect started on and how long that effect draws, and
  * the same for its sparkle burst, read against one frame time. A hit marks its pad and restarts its effect (flash ring, halo, glowing
- * form, pop); a burst starts only when none runs on the pad, so a running one plays to its end (owner 2026-12-17, P18). [frame] runs
+ * form, pop); a burst starts only when none runs on the pad, so a running one plays to its end. [frame] runs
  * on each grid step while either runs: the marked ones start, the ended ones stop. One frame clock for every pad, replacing an
- * `Animatable` per pad that stepped at the display rate (P17).
+ * `Animatable` per pad that stepped at the display rate.
  */
 // main thread only (touch handler, frame loop and draw).
 internal class PadHitFrames(padCount: Int) {

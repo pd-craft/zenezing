@@ -21,7 +21,7 @@ import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.pitch.PitchState
 
-/** Bundled factory library: four pinned favourites, one bank each (owner's phone state, 2026-12-24). */
+/** Bundled factory library: four pinned favourites, one bank each. */
 object FactoryPresets {
     const val ASSET_PATH = "presets/factory.v1.json"
 

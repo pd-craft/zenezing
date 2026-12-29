@@ -65,7 +65,7 @@ data class CpuPeakWindow(val peak: CpuLoad = CpuLoad(0f, 0f), val takes: Int = 0
         }
 
     companion object {
-        /** A take every 250 ms; the readout shows the peak of the last 2 s, once every 2 s (owner 2026-12-17, P13). */
+        /** A take every 250 ms; the readout shows the peak of the last 2 s, once every 2 s. */
         const val TAKE_MS = 250L
         const val TAKES = 8
     }

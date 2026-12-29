@@ -148,7 +148,7 @@ internal fun DrawScope.drawIciclePaths(paths: IciclePaths) {
 
 /** The icicle line across the width of [modifier], [look]'s height. An overlay with no pointer input: what lies under it still plays. */
 @Composable
-fun IcicleLine(look: IcicleLook, modifier: Modifier = Modifier) {
+internal fun IcicleLine(look: IcicleLook, modifier: Modifier = Modifier) {
     Box(
         // An offscreen layer: a frame that only animates the pads composites the line, not its icicle paths.
         modifier.fillMaxWidth().height(look.lineHeight).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {

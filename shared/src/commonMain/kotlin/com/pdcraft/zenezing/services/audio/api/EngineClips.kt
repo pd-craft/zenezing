@@ -1,5 +1,7 @@
 package com.pdcraft.zenezing.services.audio.api
 
+import kotlin.jvm.JvmInline
+
 /** A clip registered in the engine; unwrapped only at the JNI seam. */
 @JvmInline
 value class ClipHandle(val value: Int) {
@@ -29,5 +31,5 @@ sealed interface ClipDecodeResult {
     data class Failed(val status: ClipDecodeStatus) : ClipDecodeResult
 }
 
-/** Why a WAV did not decode, in the order of the engine's WavStatus after Ok (engine/voice/wav_reader.h). */
+/** Why a WAV did not decode, in the order of the ZENEZING_DECODE_ statuses after OK (engine/api/zenezing_engine.h). */
 enum class ClipDecodeStatus { NotWave, UnsupportedFormat, Truncated, Empty, OutOfMemory, BadTrim }

@@ -16,7 +16,7 @@ sealed interface RowMacro {
     data object None : RowMacro
 }
 
-/** A catalogue row's macro: [amount] (0..1) scales the macro's level before the sweep (start values; wave 20 tunes them). */
+/** A catalogue row's macro: [amount] (0..1) scales the macro's level before the sweep (start values). */
 data class MacroLink(val macro: Macro, val sweep: MacroSweep, val amount: Float = 1f) : RowMacro
 
 /** Each macro's saved position in the Sound, 0..1; the level a slide moves from. */

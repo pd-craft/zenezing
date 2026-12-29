@@ -16,11 +16,7 @@ class AndroidAssetSource(private val assets: AssetManager) : AssetSource {
         } catch (e: FileNotFoundException) {
             AssetRead.Missing
         } catch (e: IOException) {
-            Log.w(TAG, "ZENEZING bank: unreadable asset $path", e)
+            Log.w(EngineHolder.TAG, "ZENEZING asset: unreadable $path", e)
             AssetRead.Unreadable
         }
-
-    private companion object {
-        const val TAG = "ZENEZING"
-    }
 }

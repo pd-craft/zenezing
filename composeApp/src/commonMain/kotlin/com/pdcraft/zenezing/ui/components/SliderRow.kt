@@ -44,15 +44,16 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 /**
  * Compact pill-ended filled-bar drag-only parameter slider: label left, fixed-width high-contrast formatted value + unit right.
  * Plain tap never jumps; vertical drag yields to parent scroll; horizontal drag past touch slop moves relative to drag start;
- * double tap within 0.35 s and 36 dp calls [onReset] when provided. [livePositionProvider], read at draw time, draws a thin marker at
- * the sounding value while a slide moves the row (NaN: no marker; the bar keeps showing the saved [position]). [steps] > 1: the drag
- * stops at that many evenly spaced positions, both ends included. An optional [hint] sits under the bar. The bar takes the theme's drag
- * fill while dragged. The value line, where the fill ends, glows where the theme gives a slider glow. Zero per-frame work.
+ * double tap within the theme's double-tap limits (`AppMotion`, `AppSizes`) calls [onReset] when provided. [livePositionProvider],
+ * read at draw time, draws a thin marker at the sounding value while a slide moves the row (NaN: no marker; the bar keeps showing
+ * the saved [position]). [steps] > 1: the drag stops at that many evenly spaced positions, both ends included. An optional [hint]
+ * sits under the bar. The bar takes the theme's drag fill while dragged. The value line, where the fill ends, glows where the theme
+ * gives a slider glow. Zero per-frame work.
  * A screen reader moves by [readerSteps] stops, the drag's own unless given; two stops stick (its step rounds back onto the same one).
  */
 @Suppress("LongParameterList", "LongMethod") // Flat: no per-drag state holder; the drag and the semantics read the same providers.
 @Composable
-fun SliderRow(
+internal fun SliderRow(
     label: String,
     valueText: String,
     position: Float,

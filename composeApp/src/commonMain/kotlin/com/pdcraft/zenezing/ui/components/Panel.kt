@@ -7,6 +7,6 @@ import androidx.compose.ui.Modifier
 
 /** A panel on the theme's background, opaque over what lies under it (the pads, when it covers them). */
 @Composable
-fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.background, content = content)
 }

@@ -6,7 +6,7 @@ import com.pdcraft.zenezing.domain.time.AnimationGrid
  * The rate every decorative motion steps at (a phone setting): lower costs less CPU, higher is smoother. Entries run slowest first (the
  * Settings slider's step order). [hz] is the persisted value and the `animHz` start extra's.
  */
-@Suppress("MagicNumber") // Each step's rate is its own definition, named by its entry (owner 2026-12-17, wave 8 P17).
+@Suppress("MagicNumber") // Each step's rate is its own definition, named by its entry.
 enum class AnimationRate(val hz: Int) {
     Hz15(15),
     Hz30(30),
@@ -19,7 +19,7 @@ enum class AnimationRate(val hz: Int) {
     val periodNs: Long = AnimationGrid.periodNs(hz)
 
     companion object {
-        /** The rate a fresh install and a missing or unknown stored value get (owner 2026-12-17, wave 8 P18). */
+        /** The rate a fresh install and a missing or unknown stored value get. */
         val DEFAULT = Hz45
     }
 }

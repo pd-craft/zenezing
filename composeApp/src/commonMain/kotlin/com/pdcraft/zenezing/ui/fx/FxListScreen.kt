@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.EffectChip
-import com.pdcraft.zenezing.domain.catalogue.FoundRow
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
@@ -47,7 +46,7 @@ import com.pdcraft.zenezing.ui.markers.UiLog
  */
 @Suppress("LongParameterList") // The Play view's panel: the state, its callbacks, the view and the surface.
 @Composable
-fun FxListScreen(
+internal fun FxListScreen(
     state: State,
     dispatch: (Action) -> Unit,
     uiLog: UiLog?,
@@ -107,8 +106,7 @@ internal fun FxList(
     // Reads currentState: capturing state would make a new callback, and so recompose the whole panel, at every slide step.
     val applyChip: (EffectChip) -> Unit = { chip ->
         for ((key, value) in chip.values) {
-            val found = ParameterCatalogue.find(currentState.rows, key)
-            if (found is FoundRow.At) dispatch(SetParameter(found.id, value, ActionSource.User))
+            dispatch(SetParameter(ParameterCatalogue.idOf(currentState.rows, key), value, ActionSource.User))
         }
     }
     // A head item's body: under its Pro head, and its Quick tab's open card.

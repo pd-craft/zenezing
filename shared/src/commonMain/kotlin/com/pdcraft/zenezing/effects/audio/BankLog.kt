@@ -5,7 +5,8 @@ package com.pdcraft.zenezing.effects.audio
 //   ZENEZING bank: ready id=<bank id> clips=<count> bytes=<bytes>
 //     the bank is in the engine and hits play it (audio sink); clips = the bank's clips, bytes = all clip memory the engine holds now
 //   ZENEZING bank: failed id=<bank id> reason=<BankFailure name> clips=<count>
-//     the engine refused the bank or one of its calls threw (audio sink); clips = the clips registered before that
+//     the engine refused the bank or one of its calls threw (audio sink); clips = the clips offered to it before that, those it
+//     refused included
 //   ZENEZING bank: failed id=<bank id> reason=<BankFailure name> <detail>
 //     the loader could not read or check the bank (bank loader); detail = free text for people (a file name, a header found)
 //   ZENEZING bank: retire refused clips=<count>

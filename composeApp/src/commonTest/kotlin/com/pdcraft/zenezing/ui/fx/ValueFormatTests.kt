@@ -62,6 +62,24 @@ class ValueFormatTests {
     }
 
     @Test
+    fun Format_SignedWholeOmitsSignAtZero() {
+        assertEquals("0", signedWhole(0, TEST_GLYPHS))
+        assertEquals("+12", signedWhole(12, TEST_GLYPHS))
+        assertEquals("−50", signedWhole(-50, TEST_GLYPHS))
+    }
+
+    @Test
+    fun Format_PercentOfShareHalvesUpAndClamps() {
+        assertEquals("0", percentText(0f))
+        assertEquals("50", percentText(0.5f))
+        assertEquals("13", percentText(0.125f))
+        assertEquals("99", percentText(0.994f))
+        assertEquals("100", percentText(0.995f))
+        assertEquals("0", percentText(-0.2f))
+        assertEquals("100", percentText(1.2f))
+    }
+
+    @Test
     fun Format_DbSignedAndLocaleFree() {
         assertEquals(ShownValue.Number("+6.0", ShownUnit.Db), shown("eq.out.treble", 6f))
         assertEquals(ShownValue.Number("−12.0", ShownUnit.Db), shown("eq.out.treble", -12f))

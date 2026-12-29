@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.services.state.impl
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.gesture.Macro
+import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.GestureMoved
@@ -12,6 +13,7 @@ import com.pdcraft.zenezing.services.state.api.SetMacro
 import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.State
+import com.pdcraft.zenezing.services.state.api.StateImported
 import kotlinx.coroutines.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,7 +47,7 @@ class StoreRefusalTests {
     private val brokenLimit = throwing { throw IllegalArgumentException("limit") }
 
     @Test
-    fun Release_RefusedValue_KeepsTheState_ReportsOncePerKind_AndGoesOn() {
+    fun Release_RefusedValue_KeepsTheState_ReportsOncePerActionType_AndGoesOn() {
         val before = release.state.value
         repeat(3) { release.dispatch(nan) }
         repeat(3) { release.dispatch(GestureMoved(1L, Float.NaN, 0f, user)) }
@@ -57,6 +59,18 @@ class StoreRefusalTests {
         assertTrue("GestureMoved" in failures[1].message!!, failures[1].message)
         release.dispatch(valid)
         assertEquals(-10f, release.state.value.base(volume))
+    }
+
+    @Test
+    fun Release_TwoRefusedActionsOfDifferentTypes_AreBothReported_EachOnce() {
+        val notFinite = mapOf("master.volume" to Float.NaN)
+        repeat(2) {
+            release.dispatch(SettingsLoaded(Settings(), notFinite))
+            release.dispatch(StateImported(Settings(), notFinite, FactoryPresets.defaultLibrary()))
+        }
+        assertEquals(2, failures.size, failures.toString())
+        assertTrue("SettingsLoaded" in failures[0].message!!, failures[0].message)
+        assertTrue("StateImported" in failures[1].message!!, failures[1].message)
     }
 
     @Test

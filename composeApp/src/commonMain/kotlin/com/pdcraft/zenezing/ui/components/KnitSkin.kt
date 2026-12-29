@@ -29,8 +29,8 @@ import kotlin.math.ceil
 /** The chosen frame's opacity at the start of its flash: the pads' flash ring's at a hit. */
 internal const val CHOSEN_FRAME_FLASH_ALPHA = 1f
 
-// A stitch is a V pointing at its edge of the face inside its tile: its arms' open ends across the tile (the owner's seam reference,
-// 2026-12-21), and the depths of its point and of its arms' ends from the tile's edge side, as fractions of the tile's height.
+// A stitch is a V pointing at its edge of the face inside its tile: its arms' open ends across the tile (the owner's seam reference),
+// and the depths of its point and of its arms' ends from the tile's edge side, as fractions of the tile's height.
 private const val STITCH_ARM_X = 2.5f / 11f
 private const val STITCH_POINT_DEPTH = 0.8f / 6f
 private const val STITCH_ARM_DEPTH = 5.3f / 6f
@@ -106,9 +106,9 @@ private fun Path.addStitchRow(columns: Int, tileWidth: Float, pointY: Float, arm
  * line over the face's edge.
  */
 internal fun Modifier.chosenFrame(frame: ChosenFrameLook, shape: Shape, alpha: () -> Float): Modifier =
-    // The pads' flash ring draws two flat glow strokes (FestiveDraw.drawFlashRing); here they read as steps (owner phone check
-    // 2026-12-21, second round), so the glow is a stack of rings at most a pixel apart, recorded once per size into its own offscreen
-    // layer: each frame composites that one texture at the flash's alpha instead of drawing strokes.
+    // The pads' flash ring draws two flat glow strokes (FestiveDraw.drawFlashRing); here they read as steps, so the glow is a stack
+    // of rings at most a pixel apart, recorded once per size into its own offscreen layer: each frame composites that one texture
+    // at the flash's alpha instead of drawing strokes.
     drawWithCache {
         val style = frame.style
         val outline = shape.createOutline(size, layoutDirection, this)

@@ -19,8 +19,8 @@ private const val IDLE_MS = Float.MAX_VALUE
  * as plain arrays read against one frame time. A hit turns or pops a pad, which starts on the next grid step; [frame] then runs on each
  * grid step while some level moves, sleeps through a celebration's hold (the pad drawn at its held outline in the pads' layer,
  * [heldPads]) and wakes once to end a pop (the hit's own clock draws it). Which pads move or hold, and the pads' layer's redraw, change
- * only in [frame], so on a step (P17). One frame clock for every pad: an `Animatable` per turned pad allocated about 15 KB per tap (P11
- * take, 2026-12-17).
+ * only in [frame], so on a step. One frame clock for every pad: an `Animatable` per turned pad allocated about 15 KB per tap (Pixel 7,
+ * 2026-12-17).
  */
 // main thread only (touch handler, frame loop and draw).
 internal class PadShapeFrames(padCount: Int) {

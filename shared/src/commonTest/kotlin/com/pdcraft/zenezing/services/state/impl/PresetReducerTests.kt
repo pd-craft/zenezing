@@ -51,6 +51,7 @@ import com.pdcraft.zenezing.services.state.api.captureActivePreset
 import com.pdcraft.zenezing.services.state.api.isEffectOn
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -452,6 +453,17 @@ class PresetReducerTests {
         assertEquals(rows[id("resonator.amount").index].default, state.base(id("resonator.amount")))
         assertFalse(isEffectOn(state, Effect.Resonator))
         assertNull(captureActivePreset(state, state.loadedSounds().library).activePreset().rows["resonator.amount"])
+    }
+
+    // The reducer lets no such value in: a broken state fails here instead of saving the Sound without the row.
+    @Test
+    fun Capture_OfARowThatIsNotFinite_FailsNamingTheRow() {
+        val state = loadedState()
+        for (value in listOf(Float.NaN, Float.POSITIVE_INFINITY)) {
+            val broken = state.with(base = state.copyBase().also { it[id("delay.mix").index] = value })
+            val failure = assertFailsWith<IllegalArgumentException> { captureActivePreset(broken, broken.loadedSounds().library) }
+            assertTrue("row delay.mix" in failure.message!!, failure.message)
+        }
     }
 
     @Test

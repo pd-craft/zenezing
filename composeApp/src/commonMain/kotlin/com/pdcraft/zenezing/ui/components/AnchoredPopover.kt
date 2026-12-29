@@ -18,12 +18,17 @@ import androidx.compose.ui.unit.IntOffset
 import com.pdcraft.zenezing.ui.theme.AppTheme
 
 /**
- * A pop-up menu over a scrim, its top-start at [anchorOffset] (root pixels): [content] on the menu's panel; an outside tap calls
- * [onDismiss] and is consumed, so no pad plays under it; the panel scrolls when the window below the anchor is too short. A dropdown is
- * this with a [RadioList] inside.
+ * A pop-up menu over a scrim, its top-start at [anchorOffset] (pixels from the top start of the area this pop-up fills): [content] on
+ * the menu's panel; an outside tap calls [onDismiss] and is consumed, so no pad plays under it; the panel scrolls when the window below
+ * the anchor is too short. A dropdown is this with a [RadioList] inside.
  */
 @Composable
-fun AnchoredPopover(anchorOffset: IntOffset, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun AnchoredPopover(
+    anchorOffset: IntOffset,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val theme = AppTheme.values
     val top = with(LocalDensity.current) { anchorOffset.y.toDp() }
     Box(modifier.fillMaxSize()) {

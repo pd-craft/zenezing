@@ -25,8 +25,7 @@ data class HitEnvelope(val formInMs: Int, val formOutMs: Int) {
     private fun riseMs(start: Float): Float = (1f - start) * formInMs
 
     companion object {
-        // The two Settings sliders' ranges and defaults (owner 2026-12-17, after the P11 phone test: form-in up to 3 s, defaults 1.2 s
-        // and 3 s).
+        // The two Settings sliders' ranges and defaults.
         const val FORM_IN_MIN_MS = 0
         const val FORM_IN_MAX_MS = 3_000
         const val FORM_IN_DEFAULT_MS = 720

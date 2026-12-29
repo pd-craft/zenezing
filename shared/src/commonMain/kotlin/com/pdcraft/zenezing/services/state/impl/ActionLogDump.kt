@@ -55,9 +55,9 @@ import com.pdcraft.zenezing.services.state.api.SettingsLoaded
 import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
+import com.pdcraft.zenezing.domain.time.nanosToMillis
 import com.pdcraft.zenezing.services.state.api.SetLanguage
 
-private const val NS_PER_MS = 1_000_000L
 private const val MS_PER_S = 1000L
 private const val MS_DIGITS = 3
 
@@ -70,7 +70,7 @@ fun actionLogLines(log: ActionLog, rows: List<ParameterRow>, nowNs: Long): List<
     for (i in 0 until log.count) {
         val target = actionTarget(log.action(i), rows)
         val result = if (log.isApplied(i)) "Applied" else "Rejected"
-        val age = secondsText(nsToMs(nowNs - log.timeNs(i)))
+        val age = secondsText(nanosToMillis(nowNs - log.timeNs(i)))
         lines.add("ZENEZING store: -$age s ${log.action(i).source.name} $target ${log.old(i)} -> ${log.new(i)} $result")
     }
     return lines
@@ -132,10 +132,8 @@ internal fun actionTarget(action: Action, rows: List<ParameterRow>): String =
         is GestureStarted -> "GestureStarted ${action.pointerId}"
         is GestureMoved -> "GestureMoved ${action.pointerId}"
         is GestureEnded -> "GestureEnded ${action.pointerId}"
-        is GestureStopped -> "GestureEnded any"
+        is GestureStopped -> "GestureStopped"
         is GestureTick -> "GestureTick"
     }
-
-private fun nsToMs(ns: Long): Long = ns / NS_PER_MS
 
 private fun secondsText(ms: Long): String = "${ms / MS_PER_S}.${(ms % MS_PER_S).toString().padStart(MS_DIGITS, '0')}"

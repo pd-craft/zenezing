@@ -11,7 +11,7 @@ import com.pdcraft.zenezing.domain.touch.PadIndex
 interface AudioEngine {
     /**
      * Opens and starts the output stream; false when it did not (the engine logs why). Clips and parameters survive a [stop]; notes
-     * that rang at it end here, notes queued while no stream ran are dropped.
+     * that rang at it end here, notes queued while no stream ran are dropped. Waits while a reopen is under way.
      */
     fun start(): Boolean
 
@@ -21,6 +21,7 @@ interface AudioEngine {
      */
     fun resume(): Boolean
 
+    /** Stops and closes the output stream. Waits while a reopen is under way. */
     fun stop()
 
     /** Asks again for the audio thread's cores, which the system may have wiped; does nothing while no stream runs. */

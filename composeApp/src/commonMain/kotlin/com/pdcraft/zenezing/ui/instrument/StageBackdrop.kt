@@ -47,7 +47,7 @@ internal fun moonGlowColors(glow: Color, peak: Float, radiusPx: Float, reachPx: 
 
 /** The Stage scene's still backdrop: a night sky, a haloed full moon, a few still stars and firs on the ledge, drawn once per size. */
 @Composable
-fun StageBackdrop(look: StageLook, modifier: Modifier = Modifier) {
+internal fun StageBackdrop(look: StageLook, modifier: Modifier = Modifier) {
     Spacer(
         modifier.fillMaxSize().drawWithCache {
             val sky = Brush.verticalGradient(0f to look.skyTop, 1f to look.skyBottom, startY = 0f, endY = size.height)

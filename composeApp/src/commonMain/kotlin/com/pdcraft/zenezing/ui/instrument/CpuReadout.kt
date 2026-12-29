@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
  * last 2 s in % of one core; nothing until the first readout. Collects only while shown.
  */
 @Composable
-fun CpuReadout(loads: Flow<CpuLoad>, modifier: Modifier = Modifier) {
+internal fun CpuReadout(loads: Flow<CpuLoad>, modifier: Modifier = Modifier) {
     val load by loads.collectAsState(initial = null)
     val shown = load ?: return
     AppText(

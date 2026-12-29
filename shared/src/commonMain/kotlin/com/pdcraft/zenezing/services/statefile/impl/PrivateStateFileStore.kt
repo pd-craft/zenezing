@@ -44,7 +44,7 @@ internal interface StateFileSystem {
  * replaces: as `.bak` when it loaded, as `.bad` when it did not. A newer app's file is never touched.
  */
 // State file thread only (one serial IO dispatcher).
-class PrivateStateFileStore internal constructor(
+internal class PrivateStateFileStore(
     private val fs: StateFileSystem,
     private val catalogueRows: List<ParameterRow>,
     private val assetSource: AssetSource? = null,

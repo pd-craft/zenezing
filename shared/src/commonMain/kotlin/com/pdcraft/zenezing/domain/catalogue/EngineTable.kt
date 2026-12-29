@@ -2,6 +2,8 @@
 // ids, lanes, start values and fingerprint; each side's fingerprint test rejects a one-sided edit).
 package com.pdcraft.zenezing.domain.catalogue
 
+import kotlin.jvm.JvmInline
+
 /** An engine parameter: the id of the engine's setParam(id, lane, value), unwrapped only at the JNI seam. */
 @JvmInline
 value class EngineParameterId(val value: Int)

@@ -10,7 +10,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 
 /** A hairline between rows ([DividerAxis.Horizontal]) or side-by-side panes ([DividerAxis.Vertical]) in the theme's line colour. */
 @Composable
-fun Divider(modifier: Modifier = Modifier, axis: DividerAxis = DividerAxis.Horizontal) {
+internal fun Divider(modifier: Modifier = Modifier, axis: DividerAxis = DividerAxis.Horizontal) {
     val color = AppTheme.values.colors.line
     when (axis) {
         DividerAxis.Horizontal -> HorizontalDivider(modifier, color = color)
@@ -21,7 +21,7 @@ fun Divider(modifier: Modifier = Modifier, axis: DividerAxis = DividerAxis.Horiz
 /** A hairline frame around the modifier's area, in the theme's line colour. */
 @Composable
 @ReadOnlyComposable
-fun Modifier.hairlineFrame(): Modifier {
+internal fun Modifier.hairlineFrame(): Modifier {
     val theme = AppTheme.values
     return border(theme.sizes.hairlineBorder, theme.colors.line)
 }

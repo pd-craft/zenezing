@@ -10,7 +10,11 @@ sealed interface Sounds {
     /** Before [PresetsLoaded]. */
     data object NotLoaded : Sounds
 
-    /** [library] is the player's, saved; [factory] the bundled one: read-only, set by [PresetsLoaded] only, never persisted. */
+    /**
+     * [library] is the player's, saved; its playing Sound is as last captured, its live rows, pitch, gestures and macros are [State]'s
+     * ([captureActivePreset]), only its bank is kept equal. [factory] is the bundled one: read-only, set by [PresetsLoaded] only, never
+     * persisted.
+     */
     data class Loaded(val library: PresetLibrary, val factory: PresetLibrary) : Sounds
 }
 
@@ -47,8 +51,7 @@ private fun captureDocument(base: PresetDocument, state: State): PresetDocument 
     for (i in state.rows.indices) {
         val row = state.rows[i]
         if (row.saved == RowSaved.Sound) {
-            val value = state.base(ParameterId(i))
-            if (value.isFinite()) rows[row.key] = value
+            rows[row.key] = state.base(ParameterId(i))
         }
     }
     return base.copy(

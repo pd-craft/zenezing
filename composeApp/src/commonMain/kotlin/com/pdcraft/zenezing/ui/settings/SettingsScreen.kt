@@ -123,9 +123,6 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-// The layer starts' thumbs stay a strength apart: the medium layer keeps at least one (Settings.clampLoudFrom).
-private const val LAYER_GAP = 1
-
 /**
  * Settings screen root: reads the settings slice from [state], passes values down, and turns callbacks into store actions;
  * [onPreviewNote] plays a velocity preview at a hit strength. [stateFile] (debug and measure builds; null in release) shows the
@@ -133,14 +130,14 @@ private const val LAYER_GAP = 1
  */
 @Suppress("LongParameterList") // The screen root's store and platform hooks.
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     state: State,
     dispatch: (Action) -> Unit,
     onPreviewNote: (strength: Int) -> Unit,
     uiLog: UiLog?,
+    stageImages: List<StageBackground>,
     modifier: Modifier = Modifier,
     stateFile: StateFileActions? = null,
-    stageImages: List<StageBackground> = emptyList(),
 ) {
     val sounds = state.presets.sounds
     SettingsContent(
@@ -314,7 +311,7 @@ internal fun SettingsContent(
             Divider()
             OnOffRow(Res.string.settings_show_pro_label, settings.showPro, onShowPro, uiLog, "settingsShowPro", shown)
             Divider()
-            // The same setting as the pad layout picker's switch, so it is found without opening the picker (owner 2026-12-17).
+            // The same setting as the pad layout picker's switch, so it is found without opening the picker.
             OnOffRow(Res.string.pad_layout_note_names, settings.showNoteLabels, onShowNoteLabels, uiLog, "settingsNoteNames", shown)
             Divider()
             RangeSliderRow(
@@ -331,7 +328,7 @@ internal fun SettingsContent(
                 maxBound = HitStrength.MAX,
                 minUpperBound = Settings.MIN_MAX_VELOCITY,
                 onRangeChange = onVelocityRange,
-                onReleasePreview = onPreviewVelocity,
+                onRelease = onPreviewVelocity,
                 modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsVelocity"),
             )
             Divider()
@@ -519,10 +516,10 @@ private fun LayerStartsRow(
         maxValue = settings.loudFrom,
         minBound = lowestMedium,
         maxBound = HitStrength.MAX,
-        minUpperBound = lowestMedium + LAYER_GAP,
+        minUpperBound = lowestMedium + Settings.MIN_LAYER_GAP,
         onRangeChange = onLayerStarts,
-        onReleasePreview = onPreview,
+        onRelease = onPreview,
         modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "settingsLayers"),
-        minGap = LAYER_GAP,
+        minGap = Settings.MIN_LAYER_GAP,
     )
 }

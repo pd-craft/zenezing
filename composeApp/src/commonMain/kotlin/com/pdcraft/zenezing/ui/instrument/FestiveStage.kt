@@ -56,7 +56,7 @@ private fun bannerTexts(): Array<String> =
 // Takes no touch. Frames run only while the sleigh rides; it draws in its own graphics layer, so a ride's step re-records only the sleigh.
 // One input each (look, celebration): a holder would group unrelated ones.
 @Composable
-fun FestiveStage(
+internal fun FestiveStage(
     look: StageLook,
     celebration: Int,
     modifier: Modifier = Modifier,

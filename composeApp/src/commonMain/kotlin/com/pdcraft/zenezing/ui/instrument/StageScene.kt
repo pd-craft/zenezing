@@ -20,44 +20,58 @@ import com.pdcraft.zenezing.ui.theme.StageLook
 /** Whether [roomHeight] of the view area above the ledge is at least the scene's [minHeight]. */
 internal fun stageSceneFits(roomHeight: Dp, minHeight: Dp): Boolean = roomHeight >= minHeight
 
+/** Where the snow falls, and who draws the backdrop behind it. */
+internal sealed interface SnowPlace {
+    /** In the scene's area: the scene draws its backdrop, then [snow], then the sleigh. */
+    class InScene(val snow: @Composable () -> Unit) : SnowPlace
+
+    /**
+     * Over the whole window: the host draws the snow, and under it the backdrop at the bounds in the root that [onBackdropPlace] gets
+     * (null when no backdrop shows).
+     */
+    class OverWindow(val onBackdropPlace: (Rect?) -> Unit) : SnowPlace
+}
+
 /**
  * The Christmas scene in the Stage view's area: backdrop and sleigh on the ledge [ledgeInset] above the pads, none below minimum room.
  * The backdrop is the drawn sky or the owner image [background] from [images] ([StagePicture]).
- * [snow] is the host's snowfall (null: none here), drawn over the backdrop and under the sleigh, in the same area.
- * [onBackdropPlace] (null: the scene draws its backdrop): the host draws the backdrop under its window-wide snow, at the bounds in the
- * root the scene reports (null when no backdrop shows).
+ * [snowPlace] says who draws the backdrop and the snow over it: the scene, or the host in the whole window.
  */
 // Inputs stay separate: a holder would group unrelated ones (the look, the background, the room, the snow, the celebration, the rate).
 @Suppress("LongParameterList")
 @Composable
-fun StageScene(
+internal fun StageScene(
     look: StageLook,
     background: StageBackground,
-    images: StageImages?,
+    images: StageImages,
     ledgeInset: Dp,
     celebration: Int,
     animationRate: AnimationRate,
-    snow: (@Composable () -> Unit)?,
-    onBackdropPlace: ((Rect?) -> Unit)?,
+    snowPlace: SnowPlace,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val fits = stageSceneFits(maxHeight - ledgeInset, look.minHeight)
-        if (onBackdropPlace != null) {
-            val place by rememberUpdatedState(onBackdropPlace)
+        if (snowPlace is SnowPlace.OverWindow) {
+            val place by rememberUpdatedState(snowPlace.onBackdropPlace)
             DisposableEffect(fits) { onDispose { place(null) } }
         }
         if (fits) {
             val reported =
-                if (onBackdropPlace == null) Modifier else Modifier.onGloballyPositioned { onBackdropPlace(it.boundsInRoot()) }
+                when (snowPlace) {
+                    is SnowPlace.InScene -> Modifier
+                    is SnowPlace.OverWindow -> Modifier.onGloballyPositioned { snowPlace.onBackdropPlace(it.boundsInRoot()) }
+                }
             Box(Modifier.fillMaxSize().padding(bottom = ledgeInset).then(reported)) {
-                if (onBackdropPlace == null) StagePicture(look, background, images)
-                if (snow != null) snow()
+                if (snowPlace is SnowPlace.InScene) {
+                    StagePicture(look, background, images)
+                    snowPlace.snow()
+                }
                 FestiveStage(look, celebration, animationRate = animationRate)
             }
-        } else if (snow != null) {
+        } else if (snowPlace is SnowPlace.InScene) {
             // Without room the scene is gone, but the snow still runs: only a composed snow layer ends its run.
-            snow()
+            snowPlace.snow()
         }
     }
 }

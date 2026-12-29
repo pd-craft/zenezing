@@ -15,7 +15,8 @@ import com.pdcraft.zenezing.domain.touch.PadIndex
 
 /**
  * The C++ engine and its Oboe output behind JNI, and its latency trace when the start extras turn it on; made and closed by the engine
- * holder. After [close] every call does nothing (a value-returning one answers as a refusal): the handles are 0 and the natives gone.
+ * holder. After [close] the handles are 0 and the natives gone, so a call does nothing and one that returns a value answers as a
+ * refusal; only [decodeClip] and [freeClip], which use no handle, work on: a clip decoded then is still the caller's to free.
  */
 // main thread only: the handles, set to 0 by close.
 @Suppress("TooManyFunctions") // Implements AudioEngine and exposes non-note trace hooks.

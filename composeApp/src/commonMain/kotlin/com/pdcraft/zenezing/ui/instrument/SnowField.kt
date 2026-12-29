@@ -11,7 +11,7 @@ internal fun snowMoundPx(flakePx: Float): Float = FestiveRules.MOUND_FLAKES * Fe
 /** The snowfall's flakes in fixed slots, each a start time, speed, landing, end, serial and kind; where a flake is follows from them. */
 // main thread only. A full field drops a new flake rather than grow; places come from FestiveRules, so a slot holds no position.
 @Suppress("TooManyFunctions") // One owner of the flake slots: each function is one step of a flake's life or one read of a slot.
-class SnowField(val capacity: Int, val seed: Int) {
+internal class SnowField(val capacity: Int, val seed: Int) {
     private val startNs = LongArray(capacity)
     private val landNs = LongArray(capacity)
     private val endNs = LongArray(capacity)

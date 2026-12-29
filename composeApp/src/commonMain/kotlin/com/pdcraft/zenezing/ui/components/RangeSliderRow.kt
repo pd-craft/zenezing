@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
  * [minBound]..the upper end less [minGap] ([minUpperBound] at least [minBound] + [minGap]).
  */
 @Suppress("LongParameterList") // The thumbs' two values and the four bounds that hold them, all primitives.
-fun coercedRange(start: Float, end: Float, minBound: Int, maxBound: Int, minUpperBound: Int, minGap: Int = 0): IntRange {
+internal fun coercedRange(start: Float, end: Float, minBound: Int, maxBound: Int, minUpperBound: Int, minGap: Int = 0): IntRange {
     val upper = end.roundToInt().coerceIn(minUpperBound, maxBound)
     return start.roundToInt().coerceIn(minBound, upper - minGap)..upper
 }
@@ -49,13 +49,13 @@ fun coercedRange(start: Float, end: Float, minBound: Int, maxBound: Int, minUppe
 /**
  * Two whole values on one bar: label and formatted value in the slider row's look, a hint, a Material 3 [RangeSlider] over
  * [minBound]..[maxBound] with the upper thumb floored at [minUpperBound] and the lower kept [minGap] below it, and end labels.
- * Releasing either thumb invokes [onReleasePreview] with the bound that was last moved. A screen reader hears the thumbs as
+ * Releasing either thumb invokes [onRelease] with the bound that was last moved. A screen reader hears the thumbs as
  * [startDescription] and [endDescription].
  * Each thumb (Material's value line) glows like [SliderRow]'s value line.
  */
 @Suppress("LongParameterList", "LongMethod") // Flat texts and bounds avoid a holder allocation per recomposition.
 @Composable
-fun RangeSliderRow(
+internal fun RangeSliderRow(
     label: String,
     hint: String,
     valueText: String,
@@ -69,8 +69,8 @@ fun RangeSliderRow(
     maxBound: Int,
     minUpperBound: Int,
     onRangeChange: (min: Int, max: Int) -> Unit,
-    onReleasePreview: (strength: Int) -> Unit,
     modifier: Modifier = Modifier,
+    onRelease: (movedValue: Int) -> Unit = {},
     minGap: Int = 0,
 ) {
     val theme = AppTheme.values
@@ -119,8 +119,8 @@ fun RangeSliderRow(
                     if (next.first != minValue || next.last != maxValue) onRangeChange(next.first, next.last)
                 },
                 onValueChangeFinished = {
-                    val preview = if (lastMovedMax) rangeState.endValue.roundToInt() else rangeState.startValue.roundToInt()
-                    onReleasePreview(preview)
+                    val moved = if (lastMovedMax) rangeState.endValue.roundToInt() else rangeState.startValue.roundToInt()
+                    onRelease(moved)
                 },
                 // Material's thumbs speak its own words in the phone's language; the two nodes below speak the app's.
                 modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
@@ -138,7 +138,7 @@ fun RangeSliderRow(
                         setProgress { target ->
                             val next = coercedRange(target, maxValue.toFloat(), minBound, maxBound, minUpperBound, minGap)
                             onRangeChange(next.first, next.last)
-                            onReleasePreview(next.first)
+                            onRelease(next.first)
                             true
                         }
                     },
@@ -151,7 +151,7 @@ fun RangeSliderRow(
                         setProgress { target ->
                             val next = coercedRange(minValue.toFloat(), target, minBound, maxBound, minUpperBound, minGap)
                             onRangeChange(next.first, next.last)
-                            onReleasePreview(next.last)
+                            onRelease(next.last)
                             true
                         }
                     },

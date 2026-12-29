@@ -23,7 +23,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The line glyph of [tiling] (its smallest layout) for the header's layout button, in the button's content colour. */
 @Composable
-fun PadLayoutGlyph(tiling: PadTiling, modifier: Modifier = Modifier) {
+internal fun PadLayoutGlyph(tiling: PadTiling, modifier: Modifier = Modifier) {
     GlyphIcon(art = padLayoutIcon(tiling), modifier = modifier)
 }
 
@@ -40,7 +40,7 @@ private fun padLayoutIcon(tiling: PadTiling): ImageVector =
  */
 @Suppress("LongParameterList") // Overlay slot parameters passed from the app shell.
 @Composable
-fun PadLayoutPickerOverlay(
+internal fun PadLayoutPickerOverlay(
     showNoteLabels: Boolean,
     anchorOffset: IntOffset,
     layouts: @Composable () -> Unit,

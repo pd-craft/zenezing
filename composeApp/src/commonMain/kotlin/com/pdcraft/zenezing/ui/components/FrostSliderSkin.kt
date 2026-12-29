@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  * the value text), growing toward it. The flakes are the pattern of the bar's [SliderSkin.prepare] seed, so each slider shows its own.
  * There is no thumb.
  */
-class FrostSliderSkin(private val look: FrostLook) : SliderSkin {
+internal class FrostSliderSkin(private val look: FrostLook) : SliderSkin {
     override fun CacheDrawScope.prepare(flakeSeed: Int): SliderBarPaint {
         val widthPx = size.width
         val heightPx = size.height

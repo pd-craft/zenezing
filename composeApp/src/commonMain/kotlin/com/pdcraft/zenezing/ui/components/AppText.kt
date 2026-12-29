@@ -10,12 +10,12 @@ import androidx.compose.ui.text.TextStyle
 import com.pdcraft.zenezing.ui.theme.AppTheme
 
 /**
- * A screen's text in its [role]'s theme style, a [TextRole.Heading] also a heading to a screen reader; fixed text wraps, never cut, so
- * [maxLines] is only for a caller that must bound it.
+ * A screen's text in its [role]'s theme style; a [TextRole.Heading] or [TextRole.Title] is also a heading to a screen reader. Fixed text
+ * wraps, never cut, so [maxLines] is only for a caller that must bound it.
  */
 @Composable
-fun AppText(text: String, role: TextRole, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
-    val spoken = if (role == TextRole.Heading) modifier.semantics { heading() } else modifier
+internal fun AppText(text: String, role: TextRole, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    val spoken = if (role == TextRole.Heading || role == TextRole.Title) modifier.semantics { heading() } else modifier
     Text(text, spoken, style = styleOf(role), maxLines = maxLines)
 }
 

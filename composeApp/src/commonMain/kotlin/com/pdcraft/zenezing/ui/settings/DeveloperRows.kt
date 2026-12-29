@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import com.pdcraft.zenezing.domain.festive.PadShapeMode
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.settings.Settings
@@ -50,7 +48,7 @@ internal fun DeveloperRows(
         AppText(
             shown(stringResource(Res.string.settings_developer_title)),
             TextRole.Title,
-            Modifier.padding(horizontal = spacing.medium, vertical = spacing.rowPadding).semantics { heading() },
+            Modifier.padding(horizontal = spacing.medium, vertical = spacing.rowPadding),
         )
         if (theme.padSkin != null) {
             PadShapeRows(

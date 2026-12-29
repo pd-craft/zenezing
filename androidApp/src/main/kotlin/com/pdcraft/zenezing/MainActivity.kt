@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.SoundEffectOnInteraction
 import androidx.lifecycle.lifecycleScope
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
+import com.pdcraft.zenezing.services.assets.api.AssetRead
 import com.pdcraft.zenezing.ui.app.App
 import com.pdcraft.zenezing.ui.app.collectForViews
 import com.pdcraft.zenezing.ui.markers.UiLog
@@ -125,7 +126,7 @@ class MainActivity : ComponentActivity() {
         val named = if (BuildConfig.DEBUG) namedTake(this) else null
         val control =
             DemoControl(window, holder.store.state, holder.store::dispatch, holder.loader, takeName = named?.name ?: DEMO_TAKE_ASSET) {
-                named?.inputStream() ?: assets.open(DEMO_TAKE_ASSET)
+                named?.let { AssetRead.Bytes(it.readBytes()) } ?: holder.assetSource.read(DEMO_TAKE_ASSET)
             }
         // Not again on an Activity re-created with the same intent.
         if (named != null && !isRecreated) {

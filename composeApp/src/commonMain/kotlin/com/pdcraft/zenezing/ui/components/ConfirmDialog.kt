@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 /** A confirm before a destructive change: title and text in their roles, a Primary confirm and a Secondary cancel. */
 @Suppress("LongParameterList") // The texts, two callbacks and two modifiers are the dialog's whole contract.
 @Composable
-fun ConfirmDialog(
+internal fun ConfirmDialog(
     title: String,
     text: String,
     confirmText: String,

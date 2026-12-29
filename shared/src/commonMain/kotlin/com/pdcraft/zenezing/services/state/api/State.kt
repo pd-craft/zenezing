@@ -21,7 +21,7 @@ class State internal constructor(
     val layers: List<Layer>,
     val bank: BankState,
     val settings: Settings,
-    /** Cards shown as tabs in Tab view (strictly independent of On/Off; persisted per preset in wave 6). */
+    /** Cards shown as tabs in Tab view (strictly independent of On/Off; persisted per preset). */
     val visibleFxTabs: Set<FxCardId>,
     /** Global voice-stage pitch settings (Transpose, Octave, Fine tune). */
     val pitch: PitchState = PitchState(),

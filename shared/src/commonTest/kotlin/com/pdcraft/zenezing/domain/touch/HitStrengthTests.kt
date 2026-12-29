@@ -20,6 +20,8 @@ class HitStrengthTests {
 
     private fun layer(strength: Int): Int = HitStrength.layer(strength, defaultStarts)
 
+    private fun fullRange(fraction: Float): Int = HitStrength.forTouch(fraction, HitStrength.MIN, HitStrength.MAX)
+
     // The owner's values (design 2026-12-12): top 5 % plays 127; a 3 × 3 grid; the default layer starts (owner 2026-12-23).
     @Test
     fun configurationHoldsTheOwnerValues() {
@@ -171,17 +173,17 @@ class HitStrengthTests {
 
     // The top 5 % of the pad plays 127, then a straight line down to 1 at the bottom edge.
     @Test
-    fun strengthFromHeightLine() {
+    fun fullRangeLine() {
         val cases = arrayOf(
             0f to 127, 0.05f to 127, 0.06f to 126,
             // middle of the line: 127 − (0.525 − 0.05) / 0.95 · 126 = 64
             0.525f to 64,
             0.99f to 2, 1f to 1,
         )
-        for ((fraction, expected) in cases) assertEquals(expected, HitStrength.strengthFromHeight(fraction), "fraction $fraction")
+        for ((fraction, expected) in cases) assertEquals(expected, fullRange(fraction), "fraction $fraction")
         var previous = HitStrength.MAX
         for (k in 0..1000) {
-            val strength = HitStrength.strengthFromHeight(k / 1000f)
+            val strength = fullRange(k / 1000f)
             assertTrue(strength <= previous && strength >= HitStrength.MIN, "falls at $k")
             previous = strength
         }
@@ -189,9 +191,9 @@ class HitStrengthTests {
 
     // Outside 0..1 the line holds its ends; NaN plays the quietest strength.
     @Test
-    fun strengthFromHeightClamps() {
+    fun fullRangeClamps() {
         val cases = arrayOf(-0.5f to 127, -100f to 127, 1.5f to 1, 100f to 1, Float.NaN to 1)
-        for ((fraction, expected) in cases) assertEquals(expected, HitStrength.strengthFromHeight(fraction), "fraction $fraction")
+        for ((fraction, expected) in cases) assertEquals(expected, fullRange(fraction), "fraction $fraction")
     }
 
     // Height within a pad of side 200 with its top at 100: above the pad counts as its top, below as its bottom.
@@ -206,11 +208,6 @@ class HitStrengthTests {
     // Velocity range: bottom plays minVelocity, top band plays maxVelocity, linear in between; equal bounds give fixed velocity.
     @Test
     fun velocityRangeAndFixedVelocity() {
-        // Full range 1..127 matches strengthFromHeight.
-        assertEquals(127, HitStrength.forTouch(0f, HitStrength.MIN, HitStrength.MAX))
-        assertEquals(64, HitStrength.forTouch(0.525f, HitStrength.MIN, HitStrength.MAX))
-        assertEquals(1, HitStrength.forTouch(1f, HitStrength.MIN, HitStrength.MAX))
-
         // Narrow range 40..100: top band = 100, middle (0.525) = 70, bottom = 40, NaN = 40.
         assertEquals(100, HitStrength.forTouch(0f, 40, 100))
         assertEquals(100, HitStrength.forTouch(PadConfig.TOUCH_TOP, 40, 100))

@@ -9,7 +9,7 @@ private const val NO_PRESENT_NANOS = 0L
 
 // Choreographer times are System.nanoTime() (CLOCK_MONOTONIC), the base of MotionEvent event times. API 33+ adds the frame's expected
 // presentation time (its preferred frame timeline); before it only the frame start is known.
-actual fun nextFrameTimes(listener: FrameTimesListener): NextFrameTimes =
+internal actual fun nextFrameTimes(listener: FrameTimesListener): NextFrameTimes =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) VsyncFrameTimes(listener) else FrameStartTimes(listener)
 
 /** One callback object, posted at most once at a time; posted again from its callback while the listener wants the next frame. */

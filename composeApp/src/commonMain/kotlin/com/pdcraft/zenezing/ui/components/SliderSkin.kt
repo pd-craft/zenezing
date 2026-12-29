@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.pdcraft.zenezing.ui.theme.SliderLook
 
 /** How a slider's bar is drawn under its labels: the fill up to the value line, and the skin's own layers. */
-interface SliderSkin {
+internal interface SliderSkin {
     /** Built once per bar size in `drawWithCache`; [flakeSeed] picks a frost bar's flake pattern (each slider its own). */
     fun CacheDrawScope.prepare(flakeSeed: Int): SliderBarPaint
 
@@ -16,10 +16,10 @@ interface SliderSkin {
 }
 
 /** A skin's cached layers; each skin's own class carries them. */
-interface SliderBarPaint
+internal interface SliderBarPaint
 
 /** The Studio skin: one filled rectangle to the value line. */
-object PlainSliderSkin : SliderSkin {
+internal object PlainSliderSkin : SliderSkin {
     private object NoPaint : SliderBarPaint
 
     override fun CacheDrawScope.prepare(flakeSeed: Int): SliderBarPaint = NoPaint

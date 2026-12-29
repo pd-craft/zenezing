@@ -7,8 +7,8 @@ import kotlin.math.roundToInt
 data class StageImageCrop(val left: Int, val top: Int, val width: Int, val height: Int)
 
 /**
- * The part of an [imageWidthPx] × [imageHeightPx] image that fills a [viewWidthPx] × [viewHeightPx] Stage at one scale (owner
- * 2026-12-21): the image covers the view, its bottom on the view's bottom (the sky's top is cut first), centred across.
+ * The part of an [imageWidthPx] × [imageHeightPx] image that fills a [viewWidthPx] × [viewHeightPx] Stage at one scale:
+ * the image covers the view, its bottom on the view's bottom (the sky's top is cut first), centred across.
  */
 fun stageImageCrop(imageWidthPx: Int, imageHeightPx: Int, viewWidthPx: Int, viewHeightPx: Int): StageImageCrop {
     val scale = max(viewWidthPx.toFloat() / imageWidthPx, viewHeightPx.toFloat() / imageHeightPx)

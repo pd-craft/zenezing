@@ -37,7 +37,7 @@ import com.pdcraft.zenezing.ui.theme.AppThemeValues
  */
 @Suppress("LongParameterList") // Flat head parts: each optional part is its value and its callback, null when the card lacks it.
 @Composable
-fun CardShell(
+internal fun CardShell(
     title: String,
     sounding: Boolean,
     soundingDescription: String,

@@ -34,7 +34,7 @@ private const val SNOW_SEED = 1225
 private const val SNOW_SLOTS = 96
 
 /** A total of the played hits, read in draw and frame code: the session's (the garland) or since the last celebration (the snow). */
-fun interface HitTotal {
+internal fun interface HitTotal {
     fun total(): Long
 }
 
@@ -121,7 +121,7 @@ private suspend fun lyingStep(field: SnowField, frameNs: MutableLongState, seenN
 // and its draw share the remembered state.
 @Suppress("LongParameterList")
 @Composable
-fun FestiveSnow(
+internal fun FestiveSnow(
     look: StageLook,
     snowRun: () -> Int,
     onSnowEnd: () -> Unit,

@@ -7,7 +7,7 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A pad's Christmas form, one per pitch class in this order from C to B (owner 2026-12-20). */
+/** A pad's Christmas form, one per pitch class in this order from C to B. */
 enum class PadForm { Snowman, Bow, Gingerbread, Candle, Star, Tree, Pinecone, Snowflake, Reindeer, Bell, Heart, House }
 
 /**
@@ -15,13 +15,13 @@ enum class PadForm { Snowman, Bow, Gingerbread, Candle, Star, Tree, Pinecone, Sn
  * angles 2π·i / [RADII] (y down), in parts of the pad's half width (x) and half height (y). A morph blends two outlines radius by
  * radius. Each form's outline is cast once from its art's path ([padFormArt]), which every ray from the centre crosses once; the square
  * is built from convex parts (polygons, circles): a ray's radius chains the parts' ray intervals from the centre outward. Each form is
- * centred in the pad by its outline's bounding box (owner 2026-12-17, P13). Cold path except [morph].
+ * centred in the pad by its outline's bounding box. Cold path except [morph].
  */
 object PadForms {
-    /** Outline samples per form (design: about 72), drawn as short curves through their midpoints (owner 2026-12-17, P18). */
+    /** Outline samples per form (design: about 72), drawn as short curves through their midpoints. */
     const val RADII = 72
 
-    /** A Christmas form spans this part of the pad's width and height (owner 2026-12-17); the square fills the pad. */
+    /** A Christmas form spans this part of the pad's width and height; the square fills the pad. */
     const val FORM_SIZE = 0.7f
 
     // A ray that starts inside a part may touch the next one within this distance and still chain into it.

@@ -11,7 +11,7 @@
 //     engine library (hex, as `readelf -n` shows it); commit = app git commit; sampleRate, burstFrames, bufferFrames
 //     and sharing (exclusive|shared) as the stream read them back (0 and empty before the first open); refreshHz,
 //     width and height of the display in pixels; extras = start extras in force, "key=value;..."; bankId = the bank
-//     whose clips are in the engine (empty before); presetId empty until presets exist.
+//     whose clips are in the engine (empty before); presetId always empty: the trace is not told the Sound.
 //   N1,id,input,pad,valid,status,touch,jniReturn,queuePop,render,frameOffset,sampleRate,voiceFrames
 //     per note, once its first sample is rendered or it is dropped. input = its hit's input key (none = no hit);
 //     valid 1 = played, 0 = dropped; status = NoteStatus key (ok, or why); touch = the event time passed to noteOn;

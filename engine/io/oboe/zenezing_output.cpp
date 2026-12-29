@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "api/zenezing_engine.h"
+#include "core/engine_handle.h"
 #include "dsp/debug_check.h"
 #include "io/oboe/audio_output.h"
 
@@ -18,8 +19,7 @@ extern "C" zenezing_output* zenezing_output_create(zenezing_engine* engine, int3
                  std::strlen(extras) < static_cast<size_t>(ZENEZING_OUTPUT_EXTRAS_CAPACITY);
     ZENEZING_DEBUG_CHECK(valid);
     if (!valid) return nullptr;
-    // zenezing_engine is the Engine itself behind an opaque name (core/zenezing_engine.cpp).
-    zenezing::Engine& target = *reinterpret_cast<zenezing::Engine*>(engine);
+    zenezing::Engine& target = *zenezing::engine_of(engine);
     return std::make_unique<zenezing_output>(zenezing_output{std::make_shared<zenezing::AudioOutput>(
                                                  target, buffer_bursts, performance_hint, avoid_cpu0, extras)})
         .release();

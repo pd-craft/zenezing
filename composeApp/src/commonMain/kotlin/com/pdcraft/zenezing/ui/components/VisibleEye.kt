@@ -13,7 +13,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 
 /** The Visible eye of a Pro item's head: open while [visible] (shown as a Quick tab), crossed out and muted while hidden. */
 @Composable
-fun VisibleEye(visible: Boolean, description: String, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+internal fun VisibleEye(visible: Boolean, description: String, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val theme = AppTheme.values
     Box(
         modifier =

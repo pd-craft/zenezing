@@ -36,16 +36,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** While retired clips wait for their last voice: how often the engine is asked to free the ones it has let go of. */
-const val RETIRE_COLLECT_INTERVAL_MS = 1000L
+internal const val RETIRE_COLLECT_INTERVAL_MS = 1000L
 
 /**
  * The audio sink, the store's effect handler for the engine (main thread): a changed row → one `setParam` per engine target and lane
  * (an effect's on/off is its rows' values, so it follows the store's effect activity); a bank request → a load; a loaded bank → its
  * clips registered, the bank set on the pad layout ([BankApplied], or [BankLoadFailed]), the old bank retired, the Resonator tuned to
- * its notes; a pad layout switch → the bank in the engine remapped over the same clips and the Resonator retuned; an output that came
- * back after the engine refused commands → all of it sent once more.
+ * its notes; a pad layout switch → the bank in the engine remapped over the same clips (the Resonator keeps its tuning); an output
+ * that came back after the engine refused commands → all of it sent once more.
  */
-// After warm-up a row change allocates nothing (StoreAllocationTests): it runs on the note path when NoteSender flushes.
+// After warm-up a row change allocates nothing (SinkAllocationTests): it runs on the note path when NoteSender flushes.
 class AudioSink(
     private val engine: AudioEngine,
     rows: List<ParameterRow>,

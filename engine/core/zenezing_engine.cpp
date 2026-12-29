@@ -4,10 +4,13 @@
 #include <utility>
 
 #include "core/engine.h"
+#include "core/engine_handle.h"
 #include "trace/tracer.h"
 #include "voice/wav_reader.h"
 
-// zenezing_engine is the Engine itself behind an opaque name (no wrapper on the note path); zenezing_clip holds a decoded Clip.
+using zenezing::engine_of;
+
+// A decoded Clip behind its opaque name.
 struct zenezing_clip {
     zenezing::Clip clip;
 };
@@ -19,20 +22,24 @@ struct zenezing_trace {
 
 namespace {
 
-constexpr int32_t kApiVersion = 4;
 // The engine is sized for this rate at create; the output reconfigures it to the stream's own rate at every open, before
 // any render, so nothing derived from this value is ever heard.
 constexpr int32_t kProvisionalSampleRate = 48000;
 
 static_assert(ZENEZING_MAX_PADS == zenezing::kMaxPadCount, "pad slots of the C API");
 static_assert(ZENEZING_BANK_ENTRIES == zenezing::kMaxPadCount * zenezing::kLayerCount, "bank layout size of the C API");
-static_assert(static_cast<int32_t>(zenezing::WavStatus::Ok) == 0, "zenezing_clip_facts.status 0 = decoded");
 
-zenezing::Engine* engine_of(zenezing_engine* engine) noexcept { return reinterpret_cast<zenezing::Engine*>(engine); }
+constexpr bool is_status(zenezing::WavStatus status, int32_t api_status) { return static_cast<int32_t>(status) == api_status; }
+static_assert(is_status(zenezing::WavStatus::Ok, ZENEZING_DECODE_OK) &&
+                  is_status(zenezing::WavStatus::NotWave, ZENEZING_DECODE_NOT_WAVE) &&
+                  is_status(zenezing::WavStatus::UnsupportedFormat, ZENEZING_DECODE_UNSUPPORTED_FORMAT) &&
+                  is_status(zenezing::WavStatus::Truncated, ZENEZING_DECODE_TRUNCATED) &&
+                  is_status(zenezing::WavStatus::Empty, ZENEZING_DECODE_EMPTY) &&
+                  is_status(zenezing::WavStatus::OutOfMemory, ZENEZING_DECODE_OUT_OF_MEMORY) &&
+                  is_status(zenezing::WavStatus::BadTrim, ZENEZING_DECODE_BAD_TRIM),
+              "decode statuses of the C API");
 
 }  // namespace
-
-extern "C" int32_t zenezing_engine_api_version(void) { return kApiVersion; }
 
 extern "C" zenezing_engine* zenezing_engine_create(uint64_t table_fingerprint, int32_t sub_block_frames, bool effects_bypassed) {
     std::unique_ptr<zenezing::Engine> engine =
@@ -84,7 +91,7 @@ extern "C" void zenezing_engine_touch_clips(zenezing_engine* engine) { engine_of
 extern "C" int64_t zenezing_engine_clip_memory_bytes(zenezing_engine* engine) { return engine_of(engine)->clip_memory_bytes(); }
 
 extern "C" int64_t zenezing_engine_dropped_commands(const zenezing_engine* engine) {
-    return reinterpret_cast<const zenezing::Engine*>(engine)->dropped_commands();
+    return engine_of(engine)->dropped_commands();
 }
 
 extern "C" zenezing_clip* zenezing_clip_decode_wav(const uint8_t* bytes, size_t size, int32_t start_trim_frames,

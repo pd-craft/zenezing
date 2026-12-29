@@ -22,7 +22,7 @@ private const val REGULAR_HEX_SHOULDER = 0.5f
  * lines from its centre.
  */
 @Suppress("LongParameterList") // Flat arrays and scalars: the per-hit reads allocate nothing.
-class PadLayout internal constructor(
+internal class PadLayout internal constructor(
     val width: Float,
     val height: Float,
     val padWidth: Float,
@@ -51,7 +51,7 @@ class PadLayout internal constructor(
  * 3 × 3 pad is at most [maxPadSide], split into rows × columns cells. Hexagonal ones fill the whole canvas with a honeycomb whose
  * hexagons are the cells the hit test gives its centres (nearest centre wins), so what is drawn is what plays.
  */
-fun padLayout(
+internal fun padLayout(
     width: Float,
     height: Float,
     gap: Float,
@@ -127,7 +127,7 @@ private fun hexLayout(width: Float, height: Float, gap: Float, mode: PadLayoutMo
  * Formats the `ZENEZING ui: grid` diagnostic line for [layout] placed at ([screenX], [screenY]); `side` is the pad's smaller dimension (the
  * square pad's side on the 3 × 3 grid, the layout the take tools read).
  */
-fun gridMarker(screenX: Float, screenY: Float, layout: PadLayout): String =
+internal fun gridMarker(screenX: Float, screenY: Float, layout: PadLayout): String =
     buildString {
         append("ZENEZING ui: grid x=").append(screenX).append(" y=").append(screenY)
         append(" w=").append(layout.width).append(" h=").append(layout.height)

@@ -47,7 +47,7 @@ import org.jetbrains.compose.resources.stringResource
  * the pads are another layout than the song's, and the page says what to choose).
  */
 @Composable
-fun HelpScreen(
+internal fun HelpScreen(
     onBack: () -> Unit,
     onPlayDemo: (() -> Unit)?,
     uiLog: UiLog?,
@@ -99,7 +99,7 @@ fun HelpScreen(
 }
 
 /** The help page's topics in reading order. */
-enum class HelpTopic(val title: StringResource, val body: StringResource) {
+internal enum class HelpTopic(val title: StringResource, val body: StringResource) {
     Playing(Res.string.help_playing_title, Res.string.help_playing_body),
     Slides(Res.string.help_slides_title, Res.string.help_slides_body),
     Sounds(Res.string.help_sounds_title, Res.string.help_sounds_body),

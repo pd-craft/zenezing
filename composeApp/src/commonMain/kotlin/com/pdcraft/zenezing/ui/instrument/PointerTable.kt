@@ -7,7 +7,7 @@ import com.pdcraft.zenezing.domain.touch.PadIndex
  * The fingers down on the pad canvas, keyed by pointer id, each with the pad of its down (a move never changes it); fixed capacity,
  * made once, nothing allocates. A finger beyond the capacity still plays but is not held here. Main thread only.
  */
-class PointerTable(capacity: Int) {
+internal class PointerTable(capacity: Int) {
     private val ids = LongArray(capacity)
     private val pads = IntArray(capacity)
     private val used = BooleanArray(capacity)
@@ -33,7 +33,7 @@ class PointerTable(capacity: Int) {
         return true
     }
 
-    /** The pad [pointerId] went down on, [GridHitTest.NO_HIT] when not held; first reader: wave 7 gestures (the finger that hit a pad). */
+    /** The pad [pointerId] went down on, [GridHitTest.NO_HIT] when not held; read by the gestures (the finger that hit a pad). */
     fun padOf(pointerId: Long): PadIndex {
         val i = slotOf(pointerId)
         return if (i < 0) GridHitTest.NO_HIT else PadIndex(pads[i])

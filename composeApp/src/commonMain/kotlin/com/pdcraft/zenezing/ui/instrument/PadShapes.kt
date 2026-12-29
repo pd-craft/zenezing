@@ -36,7 +36,7 @@ internal class PadShapes(
     private val halfWidth = layout.padWidth / 2f
     private val halfHeight = layout.padHeight / 2f
 
-    // A form keeps its proportions: it fills the largest square inside the pad (the 15-pad bars stretched it, owner 2026-12-18).
+    // A form keeps its proportions: it fills the largest square inside the pad (the 15-pad bars stretched it).
     private val formHalf = minOf(halfWidth, halfHeight)
     private val squareRadii = PadForms.roundedSquare(if (formHalf > 0f) cornerPx / formHalf else 0f)
     private val formRadii =
@@ -92,7 +92,7 @@ internal class PadShapes(
 /**
  * Writes the outline [radii] ([PadForms] angles, in parts of the half sides) of a pad centred on ([centreX], [centreY]) into [path],
  * rewound first: short curves through the samples' midpoints, so the sampled corners round a little (straight lines at 48 samples
- * looked angular, owner 2026-12-17, P18). Allocates nothing.
+ * looked angular). Allocates nothing.
  */
 @Suppress("LongParameterList") // Flat primitives: called per frame for a springing pad.
 internal fun writeOutline(path: Path, radii: FloatArray, centreX: Float, centreY: Float, halfWidth: Float, halfHeight: Float) {

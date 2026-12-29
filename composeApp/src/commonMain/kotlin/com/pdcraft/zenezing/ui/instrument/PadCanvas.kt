@@ -64,12 +64,12 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 import kotlinx.coroutines.flow.first
 
 /** Fingers the pointer table holds; a finger beyond them still plays its pad. */
-const val POINTER_SLOTS = 10
+internal const val POINTER_SLOTS = 10
 
 /** The flash progress of a pad at rest (0 = just hit). */
 private const val FLASH_DONE = 1f
 
-// Magic trail dots at once (owner 2026-12-18): a slide of 300 dp per second spawns some 40 in their 2.1 s at the default theme's
+// Magic trail dots at once: a slide of 300 dp per second spawns some 40 in their 2.1 s at the default theme's
 // spacing; a full ring drops the oldest.
 private const val MAGIC_TRAIL_DOTS = 40
 
@@ -83,7 +83,7 @@ private const val ROOT_GLOW_BANDS = 6
  * Primitive-returning provider for the packed velocity range and layer starts ([HitStrength.packVelocityRange] `or`
  * [HitStrength.packLayerStarts]) on the note hot path: one read per hit, no `() -> Int` boxing.
  */
-fun interface VelocityRangeProvider {
+internal fun interface VelocityRangeProvider {
     fun packedRange(): Int
 }
 
@@ -94,14 +94,14 @@ private val FULL_VELOCITY_RANGE =
     }
 
 /** Primitive-returning provider for the Input Volume's packed dB ends ([HitStrength.packDbRange]) on the note hot path (no boxing). */
-fun interface VolumeRangeProvider {
+internal fun interface VolumeRangeProvider {
     fun packedDb(): Int
 }
 
 private val DEFAULT_VOLUME_RANGE = VolumeRangeProvider { ParameterCatalogue.defaultHitVolumeDb }
 
 /** A new finger down on a pad; called on the note path, so every parameter is primitive (no boxing) and the implementation is made once. */
-fun interface PadDownListener {
+internal fun interface PadDownListener {
     /**
      * [pad] hit with [strength] (1–127, from the touch's [heightFraction] within the pad: 0 = top, 1 = bottom), giving [layer] and
      * [gain]; [eventTimeNanos] = the touch's event time. Returns whether a note played (false while no bank is ready): only a played hit
@@ -112,7 +112,7 @@ fun interface PadDownListener {
 }
 
 /** The pad canvas's slide events; every position is in dp within the canvas. Main thread, outside the note path's hot zone. */
-interface GestureListener {
+internal interface GestureListener {
     /** A finger hit a pad (after its note): it becomes the gesture finger when none is live (the store decides). */
     fun onGestureStart(pointerId: Long, xDp: Float, yDp: Float)
 
@@ -124,7 +124,7 @@ interface GestureListener {
 }
 
 /** The live gesture as the canvas routes and draws it: its finger, hit point (dp) and lanes (−1..1, X + right, Y + up). */
-data class GestureView(val pointerId: Long, val hitXDp: Float, val hitYDp: Float, val x: Float, val y: Float)
+internal data class GestureView(val pointerId: Long, val hitXDp: Float, val hitYDp: Float, val x: Float, val y: Float)
 
 /** No gesture listener: the canvas only plays. */
 private object NoGestures : GestureListener {
@@ -138,7 +138,7 @@ private object NoGestures : GestureListener {
 private val NO_GESTURE: () -> GestureView? = { null }
 
 /** Hits per pad so far and since the last celebration, read in draw and after a played hit (the screen root's view of the hit counter). */
-interface PadHitCounts {
+internal interface PadHitCounts {
     fun count(pad: PadIndex): Int
 
     fun sinceCelebration(pad: PadIndex): Int
@@ -167,7 +167,7 @@ private object NoHitCounts : PadHitCounts {
 // Hot-path pointerInput and drawWithCache kept inline with flat continue guards to avoid allocations and deep nesting; the parameters
 // are the canvas's slot values from the screen root.
 @Composable
-fun PadCanvas(
+internal fun PadCanvas(
     onPadDown: PadDownListener,
     traceFlash: FlashFrameWriter?,
     uiLog: UiLog?,
@@ -469,7 +469,7 @@ fun PadCanvas(
                         val progress = elapsedMs / flashMs
                         if (progress >= FLASH_DONE) continue
                         val bit = 1L shl pad
-                        // No ring on a moving outline: a new shape every step, it stuttered on fast hits (owner 2026-12-17, P18).
+                        // No ring on a moving outline: a new shape every step, it stuttered on fast hits.
                         if (movingPads and bit == 0L) {
                             val scale = 1f + ringSpread * flashStrength[pad] / HitStrength.MAX * progress
                             val outline = shapes?.outline(pad, moving = false, held = heldPads and bit != 0L) ?: outlines[pad]
@@ -606,7 +606,7 @@ private fun Density.rootGlow(geometry: AppPadGeometry): RootGlow {
     )
 }
 
-// A C pad's glory in its rim colour, as far out from the rim as in (owner 2026-12-18: a light growing weaker, not bands).
+// A C pad's glory in its rim colour, as far out from the rim as in (a light growing weaker, not bands).
 private fun DrawScope.drawRootGlow(outline: Path, color: Color, glow: RootGlow) {
     for (band in glow.bands.indices) drawPath(outline, color, alpha = glow.alphas[band], style = glow.bands[band])
 }

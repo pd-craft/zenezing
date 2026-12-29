@@ -125,7 +125,7 @@ object ParameterCatalogue {
             key = "master.volume", default = 2f, min = -70f, max = 10f, unit = Db, curve = Linear, scope = Master, effect = Output,
             main = true, saved = RowSaved.Sound, modulatable = true,
         ),
-        // Resonator: only Amount switches it. Out of the MVP (owner 2026-12-17, inaudible on real samples): no card, and never
+        // Resonator: only Amount switches it. Out of the MVP (inaudible on real samples): no card, and never
         // saved (back to its default Off on every preset load).
         ParameterRow(
             key = "resonator.amount", default = 0f, min = 0f, max = 100f, unit = Percent, curve = Linear, scope = Master,
@@ -237,7 +237,7 @@ object ParameterCatalogue {
             main = false, saved = RowSaved.Sound, modulatable = false, offAtMax = true,
         ),
         // Pad Buses: how many pad buses (each its own Filter and Distortion) the pads share; a preset's sound choice. Default one bus:
-        // the least audio thread time (owner 2026-12-17, wave 8 P15).
+        // the least audio thread time.
         ParameterRow(
             key = "input.pad_buses", default = 0f, min = 0f, max = 2f, unit = Choice, curve = Linear, scope = Master, effect = Input,
             main = false, saved = RowSaved.Sound, modulatable = false, choices = PadBuses.entries,

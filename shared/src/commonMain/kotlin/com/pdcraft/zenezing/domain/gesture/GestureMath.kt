@@ -1,11 +1,12 @@
 package com.pdcraft.zenezing.domain.gesture
 
+import com.pdcraft.zenezing.domain.time.millisToNanos
 import kotlin.math.abs
 import kotlin.math.max
 
 /** The slide's pure maths: travel from the hit point, slot values, glide back. Start values, tuned on the phone. */
 object GestureMath {
-    /** Dead zone around the hit point; a start guess (about 2.5 mm), set from the B1 drift measurement. */
+    /** Dead zone around the hit point; a start guess (about 2.5 mm) until a measured finger drift sets it. */
     const val ZONE_DP = 16f
 
     /** The dead width grows by this times the offset on the other axis (tan 20°), so a curved slide keeps to one axis. */
@@ -21,7 +22,7 @@ object GestureMath {
 
     const val PITCH_BEND_MAX_SEMITONES = 12f
 
-    /** A start value; wave 20 sets the factory default. */
+    /** A start value. */
     const val PITCH_BEND_DEFAULT_SEMITONES = 2f
 
     const val MACRO_AMOUNT_DEFAULT_PERCENT = 100f
@@ -30,8 +31,6 @@ object GestureMath {
 
     /** The most a lane moves either way. */
     const val FULL_TRAVEL = 1f
-
-    private const val NS_PER_MS = 1_000_000L
 
     /**
      * Signed travel 0..1 along one axis from the signed offset [along] (dp, from the hit point) and the offset [across] on the other
@@ -48,7 +47,7 @@ object GestureMath {
 
     /** A glide back from [from] after [elapsedNs] of [durationMs]: linear, exactly 0 at the end. */
     fun glide(from: Float, elapsedNs: Long, durationMs: Int): Float {
-        val durationNs = durationMs * NS_PER_MS
+        val durationNs = millisToNanos(durationMs.toLong())
         return when {
             elapsedNs >= durationNs -> 0f
             elapsedNs <= 0L -> from

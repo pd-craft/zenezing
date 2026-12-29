@@ -28,8 +28,8 @@ private sealed interface StageImageLoad {
  * [stageImageCrop] places it) when [images] carries it; the shell decodes it once per choice and size, off the main thread.
  */
 @Composable
-fun StagePicture(look: StageLook, background: StageBackground, images: StageImages?, modifier: Modifier = Modifier) {
-    if (images == null || background !in images.available) {
+internal fun StagePicture(look: StageLook, background: StageBackground, images: StageImages, modifier: Modifier = Modifier) {
+    if (background !in images.available) {
         StageBackdrop(look, modifier)
     } else {
         BoxWithConstraints(modifier.fillMaxSize()) {

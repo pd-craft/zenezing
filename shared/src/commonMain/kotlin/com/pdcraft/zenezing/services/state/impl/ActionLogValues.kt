@@ -59,7 +59,7 @@ import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.StateImported
 import com.pdcraft.zenezing.services.state.api.isEffectOn
 
-/** What the action log shows as old and new: the row's base, the effect's activity as 1 or 0, or the number of open layers. */
+/** What the action log shows as old and new: the number in [state] that [action] is about, NaN when there is none. */
 @Suppress("CyclomaticComplexMethod") // Exhaustive dispatch over sealed Action subtypes.
 internal fun loggedValue(state: State, action: Action): Float =
     when (action) {
@@ -134,20 +134,4 @@ internal fun requestedValue(action: Action): Float =
         -> Float.NaN
         is SetMacro -> action.position
         is SetMacroStrength -> action.percent
-    }
-
-/** What a refusal is reported once per: each action [reduce] can reject, and the others together (a state type refused their value). */
-internal enum class RefusalKind { Parameter, Macro, MacroStrength, GestureStart, GestureMove, Hit, Load, Other }
-
-@Suppress("ElseCaseInsteadOfExhaustiveWhen") // An action reduce never rejects has no kind of its own.
-internal fun refusalKind(action: Action): RefusalKind =
-    when (action) {
-        is SetParameter -> RefusalKind.Parameter
-        is SetMacro -> RefusalKind.Macro
-        is SetMacroStrength -> RefusalKind.MacroStrength
-        is GestureStarted -> RefusalKind.GestureStart
-        is GestureMoved -> RefusalKind.GestureMove
-        is PadHit -> RefusalKind.Hit
-        is SettingsLoaded, is StateImported -> RefusalKind.Load
-        else -> RefusalKind.Other
     }

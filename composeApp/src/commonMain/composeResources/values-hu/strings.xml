@@ -16,6 +16,7 @@
     <string name="bank_cello">Cselló</string>
     <string name="bank_trombone">Régi harsona</string>
     <string name="bank_kit_fun">Vicces</string>
+    <string name="bank_unknown">Ismeretlen hangszer</string>
     <string name="preset_default_name">Hangzás %1$s</string>
     <string name="fx_pitch_title">Hangolás</string>
     <string name="fx_delay_title">Visszhang</string>
@@ -23,7 +24,6 @@
     <string name="fx_shimmer_title">Shimmer</string>
     <string name="fx_filter_title">Szűrő</string>
     <string name="fx_distortion_title">Torzító</string>
-    <string name="fx_resonator_title">Rezonátor</string>
     <string name="fx_chorus_title">Chorus</string>
     <string name="fx_lo_fi_title">Lo-Fi</string>
     <string name="fx_input_eq_title">Bemeneti EQ</string>
@@ -40,7 +40,6 @@
     <string name="fx_delay_hint">Minden hangot megismétel, egyre halkuló visszhangként.</string>
     <string name="fx_chorus_hint">Enyhén elhangolt másolatokkal teszi teltebbé a hangot.</string>
     <string name="fx_shimmer_hint">Egyre magasabb oktávokat ad a zengéshez, amíg a zengető be van kapcsolva.</string>
-    <string name="fx_resonator_hint">Együtt rezgő húrok, a kilenc pad hangjára hangolva.</string>
     <string name="fx_reverb_hint">Mintha szobában, teremben vagy barlangban játszanál, vagy a zengés sosem halna el.</string>
     <string name="fx_output_eq_hint">A teljes hang színét állítja, a zengető után.</string>
     <string name="fx_compressor_hint">Közelebb hozza egymáshoz a halk és a hangos hangokat, és magától pótolja a hangerőt.</string>

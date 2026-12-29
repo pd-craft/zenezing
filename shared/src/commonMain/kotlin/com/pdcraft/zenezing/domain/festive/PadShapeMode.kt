@@ -17,7 +17,7 @@ enum class PadShapeMode(override val wireKey: String) : WireKeyed {
     /** The pad's outline springs into its form on a hit and back. */
     Pop("pop"),
 
-    /** The pad's resting outline turns into its form at its tenth hit since the last celebration, until the next one. */
+    /** The pad's resting outline turns into its form at the hit Settings.formHits since the last celebration, until the next one. */
     ByHits("by_hits"),
 
     /** [ByHits]'s outline with a glow by the hits: per hit, then a steady light rising until the form (PadShapeStyle). */
@@ -36,7 +36,7 @@ enum class PadShapeMode(override val wireKey: String) : WireKeyed {
         }
 
     companion object {
-        /** The mode a fresh install and a missing or unknown stored value get (owner 2026-12-17, P11 phone test). */
+        /** The mode a fresh install and a missing or unknown stored value get. */
         val DEFAULT = GlowByHits
     }
 }

@@ -66,7 +66,7 @@ private fun harmonic(lowest: Int, column: Int, fromBottom: Int): Int = lowest + 
 
 /**
  * Each pad's note on [layout] for [bank] before pitch: [NO_MIDI] for an unpitched bank, else the layout's notes, a 9-pad bank on the
- * 3 × 3 grid included (owner 2026-12-18, wave 8 P28: the grid is melodic, C4 the first pad of the middle row).
+ * 3 × 3 grid included (the grid is melodic, C4 the first pad of the middle row).
  */
 fun padNotes(bank: BankDefinition, layout: PadLayoutMode): List<Int> =
     if (bank.pitched) layoutNotes(layout) else List(layout.padCount) { NO_MIDI }

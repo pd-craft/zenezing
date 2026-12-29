@@ -7,6 +7,7 @@ import com.pdcraft.zenezing.domain.gesture.GestureSlots
 import com.pdcraft.zenezing.domain.gesture.MacroPositions
 import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.pitch.PitchState
+import kotlin.jvm.JvmInline
 
 /** Stable unique identifier for a preset document. */
 @JvmInline

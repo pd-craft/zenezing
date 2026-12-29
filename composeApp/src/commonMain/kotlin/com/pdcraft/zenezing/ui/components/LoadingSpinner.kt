@@ -14,7 +14,11 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  * default); [description] is its spoken text.
  */
 @Composable
-fun LoadingSpinner(description: String, modifier: Modifier = Modifier, tint: Color = AppTheme.values.controls.secondaryButton.content) {
+internal fun LoadingSpinner(
+    description: String,
+    modifier: Modifier = Modifier,
+    tint: Color = AppTheme.values.controls.secondaryButton.content,
+) {
     val sizes = AppTheme.values.sizes
     CircularProgressIndicator(
         modifier = modifier.size(sizes.loadingSpinner).semantics { contentDescription = description },

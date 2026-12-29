@@ -7,6 +7,7 @@ import com.pdcraft.zenezing.domain.demo.DemoLayout
 import com.pdcraft.zenezing.domain.demo.DemoTakeResult
 import com.pdcraft.zenezing.domain.demo.demoTouches
 import com.pdcraft.zenezing.domain.demo.parseDemoTake
+import com.pdcraft.zenezing.services.assets.api.AssetRead
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.DemoCause
 import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
@@ -15,7 +16,6 @@ import com.pdcraft.zenezing.services.state.api.demoDue
 import com.pdcraft.zenezing.services.state.api.demoOffered
 import com.pdcraft.zenezing.services.state.api.hitsPlay
 import java.io.IOException
-import java.io.InputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +47,7 @@ internal fun demoPhase(state: State): DemoPhase =
 
 /**
  * Plays the demo song on [window] while `State.demoPlaying` is on, and asks for its first start. Every start and stop goes to
- * [dispatch]; what must end at once (a real touch, the app left, the pads moved) lifts the demo's fingers first. [openTake] opens the
+ * [dispatch]; what must end at once (a real touch, the app left, the pads moved) lifts the demo's fingers first. [readFile] reads the
  * take's file on [loader]; [takeName] names it in the log. Main thread only.
  */
 internal class DemoControl(
@@ -56,7 +56,7 @@ internal class DemoControl(
     private val dispatch: (Action) -> Unit,
     private val loader: CoroutineDispatcher,
     private val takeName: String,
-    private val openTake: () -> InputStream,
+    private val readFile: () -> AssetRead,
 ) {
     private val player = DemoPlayer(window)
 
@@ -157,9 +157,19 @@ internal class DemoControl(
     private suspend fun readTake(): DemoTakeResult =
         withContext(loader) {
             try {
-                val result = openTake().use { parseDemoTake(it.readBytes().decodeToString()) }
-                if (result is DemoTakeResult.Refused) Log.w(EngineHolder.TAG, "ZENEZING demo: take refused: $takeName")
-                result
+                when (val file = readFile()) {
+                    is AssetRead.Bytes -> {
+                        val result = parseDemoTake(file.bytes.decodeToString())
+                        if (result is DemoTakeResult.Refused) Log.w(EngineHolder.TAG, "ZENEZING demo: take refused: $takeName")
+                        result
+                    }
+                    AssetRead.Missing -> {
+                        Log.w(EngineHolder.TAG, "ZENEZING demo: take not read: $takeName: missing")
+                        DemoTakeResult.Refused
+                    }
+                    // The source has logged why.
+                    AssetRead.Unreadable -> DemoTakeResult.Refused
+                }
             } catch (e: IOException) {
                 Log.w(EngineHolder.TAG, "ZENEZING demo: take not read: $takeName: $e")
                 DemoTakeResult.Refused

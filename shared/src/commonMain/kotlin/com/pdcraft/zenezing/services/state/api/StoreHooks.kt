@@ -29,8 +29,8 @@ fun interface ResultReleaser {
 
 /**
  * Told of a failure the store caught, a programmer error: a subscriber or a background result that threw, or an action it refused (once
- * per kind; in a debug build `dispatch` throws that one itself). The store goes on when this returns (release builds log it); a debug
- * build crashes on it. Main thread, also on the note path.
+ * per action type; in a debug build `dispatch` throws that one itself). The store goes on when this returns (release builds log it); a
+ * debug build crashes on it. Main thread, also on the note path.
  */
 fun interface StoreFailureHandler {
     fun onFailure(failure: Exception)

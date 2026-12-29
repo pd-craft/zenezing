@@ -18,7 +18,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  */
 @Composable
 @ReadOnlyComposable
-fun Modifier.verticalScrollbar(scrollState: ScrollState): Modifier {
+internal fun Modifier.verticalScrollbar(scrollState: ScrollState): Modifier {
     val theme = AppTheme.values
     val thumbColor = theme.colors.scrollbarThumb
     val trackColor = theme.colors.scrollbarTrack

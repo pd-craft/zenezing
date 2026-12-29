@@ -78,7 +78,7 @@ private const val TARGET_COLUMNS = 3
  */
 @Suppress("LongParameterList") // The section's two settings (directions, strengths), each with its callback, plus the catalogue rows.
 @Composable
-fun GesturesSection(
+internal fun GesturesSection(
     slots: GestureSlots,
     onSetSlot: (GestureDirection, GestureSlot) -> Unit,
     strengths: MacroStrengths,

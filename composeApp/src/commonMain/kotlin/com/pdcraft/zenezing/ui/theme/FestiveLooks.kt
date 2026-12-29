@@ -5,14 +5,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 
 // A festive gradient's lower end keeps this share of its base colour's channels: one computed shade for every knit face and the frost
-// fill (owner 2026-12-21, third round), close to the hand-picked lower ends it replaced, which kept 0.61 to 0.77.
+// fill, close to the hand-picked lower ends it replaced, which kept 0.61 to 0.77.
 private const val FESTIVE_SHADE_SHARE = 0.7f
 
 // A theme's festive slots: a Studio theme leaves each null and nothing of it is drawn; Christmas fills them. Draw code reads the slot
 // and draws what it holds, never the theme's name.
 
 /** The darker lower end of a festive gradient whose top is [base]: its sRGB channels at [FESTIVE_SHADE_SHARE], its alpha kept. */
-fun festiveShade(base: Color): Color =
+internal fun festiveShade(base: Color): Color =
     Color(
         red = base.red * FESTIVE_SHADE_SHARE,
         green = base.green * FESTIVE_SHADE_SHARE,
@@ -31,7 +31,7 @@ class PadSkinLook(
     /** By pitch class, C first; an unpitched pad takes a natural's by its place. */
     val skins: List<PadSkin>,
     val rim: Color,
-    /** A C pad's rim (with the heavier root rim width). */
+    /** A C pad's rim colour; the C's mark is its glow ([AppPadStyle.rootGlowReach]), so the root never relies on colour alone. */
     val rootRim: Color,
     /** The face glows from a centre at [faceCentreY] out to its face colour at [faceStop] of the way to the farthest corner. */
     val faceCentreY: Float,

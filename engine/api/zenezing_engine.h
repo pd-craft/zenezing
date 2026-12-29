@@ -6,25 +6,31 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Playable pad slots of a bank layout (engine/core/engine.h kMaxPadCount; checked in engine/core/zenezing_engine.cpp); the pad
-// DSP buses are fewer.
-// Entries of a bank layout: pads × layers, index pad * layers + layer (engine/core/engine.h BankLayout; checked in
-// engine/core/zenezing_engine.cpp).
-// Longest extras text of zenezing_output_create, the terminating zero included.
-// Longest text the trace takes (commit, device, OS, extras, bank id, screen key), the terminating zero included.
-#ifdef __cplusplus
-constexpr int32_t ZENEZING_MAX_PADS = 36;
-constexpr int32_t ZENEZING_BANK_ENTRIES = 108;
-constexpr int32_t ZENEZING_OUTPUT_EXTRAS_CAPACITY = 128;
-constexpr int32_t ZENEZING_TRACE_TEXT_CAPACITY = 128;
-#else
-enum {
+enum {  // NOLINT(cppcoreguidelines-use-enum-class): C has no scoped enum
+    // Playable pad slots of a bank layout (engine/core/engine.h kMaxPadCount; checked in engine/core/zenezing_engine.cpp); the
+    // pad DSP buses are fewer.
     ZENEZING_MAX_PADS = 36,
+    // Entries of a bank layout: pads × layers, index pad * layers + layer (engine/core/engine.h BankLayout; checked in
+    // engine/core/zenezing_engine.cpp).
     ZENEZING_BANK_ENTRIES = 108,
+    // Longest extras text of zenezing_output_create, the terminating zero included.
     ZENEZING_OUTPUT_EXTRAS_CAPACITY = 128,
+    // Longest text the trace takes (commit, device, OS, extras, bank id, screen key), the terminating zero included.
     ZENEZING_TRACE_TEXT_CAPACITY = 128,
 };
-#endif
+
+// zenezing_clip_facts.status. The app's ClipDecodeStatus (EngineClips.kt) lists the failures in this order, from 1 without a
+// gap; the engine's own WavStatus is checked against these numbers in engine/core/zenezing_engine.cpp.
+enum {  // NOLINT(cppcoreguidelines-use-enum-class): C has no scoped enum
+    ZENEZING_DECODE_OK = 0,
+    ZENEZING_DECODE_NOT_WAVE = 1,
+    ZENEZING_DECODE_UNSUPPORTED_FORMAT = 2,
+    ZENEZING_DECODE_TRUNCATED = 3,
+    ZENEZING_DECODE_EMPTY = 4,
+    ZENEZING_DECODE_OUT_OF_MEMORY = 5,
+    // A trim is negative, or the two leave no frame.
+    ZENEZING_DECODE_BAD_TRIM = 6,
+};
 
 #ifdef __cplusplus
 extern "C" {
@@ -39,12 +45,9 @@ typedef struct zenezing_output zenezing_output;
 // The latency trace over one engine (debug and measure builds).
 typedef struct zenezing_trace zenezing_trace;
 
-// Version of this API; raised on every incompatible change.
-int32_t zenezing_engine_api_version(void);
-
 // Not real-time. NULL when `table_fingerprint` is not the engine's parameter table (a debug build stops there).
 zenezing_engine* zenezing_engine_create(uint64_t table_fingerprint, int32_t sub_block_frames, bool effects_bypassed);
-// Not real-time; only after the output over it is destroyed. Frees every clip it holds.
+// Not real-time; only after the output and then the trace over it are destroyed. Frees every clip it holds.
 void zenezing_engine_destroy(zenezing_engine* engine);
 
 // Main thread only (the one producer). false = nothing queued (bad input, or a full queue, which the engine counts).
@@ -56,8 +59,12 @@ bool zenezing_engine_all_notes_off(zenezing_engine* engine);
 // ZENEZING_BANK_ENTRIES. Applied as one.
 bool zenezing_engine_set_bank(zenezing_engine* engine, const int32_t* clips, const float* gains, const int32_t* shifts,
                               int32_t count);
-// Takes `clip` in every case; its handle, or -1 when the clip table is full (the clip is freed).
+// Takes `clip` in every case; its handle, or -1 when the clip is NULL or invalid, or the clip table or its queue to the audio
+// thread is full (the clip is freed).
 int32_t zenezing_engine_register_clip(zenezing_engine* engine, zenezing_clip* clip);
+// Main thread only. A zenezing_engine_set_bank that stops naming the clip comes first: a layer keeps the handle, and the next
+// clip given that number would play on it. Once its last voice has ended, zenezing_engine_collect_retired frees the clip.
+// false = not registered, already retiring, or a full queue.
 bool zenezing_engine_retire_clip(zenezing_engine* engine, int32_t handle);
 // Frees the clips the audio thread has let go of; returns how many.
 int32_t zenezing_engine_collect_retired(zenezing_engine* engine);
@@ -68,8 +75,7 @@ int64_t zenezing_engine_clip_memory_bytes(zenezing_engine* engine);
 // Main thread only: commands a full queue refused, cumulative since create (a bank layout counts ZENEZING_BANK_ENTRIES).
 int64_t zenezing_engine_dropped_commands(const zenezing_engine* engine);
 
-// What a decode found; status 0 = decoded, else the engine's WavStatus (engine/voice/wav_reader.h). `frames`: the file's,
-// before the trims.
+// What a decode found; `status`: a ZENEZING_DECODE_ value. `frames`: the file's, before the trims.
 typedef struct zenezing_clip_facts {
     int32_t status, frames, channels, sample_rate, bits;
 } zenezing_clip_facts;
@@ -87,12 +93,14 @@ void zenezing_clip_free(zenezing_clip* clip);
 zenezing_output* zenezing_output_create(zenezing_engine* engine, int32_t buffer_bursts, bool performance_hint, bool avoid_cpu0,
                                         const char* extras);
 // Main thread only. Opens and starts the stream (a no-op when it runs); false when it did not open or start (logged). Every
-// open, a reopen included, drops the notes queued while no stream ran and applies the rest of the queue.
+// open, a reopen included, drops the notes queued while no stream ran and applies the rest of the queue. Waits while a reopen
+// is under way.
 bool zenezing_output_start(zenezing_output* output);
 // Main thread only. For a started output: opens the stream as zenezing_output_start does when its reopen failed; false when it
 // did not open (logged). Never waits: true, and nothing done, while the stream runs or a reopen is under way.
 bool zenezing_output_resume(zenezing_output* output);
 // Main thread only. Stops and closes the stream; clips stay in the engine, voices only until the next start.
+// Waits while a reopen is under way.
 void zenezing_output_stop(zenezing_output* output);
 // Main thread only. Asks again for the audio thread's cores (`avoid_cpu0` above), which the system wipes when the app changes
 // cpusets; a no-op when no stream runs or no cores were chosen.

@@ -32,10 +32,7 @@ class ActionLog(val capacity: Int) {
 
     fun action(i: Int): Action = checkNotNull(actions[slot(i)])
 
-    /**
-     * The row's base (SetParameter), the effect's activity as 1 or 0 (SetEffect), the open layer count (OpenLayer, Back) or the newest
-     * bank request (bank actions) before the action.
-     */
+    /** The number the action is about, as it was before the action ([loggedValue]). */
     fun old(i: Int): Float = olds[slot(i)]
 
     /** As [old], after an applied action; the value the action asked for when rejected. */

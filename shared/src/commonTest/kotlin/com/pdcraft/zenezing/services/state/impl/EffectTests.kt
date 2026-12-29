@@ -5,7 +5,6 @@ import com.pdcraft.zenezing.domain.catalogue.RowSaved
 import com.pdcraft.zenezing.domain.catalogue.RowSwitch
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.SetEffect
-import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.anyAwayFromOff
 import com.pdcraft.zenezing.services.state.api.isEffectOn
 import com.pdcraft.zenezing.domain.catalogue.Effect
@@ -176,21 +175,6 @@ class EffectTests {
         val tone = id("lofi.tone")
         production.switch(Effect.LoFi, on = true)
         assertEquals(listOf(30f, 20f, 60f), listOf(production.base(wobble), production.base(noise), production.base(tone)))
-    }
-
-    // A Preset edit forgets one row alone: On still gives a sounding effect, that row at its first-on value.
-    @Test
-    fun SetEffect_OnAfterARowWasForgottenIsNeverSilent() {
-        val production = testStore(ParameterCatalogue.rows)
-        val wobble = id("lofi.wobble")
-        val noise = id("lofi.noise")
-        val tone = id("lofi.tone")
-        production.set(wobble, 40f)
-        production.switch(Effect.LoFi, on = false)
-        production.dispatch(SetParameter(ParameterId(wobble), 0f, ActionSource.Preset))
-        production.switch(Effect.LoFi, on = true)
-        assertEquals(listOf(30f, 0f, 100f), listOf(production.base(wobble), production.base(noise), production.base(tone)))
-        assertTrue(production.on(Effect.LoFi))
     }
 
     @Test

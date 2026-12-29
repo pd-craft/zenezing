@@ -26,6 +26,7 @@ import com.pdcraft.zenezing.domain.festive.FestiveRules
 import com.pdcraft.zenezing.domain.pitch.NO_MIDI
 import com.pdcraft.zenezing.domain.touch.PadConfig
 import com.pdcraft.zenezing.domain.touch.PadIndex
+import kotlin.reflect.KClass
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +48,7 @@ class Store(
     private val failures: StoreFailureHandler,
     /**
      * Debug builds: every new state is checked ([stateProblems]) before it is published, and a problem or a refused action throws at that
-     * action. Else a refused action leaves the state as it was and is reported once per kind.
+     * action. Else a refused action leaves the state as it was and is reported once per action type.
      */
     private val checksState: Boolean,
 ) {
@@ -86,7 +87,8 @@ class Store(
     private var flushPresets = false
     private var flushing = false
 
-    private val reportedRefusals = HashSet<RefusalKind>()
+    // The action types whose refusal is reported.
+    private val reportedRefusals = ArrayList<KClass<out Action>>()
 
     init {
         readPadNotes(initial)
@@ -136,15 +138,24 @@ class Store(
         }
     }
 
-    // The reducer rejected the action, or a state type refused what it built (cause): the state stays. Reported once per kind, because a
-    // faulty caller may send it on every frame.
+    // The reducer rejected the action, or a state type refused what it built (cause): the state stays. Reported once per action type,
+    // because a faulty caller may send it on every frame.
     private fun refuse(state: State, action: Action, cause: IllegalArgumentException?) {
         val requested = requestedValue(action)
         record(action, old = loggedValue(state, action), new = requested, applied = false)
-        if (!checksState && !reportedRefusals.add(refusalKind(action))) return
+        if (!checksState) {
+            if (isRefusalReported(action)) return
+            reportedRefusals.add(action::class)
+        }
         val failure = IllegalStateException("ZENEZING store: refused ${actionTarget(action, state.rows)} -> $requested", cause)
         if (checksState) throw failure
         failures.onFailure(failure)
+    }
+
+    // Asks the kept classes: `action::class` allocates on every call, and a refused action may come on every frame.
+    private fun isRefusalReported(action: Action): Boolean {
+        for (i in 0 until reportedRefusals.size) if (reportedRefusals[i].isInstance(action)) return true
+        return false
     }
 
     private fun readPadNotes(state: State) {

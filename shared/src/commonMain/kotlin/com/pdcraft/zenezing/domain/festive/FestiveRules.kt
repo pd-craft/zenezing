@@ -76,7 +76,7 @@ object FestiveRules {
 
     const val FLAKE_SWAY_HZ = 0.12f
 
-    /** A falling flake turns this many degrees per second, between the two by its seed, one way or the other (owner 2026-12-17). */
+    /** A falling flake turns this many degrees per second, between the two by its seed, one way or the other. */
     const val FLAKE_TURN_MIN_DEG_S = 5f
 
     const val FLAKE_TURN_MAX_DEG_S = 20f
@@ -86,10 +86,10 @@ object FestiveRules {
 
     const val MOUND_EDGE = 0.3f
 
-    /** A magic trail dot flies apart from the finger's path and fades out over this long (owner 2026-12-18: slower, lasting longer). */
+    /** A magic trail dot flies apart from the finger's path and fades out over this long. */
     const val MAGIC_TRAIL_MS = 2_100
 
-    /** A magic trail dot fades in over this long rather than appear at once (owner 2026-12-18). */
+    /** A magic trail dot fades in over this long rather than appear at once. */
     const val MAGIC_TRAIL_FADE_IN_MS = 200
 
     /** A magic trail dot's opacity at its spawn: a new dot is seen at once. */
@@ -104,7 +104,7 @@ object FestiveRules {
     /** A magic trail dot grows by this many more base radii over its life, slowly at first, on top of its spawn radius. */
     const val MAGIC_TRAIL_GROWTH = 8.75f
 
-    /** A slide leaves trail dots this long, again after the finger stood still [MAGIC_TRAIL_REARM_MS] (owner 2026-12-18). */
+    /** A slide leaves trail dots this long, again after the finger stood still [MAGIC_TRAIL_REARM_MS]. */
     const val MAGIC_TRAIL_BURST_MS = 3_000
     const val MAGIC_TRAIL_REARM_MS = 1_000
 
@@ -249,7 +249,7 @@ object FestiveRules {
 
     /**
      * Magic trail dot [serial]'s distance from its start, in trail reaches, at [progress] 0..1 of its life: eased in, slow off the
-     * line and ever faster to the end (p^2.5), so the fresh trail stays thin like a wand's (owner 2026-12-18, wave 8 P30), to a
+     * line and ever faster to the end (p^2.5), so the fresh trail stays thin like a wand's, to a
      * reach of its own like a sparkle's.
      */
     fun trailDotReach(seed: Int, serial: Int, progress: Float): Float {

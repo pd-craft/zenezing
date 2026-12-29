@@ -29,7 +29,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  */
 // Not Material's icon button: its ripple ignores the theme's pressed role (PressedIndication), which here fills the circle only.
 @Composable
-fun RoundIconButton(
+internal fun RoundIconButton(
     art: ImageVector,
     description: String,
     onClick: () -> Unit,

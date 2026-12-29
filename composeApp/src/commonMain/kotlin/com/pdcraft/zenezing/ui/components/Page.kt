@@ -22,7 +22,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  */
 @Suppress("LongParameterList") // The header's title and action, the action's trace target and style, and the body slot.
 @Composable
-fun Page(
+internal fun Page(
     title: String,
     actionText: String,
     onAction: () -> Unit,

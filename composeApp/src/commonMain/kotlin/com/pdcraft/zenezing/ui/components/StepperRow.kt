@@ -24,11 +24,11 @@ import androidx.compose.ui.text.style.TextAlign
 import com.pdcraft.zenezing.ui.theme.AppTheme
 
 /**
- * Shared discrete stepper row (`-` / formatted value / `+`, `48 dp` targets, `8 dp` gap) used for Pitch Transpose and Octave.
+ * Shared discrete stepper row (`-` / formatted value / `+`, target and gap sizes of `AppSizes`) used for Pitch Transpose and Octave.
  */
 @Suppress("LongParameterList") // Flat UI parameters avoid per-recomposition holder allocations.
 @Composable
-fun StepperRow(
+internal fun StepperRow(
     label: String,
     valueText: String,
     decreaseSymbol: String,

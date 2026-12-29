@@ -24,7 +24,7 @@ import org.jetbrains.compose.resources.stringResource
  * the longest icicles. [onTouchDown] hears a finger's down on it, [onSetPlaying] the tap.
  */
 @Composable
-fun DemoButton(
+internal fun DemoButton(
     playing: Boolean,
     onSetPlaying: (Boolean) -> Unit,
     onTouchDown: (() -> Unit)?,

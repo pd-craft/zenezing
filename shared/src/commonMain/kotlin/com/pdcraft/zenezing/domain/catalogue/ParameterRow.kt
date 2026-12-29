@@ -64,7 +64,7 @@ sealed interface RowSwitch {
 
 /** One sound parameter; data only (labels and hints come from string resources by [key]). */
 data class ParameterRow(
-    /** Persisted name (presets, wave 6): never renamed. */
+    /** Persisted name (state files): never renamed. */
     val key: String,
     val default: Float,
     val min: Float,
@@ -76,7 +76,7 @@ data class ParameterRow(
     /** The card's main row: its value shows in the collapsed card's header. */
     val main: Boolean,
     val saved: RowSaved,
-    /** Takes modulation (gestures, milestone 7). */
+    /** Takes modulation (gestures). */
     val modulatable: Boolean,
     val switch: RowSwitch = RowSwitch.None,
     /** Options of a [ParameterUnit.Choice] row: its enum's entries, one per index from 0; empty for other units. */

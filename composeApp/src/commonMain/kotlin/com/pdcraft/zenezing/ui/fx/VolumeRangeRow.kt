@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 
 /**
  * The Input card's Volume: the rows [minRow] (softest hit) and [maxRow] (hardest hit) as one two-thumb slider in whole dB over the
- * rows' range; a min above the max shows at the max, as it plays.
+ * rows' range; a min above the max shows at the max, as it plays. No preview on release: a card change plays nothing by itself.
  */
 @Suppress("LongParameterList") // Flat row values and callbacks from the card body.
 @Composable
@@ -50,8 +50,6 @@ internal fun VolumeRangeRow(
         maxBound = maxBound,
         minUpperBound = minBound,
         onRangeChange = onRangeChange,
-        // No preview: a card change plays nothing by itself.
-        onReleasePreview = {},
         modifier = Modifier.uiTarget(rememberUiLineWriter(uiLog), "slider.input.volume"),
     )
 }

@@ -32,7 +32,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  */
 @Suppress("LongParameterList") // The chooser contract plus the per-row trace targets and the name kind.
 @Composable
-fun RadioList(
+internal fun RadioList(
     items: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,

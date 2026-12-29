@@ -1,5 +1,7 @@
 package com.pdcraft.zenezing.domain.bank
 
+import kotlin.jvm.JvmInline
+
 /** A sample bank's manifest id (a key: the UI maps it to its name resource). */
 @JvmInline
 value class BankId(val value: String) {

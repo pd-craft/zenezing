@@ -19,6 +19,7 @@ import com.pdcraft.zenezing.ui.markers.rememberUiLineWriter
 import com.pdcraft.zenezing.ui.markers.uiTarget
 import com.pdcraft.zenezing.ui.resources.Res
 import com.pdcraft.zenezing.ui.resources.bank_loading
+import com.pdcraft.zenezing.ui.resources.bank_unknown
 import com.pdcraft.zenezing.ui.resources.favourite_desc
 import com.pdcraft.zenezing.ui.resources.preset_default_name
 import com.pdcraft.zenezing.ui.theme.AppTheme
@@ -31,7 +32,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Suppress("LongParameterList") // Flat favourites slot parameters; shown is the headroom preview hook.
 @Composable
-fun FavouritesRow(
+internal fun FavouritesRow(
     pinnedPresets: List<PresetDocument>,
     activeId: PresetId?,
     onSelect: (PresetId) -> Unit,
@@ -81,12 +82,12 @@ fun FavouritesRow(
 
 /** The display text, in the current UI language, of the name of a Sound that plays [bank]. */
 @Composable
-fun resolvePresetName(name: PresetName, bank: BankId): String =
+internal fun resolvePresetName(name: PresetName, bank: BankId): String =
     when (name) {
         is PresetName.Typed -> name.text
         is PresetName.Default -> stringResource(Res.string.preset_default_name, name.number.toString())
         PresetName.Factory -> {
             val choice = BANK_CHOICES.firstOrNull { it.id == bank }
-            if (choice != null) stringResource(choice.name) else bank.value
+            if (choice != null) stringResource(choice.name) else stringResource(Res.string.bank_unknown)
         }
     }

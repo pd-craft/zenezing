@@ -1,5 +1,5 @@
 // A decoded sample clip and the load-time facts about it: where its sound ends, how long a voice may play it, its
-// memory size and the pitch ratio of a shift. Loader thread; nothing here runs on the audio thread.
+// memory size and the pitch ratio of a shift. Each function names its thread; nothing here runs on the audio thread.
 #pragma once
 
 #include <cstdint>
@@ -22,14 +22,15 @@ struct Clip {
     int32_t end_frames = 0;
 };
 
-// Frames up to and including the last frame with a sample at or above kTrailingSilenceThreshold; at least 1.
+// Loader thread. Frames up to and including the last frame with a sample at or above kTrailingSilenceThreshold; at least 1.
 int32_t audible_frames(const float* samples, int32_t frames, int32_t channels) noexcept;
-// The frame a voice of this clip ends at: its audible end, or kMaxNoteSeconds at the clip's rate if sooner.
+// Loader thread. The frame a voice of this clip ends at: its audible end, or kMaxNoteSeconds at the clip's rate if sooner.
 int32_t voice_end_frames(int32_t audible, int32_t sample_rate) noexcept;
-// Memory of a clip held as float: frames × channels × 4 bytes.
+// Main thread (Engine::clip_memory_bytes). Memory of a clip held as float: frames × channels × 4 bytes.
 int64_t clip_bytes(int32_t frames, int32_t channels) noexcept;
-// Resampling ratio of a shift in whole semitones (equal temperament). The shift itself (sounding minus recorded MIDI
-// note) is the bank loader's; the device rate is folded in by the kernel (clip rate / stream rate).
+// Main thread (Engine::set_bank). Resampling ratio of a shift in whole semitones (equal temperament). The shift itself
+// (sounding minus recorded MIDI note) is the bank loader's; the device rate is folded in by the kernel (clip rate /
+// stream rate).
 float pitch_ratio(int32_t semitones) noexcept [[clang::nonblocking]];
 
 }  // namespace zenezing

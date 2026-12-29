@@ -24,31 +24,25 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceAtLeast
-import androidx.compose.ui.unit.coerceAtMost
-import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.services.state.api.PlayView
 import com.pdcraft.zenezing.ui.instrument.IcicleLine
 import com.pdcraft.zenezing.ui.theme.AppTheme
 
-private const val PHONE_LANDSCAPE_MAX_INSTRUMENT_SHARE = 0.55f
-private const val LARGE_PORTRAIT_MAX_INSTRUMENT_SHARE = 0.55f
-private const val EXPANDED_LANDSCAPE_MAX_INSTRUMENT_SHARE = 0.52f
-
 // Pro is for tuning effects, not for playing: its pads give room to the effect list and stay playable.
 internal const val PRO_INSTRUMENT_SCALE = 0.8f
 
 /** Share of the arrangement's instrument side the pads take in [view]. */
-fun instrumentScale(view: PlayView): Float =
+internal fun instrumentScale(view: PlayView): Float =
     when (view) {
         PlayView.Pro -> PRO_INSTRUMENT_SCALE
         PlayView.Stage, PlayView.Quick -> 1f
     }
 
 /**
- * Adaptive layout shell placing the [header] row, the [viewArea] (the Play view: Stage empty, Quick or Pro), the pads ([instrument]),
+ * Adaptive layout shell placing the [header] row, the [viewArea] (the Play view: Stage, Quick or Pro), the pads ([instrument]),
  * the [favourites] row (null: none pinned) and the [overlay] according to [arrangement]. Reads no store: callers pass state slices and
  * callbacks into the slots. The pads keep their place whatever the view and take [instrumentScale] of the arrangement's instrument side:
  * the view area takes the room above or beside them. In a full-screen view on a small phone ([viewOpen]) the view covers the area
@@ -58,7 +52,7 @@ fun instrumentScale(view: PlayView): Float =
  */
 @Suppress("LongParameterList", "LongMethod") // Slot-based app shell covering all six adaptive window arrangements.
 @Composable
-fun AppScaffold(
+internal fun AppScaffold(
     arrangement: ScreenArrangement,
     safeWidth: Dp,
     safeHeight: Dp,
@@ -75,12 +69,27 @@ fun AppScaffold(
     val theme = AppTheme.values
     val sideMargin = theme.sizes.sideMargin
     val gestureInset = sideGestureInset()
-    val gridMargin = max(sideMargin, gestureInset)
+    val gridMargin = gridMarginDp(sideMargin.value, gestureInset.value).dp
     val spacing = theme.spacing
     val maxGridSide = maxGridSide(theme.pad.maxPadSide, theme.pad.gap)
     val headerHeight = theme.sizes.controlRowWithCaption
     val favouritesHeight = theme.sizes.favouritesRow * (if (favourites != null) 1f else 0f)
     val bottomSlotHeight = theme.sizes.bottomSlotHeight
+    // The pads' side of this arrangement, from the function the arrangement rule uses too (WindowLayout.kt). Tabletop has none:
+    // it fits its pads by weights (TabletopLayout), so it never asks.
+    fun padsSide(): Dp =
+        instrumentSide(
+            arrangement,
+            safeWidthDp = safeWidth.value,
+            safeHeightDp = safeHeight.value,
+            sideMarginDp = sideMargin.value,
+            gestureInsetDp = gestureInset.value,
+            maxGridSideDp = maxGridSide.value,
+            headerDp = headerHeight.value,
+            favouritesHeightDp = favouritesHeight.value,
+            touchTargetDp = theme.sizes.touchTarget.value,
+            instrumentScale = instrumentScale,
+        ).dp
     // The view area under its roof, the top icicle line (Christmas only; Studio composes no line): the view starts at the ledge's lower
     // edge and is clipped there, so no text scrolls over the ledge, the line's icicles hang into the view, and the Stage scene and its
     // snow start at the ledge.
@@ -88,7 +97,7 @@ fun AppScaffold(
         Box(Modifier.fillMaxSize()) {
             val icicles = theme.icicles
             val underRoof =
-                if (icicles == null) Modifier else Modifier.padding(top = spacing.roofGap + icicles.ledgeHeight).clipToBounds()
+                if (icicles == null) Modifier else Modifier.padding(top = theme.roofHeight).clipToBounds()
             Box(Modifier.fillMaxSize().then(underRoof)) { viewArea() }
             if (icicles != null) IcicleLine(icicles, Modifier.align(Alignment.TopCenter).padding(top = spacing.roofGap))
         }
@@ -97,15 +106,8 @@ fun AppScaffold(
     Box(modifier.fillMaxSize()) {
         when (arrangement) {
             ScreenArrangement.PhonePortrait, ScreenArrangement.PhonePortraitFullScreenFx -> {
-                val instrumentSide =
-                    (safeWidth - gridMargin * 2)
-                        .coerceAtMost(maxGridSide)
-                        .coerceAtMost(
-                            (safeHeight - headerHeight - favouritesHeight).coerceAtLeast(theme.sizes.touchTarget),
-                        )
-                        .coerceAtLeast(theme.sizes.touchTarget) * instrumentScale
                 PhonePortraitLayout(
-                    instrumentSide = instrumentSide,
+                    instrumentSide = padsSide(),
                     instrumentScale = instrumentScale,
                     instrumentFullWidth = instrumentFullWidth,
                     gestureInset = gestureInset,
@@ -117,12 +119,8 @@ fun AppScaffold(
                 )
             }
             ScreenArrangement.PhoneLandscape -> {
-                val instrumentSide =
-                    safeHeight
-                        .coerceAtMost(safeWidth * PHONE_LANDSCAPE_MAX_INSTRUMENT_SHARE)
-                        .coerceAtMost(maxGridSide) * instrumentScale
                 PhoneLandscapeLayout(
-                    instrumentSide = instrumentSide,
+                    instrumentSide = padsSide(),
                     sideMargin = sideMargin,
                     gridMargin = gridMargin,
                     paneGap = spacing.small,
@@ -133,12 +131,8 @@ fun AppScaffold(
                 )
             }
             ScreenArrangement.LargePortrait -> {
-                val instrumentSide =
-                    (safeWidth - gridMargin * 2)
-                        .coerceAtMost(safeHeight * LARGE_PORTRAIT_MAX_INSTRUMENT_SHARE)
-                        .coerceAtMost(maxGridSide) * instrumentScale
                 LargePortraitLayout(
-                    instrumentSide = instrumentSide,
+                    instrumentSide = padsSide(),
                     bottomSlotHeight = bottomSlotHeight,
                     header = header,
                     viewArea = middle,
@@ -147,12 +141,8 @@ fun AppScaffold(
                 )
             }
             ScreenArrangement.ExpandedLandscape -> {
-                val instrumentSide =
-                    safeHeight
-                        .coerceAtMost(safeWidth * EXPANDED_LANDSCAPE_MAX_INSTRUMENT_SHARE)
-                        .coerceAtMost(maxGridSide) * instrumentScale
                 ExpandedLandscapeLayout(
-                    instrumentSide = instrumentSide,
+                    instrumentSide = padsSide(),
                     sideMargin = sideMargin,
                     gridMargin = gridMargin,
                     paneGap = spacing.small,
@@ -323,7 +313,7 @@ private fun TabletopLayout(
 // Under gesture navigation the system takes side swipes above the bottom-most 200 dp the pad canvas excludes (Android 10+); Pixel 7,
 // 2026-12-16: 29.7 dp per side, 0 under 3-button navigation. Measured from the safe area, which the app root already pads in.
 @Composable
-private fun sideGestureInset(): Dp {
+internal fun sideGestureInset(): Dp {
     val insets = WindowInsets.systemGestures.exclude(WindowInsets.safeDrawing)
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current

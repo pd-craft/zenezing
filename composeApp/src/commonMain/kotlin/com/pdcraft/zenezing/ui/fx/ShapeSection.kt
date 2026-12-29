@@ -26,7 +26,7 @@ internal fun ShapeSection(macros: MacroPositions, onSetMacro: (Macro, Float) -> 
             val position = macros.of(macro)
             SliderRow(
                 label = shown(keyedText(macroKey(macro))),
-                valueText = shown(stringResource(Res.string.common_unit_percent, strengthAt(position).toInt().toString())),
+                valueText = shown(stringResource(Res.string.common_unit_percent, percentText(position))),
                 position = position,
                 onPositionChange = { onSetMacro(macro, it) },
             )

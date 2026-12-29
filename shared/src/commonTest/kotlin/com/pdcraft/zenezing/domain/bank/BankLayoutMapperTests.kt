@@ -124,8 +124,8 @@ class BankLayoutMapperTests {
         assertEquals(triads, resonatorStrings(tuned))
         val kit = bank(TestBank("kit", pitched = false))
         assertEquals(List(PadConfig.PAD_BUS_COUNT) { NO_MIDI }, resonatorStrings(kit))
-        val hz = resonatorTuningHz(resonatorStrings(kit).toIntArray(), PitchState(transpose = 2))
-        assertEquals(List(PadConfig.PAD_BUS_COUNT) { 0f }, hz.toList())
+        val hz = resonatorStrings(kit).map { resonatorHz(it, PitchState(transpose = 2)) }
+        assertEquals(List(PadConfig.PAD_BUS_COUNT) { 0f }, hz)
         assertEquals(PadConfig.PAD_BUS_COUNT, triads.size)
     }
 }

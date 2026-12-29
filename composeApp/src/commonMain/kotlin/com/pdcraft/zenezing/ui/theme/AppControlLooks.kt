@@ -107,7 +107,7 @@ class AppControlLooks(
     /** An unchosen tile's outline. */
     val tileBorder: BorderStroke,
     val primaryButton: ButtonLook,
-    /** A way back and an unchosen header button: every knit theme's buttons share one knit (owner 2026-12-21: one button style). */
+    /** A way back and an unchosen header button: every knit theme's buttons share one knit. */
     val secondaryButton: ButtonLook,
     val liveMark: LiveMarkLook,
     /** Null: the value line does not glow. */
@@ -138,7 +138,7 @@ internal fun controlLooksFor(
 ): AppControlLooks {
     val border = BorderStroke(sizes.hairlineBorder, colors.cardBorder)
     val chosenBorder = BorderStroke(sizes.hairlineBorder, colors.accent)
-    // A knit face replaces the fill and the outline: it draws its own edge, and chosen it keeps its face (owner 2026-12-21: no recolour).
+    // A knit face replaces the fill and the outline: it draws its own edge, and chosen it keeps its face.
     return AppControlLooks(
         border = border,
         shape = RoundedCornerShape(radii.control),

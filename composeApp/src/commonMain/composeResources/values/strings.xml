@@ -16,6 +16,7 @@
     <string name="bank_cello">Cello Section</string>
     <string name="bank_trombone">Old Trombone</string>
     <string name="bank_kit_fun">Fun Kit</string>
+    <string name="bank_unknown">Unknown instrument</string>
     <string name="preset_default_name">Sound %1$s</string>
     <string name="fx_pitch_title">Pitch</string>
     <string name="fx_delay_title">Delay</string>
@@ -23,7 +24,6 @@
     <string name="fx_shimmer_title">Shimmer</string>
     <string name="fx_filter_title">Filter</string>
     <string name="fx_distortion_title">Distortion</string>
-    <string name="fx_resonator_title">Resonator</string>
     <string name="fx_chorus_title">Chorus</string>
     <string name="fx_lo_fi_title">Lo-Fi</string>
     <string name="fx_input_eq_title">Input EQ</string>
@@ -40,7 +40,6 @@
     <string name="fx_delay_hint">Repeats each note as fading echoes.</string>
     <string name="fx_chorus_hint">Thickens the sound with gently detuned copies.</string>
     <string name="fx_shimmer_hint">Adds rising octaves to the reverb tail while Reverb is on.</string>
-    <string name="fx_resonator_hint">Sympathetic strings tuned to the nine pad notes.</string>
     <string name="fx_reverb_hint">Places the notes in a room, hall, cave, or frozen tail.</string>
     <string name="fx_output_eq_hint">Shapes the whole sound after Reverb.</string>
     <string name="fx_compressor_hint">Evens out loud and soft notes with auto make-up.</string>

@@ -10,7 +10,7 @@ import kotlin.random.Random
 private const val FLAKE_SIZE_STEPS = 8
 // A flake's keep chance rises from KEEP_START of the look's flakeKeep at the free share's end to all of it at the field's end, as
 // share^KEEP_EXPONENT: the larger flakes toward the end are turned away more often as touching, so the rising chance holds the
-// flakes per length about level along the field (owner 2026-12-21: evenly spread; FrostFlakesTests holds every tenth past the free
+// flakes per length about level along the field (evenly spread; FrostFlakesTests holds every tenth past the free
 // share within 15 % of the mean).
 private const val KEEP_START = 0.4f
 private const val KEEP_EXPONENT = 3f

@@ -14,10 +14,10 @@ import kotlin.math.abs
 private const val GLOW_STOPS_PER_SIDE = 8
 
 /** The x of a bar's value line, where its fill ends: [position] (clamped to 0..1) along [widthPx]. */
-fun valueLineX(widthPx: Float, position: Float): Float = widthPx * position.coerceIn(0f, 1f)
+internal fun valueLineX(widthPx: Float, position: Float): Float = widthPx * position.coerceIn(0f, 1f)
 
 /** A glow's alpha at [share] of its reach from the line (0 on it, 1 at the reach): [peak] falling off quadratically, as the C pad's. */
-fun glowAlphaAt(peak: Float, share: Float): Float {
+internal fun glowAlphaAt(peak: Float, share: Float): Float {
     val left = 1f - share.coerceIn(0f, 1f)
     return peak * left * left
 }

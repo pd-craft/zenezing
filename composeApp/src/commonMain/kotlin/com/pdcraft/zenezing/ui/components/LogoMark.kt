@@ -23,7 +23,7 @@ private const val LOGO_SHARE_OF_CIRCLE = 0.728f
 
 /** The logo in its own colours on its ground cut to a circle, at the About logo size; [description] names it, null when decorative. */
 @Composable
-fun LogoMark(description: String?, modifier: Modifier = Modifier) {
+internal fun LogoMark(description: String?, modifier: Modifier = Modifier) {
     Box(modifier.size(AppTheme.values.sizes.aboutLogo).clip(CircleShape), contentAlignment = Alignment.Center) {
         Image(painterResource(Res.drawable.logo_background), contentDescription = null, modifier = Modifier.fillMaxSize())
         Image(painterResource(Res.drawable.logo), contentDescription = description, modifier = Modifier.fillMaxSize(LOGO_SHARE_OF_CIRCLE))

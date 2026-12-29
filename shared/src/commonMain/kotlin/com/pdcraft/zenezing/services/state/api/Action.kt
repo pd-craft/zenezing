@@ -23,7 +23,7 @@ import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 
 /** Who sent an action; the source decides whether a change marks the active preset dirty for autosave. */
-enum class ActionSource { User, Engine, Loader, Settings, Preset }
+enum class ActionSource { User, Engine, Loader, Settings }
 
 /** The store's one input type; every action carries its source. */
 sealed interface Action {
@@ -186,7 +186,7 @@ data class StateImported(val settings: Settings, val phoneRows: Map<String, Floa
 /** Switches to preset [id] (no-op when already active); captures edits on the outgoing preset and applies [id]. */
 data class SelectPreset(val id: PresetId, override val source: ActionSource) : Action
 
-/** Resets Sound [id], the playing one, to its bundled factory values; refused for any other Sound. */
+/** Resets Sound [id], the playing one, to its bundled factory values; NoChange for any other Sound. */
 data class ResetPreset(val id: PresetId, override val source: ActionSource) : Action
 
 /** Replaces the library with the factory file as it ships, its active Sound included; own Sounds are deleted. */
@@ -201,7 +201,7 @@ data class RenamePreset(val id: PresetId, val newName: String, override val sour
 /** Duplicates [sourceId] into [newId] right after it with the lowest free `Default(n)` name, unpinned. */
 data class DuplicatePreset(val sourceId: PresetId, val newId: PresetId, override val source: ActionSource) : Action
 
-/** Deletes [id] (refused for the last remaining preset); activates its neighbour when [id] was active. */
+/** Deletes [id] (NoChange for the last remaining preset); activates its neighbour when [id] was active. */
 data class DeletePreset(val id: PresetId, override val source: ActionSource) : Action
 
 /** Sets one slide direction of the Sound (its type keeps Amount and Release in range); a target change clears that axis's held value. */

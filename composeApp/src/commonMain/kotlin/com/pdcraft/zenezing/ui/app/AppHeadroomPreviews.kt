@@ -24,7 +24,7 @@ import com.pdcraft.zenezing.ui.theme.atHeadroom
 
 private val PREVIEW_NO_OP_PAD = PadDownListener { _, _, _, _, _, _ -> false }
 
-@Suppress("LongMethod") // Preview wiring every AppScaffold slot at 1.4x headroom.
+@Suppress("LongMethod") // Preview wiring every AppScaffold slot at the text headroom (`TextHeadroom.kt`).
 @Composable
 private fun HeadroomScaffoldPreview(
     sizeClass: WindowSizeClassBucket,
@@ -131,7 +131,7 @@ private fun HeadroomScaffoldPreview(
     }
 }
 
-/** Narrowest phone portrait (360 × 640 dp) with full-screen FX fallback at 1.4× text headroom. */
+/** Narrowest phone portrait (360 × 640 dp) with full-screen FX fallback at the text headroom (`TextHeadroom.kt`). */
 @Preview(widthDp = 360, heightDp = 640)
 @Composable
 private fun NarrowPhoneFullScreenFxHeadroomPreview() {
@@ -142,7 +142,7 @@ private fun NarrowPhoneFullScreenFxHeadroomPreview() {
     )
 }
 
-/** Narrowest phone portrait (360 × 800 dp) with inline FX panel above the grid at 1.4× text headroom. */
+/** Narrowest phone portrait (360 × 800 dp) with inline FX panel above the grid at the text headroom (`TextHeadroom.kt`). */
 @Preview(widthDp = 360, heightDp = 800)
 @Composable
 private fun NarrowPhoneInlineFxHeadroomPreview() {
@@ -153,7 +153,7 @@ private fun NarrowPhoneInlineFxHeadroomPreview() {
     )
 }
 
-/** Compact phone portrait with open bank picker at 1.4× text headroom. */
+/** Compact phone portrait with open bank picker at the text headroom (`TextHeadroom.kt`). */
 @Preview(widthDp = 360, heightDp = 800)
 @Composable
 private fun NarrowPhoneBankPickerHeadroomPreview() {
@@ -165,7 +165,7 @@ private fun NarrowPhoneBankPickerHeadroomPreview() {
     )
 }
 
-/** Compact phone portrait with open pad layout picker at 1.4× text headroom. */
+/** Compact phone portrait with open pad layout picker at the text headroom (`TextHeadroom.kt`). */
 @Preview(widthDp = 360, heightDp = 800)
 @Composable
 private fun NarrowPhonePadLayoutPickerHeadroomPreview() {
@@ -177,7 +177,7 @@ private fun NarrowPhonePadLayoutPickerHeadroomPreview() {
     )
 }
 
-/** Phone landscape (compact height) at 1.4× text headroom. */
+/** Phone landscape (compact height) at the text headroom (`TextHeadroom.kt`). */
 @Preview(widthDp = 800, heightDp = 360)
 @Composable
 private fun PhoneLandscapeHeadroomPreview() {
@@ -188,7 +188,7 @@ private fun PhoneLandscapeHeadroomPreview() {
     )
 }
 
-/** Medium width portrait (tablet / unfolded) at 1.4× text headroom. */
+/** Medium width portrait (tablet / unfolded) at the text headroom (`TextHeadroom.kt`). */
 @Preview(widthDp = 700, heightDp = 960)
 @Composable
 private fun MediumPortraitHeadroomPreview() {
@@ -199,7 +199,7 @@ private fun MediumPortraitHeadroomPreview() {
     )
 }
 
-/** Expanded width landscape (tablet) at 1.4× text headroom. */
+/** Expanded width landscape (tablet) at the text headroom (`TextHeadroom.kt`). */
 @Preview(widthDp = 1280, heightDp = 800)
 @Composable
 private fun ExpandedLandscapeHeadroomPreview() {

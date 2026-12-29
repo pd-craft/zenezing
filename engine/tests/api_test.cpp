@@ -7,7 +7,6 @@
 #include "api/zenezing_engine.h"
 #include "chain/chain_definition.h"
 #include "core/engine.h"
-#include "voice/wav_reader.h"
 
 namespace {
 
@@ -55,10 +54,6 @@ Layout every_entry(int32_t clip) {
 
 }  // namespace
 
-TEST(Api, ReportsItsVersion) {
-    EXPECT_EQ(zenezing_engine_api_version(), 4);
-}
-
 TEST(Api, RefusesAnotherTableFingerprint) {
 #ifdef NDEBUG
     EXPECT_EQ(zenezing_engine_create(zenezing::chain::kTableFingerprint ^ 1, kSubBlock, false), nullptr);
@@ -75,7 +70,7 @@ TEST(Api, DecodesRegistersAndQueues) {
     zenezing_clip_facts facts{};
     zenezing_clip* clip = zenezing_clip_decode_wav(wav.data(), wav.size(), 0, 0, &facts);
     ASSERT_NE(clip, nullptr);
-    EXPECT_EQ(facts.status, 0);
+    EXPECT_EQ(facts.status, ZENEZING_DECODE_OK);
     EXPECT_EQ(facts.frames, kFrames);
     EXPECT_EQ(facts.channels, 1);
     EXPECT_EQ(facts.sample_rate, kRate);
@@ -105,7 +100,7 @@ TEST(Api, ReportsAFailedDecodeAndFreesAStaleClip) {
     const std::array<uint8_t, 12> not_wave{'R', 'I', 'F', 'F', 0, 0, 0, 0, 'A', 'V', 'I', ' '};
     zenezing_clip_facts facts{};
     EXPECT_EQ(zenezing_clip_decode_wav(not_wave.data(), not_wave.size(), 0, 0, &facts), nullptr);
-    EXPECT_EQ(facts.status, static_cast<int32_t>(zenezing::WavStatus::NotWave));
+    EXPECT_EQ(facts.status, ZENEZING_DECODE_NOT_WAVE);
 
     std::vector<uint8_t> wav = mono_wav(kFrames, 100);
     zenezing_clip* stale = zenezing_clip_decode_wav(wav.data(), wav.size(), 0, 0, &facts);
@@ -113,7 +108,7 @@ TEST(Api, ReportsAFailedDecodeAndFreesAStaleClip) {
     zenezing_clip_free(stale);  // AddressSanitizer reports a leak or a double free here
 
     EXPECT_EQ(zenezing_clip_decode_wav(wav.data(), wav.size(), kFrames, 0, &facts), nullptr);
-    EXPECT_EQ(facts.status, static_cast<int32_t>(zenezing::WavStatus::BadTrim));
+    EXPECT_EQ(facts.status, ZENEZING_DECODE_BAD_TRIM);
 }
 
 // The facts give the file's frames, the clip holds the frames between the trims.

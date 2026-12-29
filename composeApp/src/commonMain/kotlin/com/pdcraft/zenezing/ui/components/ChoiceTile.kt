@@ -22,7 +22,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  */
 @Suppress("LongParameterList") // Flat tile texts avoid a holder allocation per recomposition.
 @Composable
-fun ChoiceTile(
+internal fun ChoiceTile(
     title: String,
     selected: Boolean,
     onSelect: () -> Unit,

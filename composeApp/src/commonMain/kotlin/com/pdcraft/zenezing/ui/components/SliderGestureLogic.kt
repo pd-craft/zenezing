@@ -3,10 +3,10 @@ package com.pdcraft.zenezing.ui.components
 import kotlin.math.abs
 
 /** Pure drag-axis decision for [SliderRow]: waits past [touchSlopPx], yields to vertical scroll, drags horizontally. */
-enum class SliderDragAxis { Undecided, Horizontal, Vertical }
+internal enum class SliderDragAxis { Undecided, Horizontal, Vertical }
 
 /** Decides drag axis once pointer travel from down exceeds [touchSlopPx]; 1 px jitter stays [SliderDragAxis.Undecided]. */
-fun decideSliderDragAxis(dx: Float, dy: Float, touchSlopPx: Float): SliderDragAxis {
+internal fun decideSliderDragAxis(dx: Float, dy: Float, touchSlopPx: Float): SliderDragAxis {
     val absX = abs(dx)
     val absY = abs(dy)
     val sqDist = dx * dx + dy * dy
@@ -15,20 +15,20 @@ fun decideSliderDragAxis(dx: Float, dy: Float, touchSlopPx: Float): SliderDragAx
 }
 
 /** Computes the next normalised slider position in `0f..1f` from [startPosition] and horizontal travel [dxPx] across [trackWidthPx]. */
-fun draggedSliderPosition(startPosition: Float, dxPx: Float, trackWidthPx: Float): Float {
+internal fun draggedSliderPosition(startPosition: Float, dxPx: Float, trackWidthPx: Float): Float {
     if (trackWidthPx <= 1f) return startPosition.coerceIn(0f, 1f)
     return (startPosition + dxPx / trackWidthPx).coerceIn(0f, 1f)
 }
 
 /** Immutable record of the previous plain tap for double-tap-to-reset detection. */
-data class TapRecord(
+internal data class TapRecord(
     val uptimeMs: Long,
     val x: Float,
     val y: Float,
 )
 
 /** Outcome of evaluating a completed plain tap against [previous]. */
-data class DoubleTapCheck(
+internal data class DoubleTapCheck(
     val triggered: Boolean,
     val nextRecord: TapRecord?,
 )
@@ -37,7 +37,7 @@ data class DoubleTapCheck(
  * Evaluates a [tap] against [previous]: triggers reset if within [maxIntervalMs] and [maxDistancePx],
  * clearing the record so a third tap never double-fires.
  */
-fun evaluateSliderTap(
+internal fun evaluateSliderTap(
     previous: TapRecord?,
     tap: TapRecord,
     maxIntervalMs: Long,

@@ -8,6 +8,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 // Decimals per unit, an owner decision. ms, s, % and dB show the value grid of their ParameterUnit.stepsPerUnit (1 step per unit:
 // no decimals; 10: one), so a value never shows as its top step unless isOffAtMax reads it as Off. Hz shows three digits or more by size,
@@ -32,17 +33,21 @@ private const val BAND_LIMIT = 10f
 private const val DB_SIGNED = true
 
 private const val HZ_PER_KHZ = 1000f
+
+/** A share of 1 is 100 percent: the unit's meaning, not an effect's macro strength scale. */
+private const val PERCENT_PER_SHARE = 100f
+
 private const val HALF = 0.5
 private const val TEN = 10L
 
 /** The unit a number is shown in; the UI maps each to its `%1$s …` string resource. */
-enum class ShownUnit { Ms, Seconds, Hz, KHz, Db, Percent }
+internal enum class ShownUnit { Ms, Seconds, Hz, KHz, Db, Percent }
 
 /** The glyphs of a shown number, from the string resources; locale-free (as in DAWs), so never the device's. */
-data class NumberGlyphs(val decimalSeparator: String, val minus: String, val plus: String)
+internal data class NumberGlyphs(val decimalSeparator: String, val minus: String, val plus: String)
 
 /** A row value as the UI shows it, before the words and symbols from resources. */
-sealed interface ShownValue {
+internal sealed interface ShownValue {
     /** [text] is the number with its decimals and sign, no unit. */
     data class Number(val text: String, val unit: ShownUnit) : ShownValue
 
@@ -54,7 +59,7 @@ sealed interface ShownValue {
 }
 
 /** [value] of [row] as shown: Off at an Off-at-max row's top step, a Choice row's option, else the number in its unit, in [glyphs]. */
-fun shownValue(row: ParameterRow, value: Float, glyphs: NumberGlyphs): ShownValue {
+internal fun shownValue(row: ParameterRow, value: Float, glyphs: NumberGlyphs): ShownValue {
     if (row.isOffAtMax(value)) return ShownValue.Off
     return when (row.unit) {
         ParameterUnit.Hz -> hertz(value, glyphs)
@@ -66,9 +71,15 @@ fun shownValue(row: ParameterRow, value: Float, glyphs: NumberGlyphs): ShownValu
     }
 }
 
+/** [value] as a whole number with [glyphs]' plus above 0 and minus below 0; no sign at 0. */
+internal fun signedWhole(value: Int, glyphs: NumberGlyphs): String = fixed(value.toFloat(), decimals = 0, plus = true, glyphs)
+
 /** [db] whole decibels as shown, signed like every dB value: the Input Volume's ends, which it sets in whole dB. */
-fun wholeDb(db: Int, glyphs: NumberGlyphs): ShownValue.Number =
-    ShownValue.Number(fixed(db.toFloat(), decimals = 0, plus = DB_SIGNED, glyphs), ShownUnit.Db)
+internal fun wholeDb(db: Int, glyphs: NumberGlyphs): ShownValue.Number =
+    ShownValue.Number(signedWhole(db, glyphs), ShownUnit.Db)
+
+/** [share] 0–1 as whole percent 0–100, halves up; a share outside 0–1 is clamped first. */
+internal fun percentText(share: Float): String = (share.coerceIn(0f, 1f) * PERCENT_PER_SHARE).roundToInt().toString()
 
 /** Decimals that show one step of [unit]'s display grid. */
 internal fun gridDecimals(unit: ParameterUnit): Int = round(log10(unit.stepsPerUnit)).toInt()

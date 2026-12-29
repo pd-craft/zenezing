@@ -40,13 +40,13 @@ import com.pdcraft.zenezing.domain.demo.DemoLayout
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.festive.padShapeStyle
 import com.pdcraft.zenezing.domain.settings.Settings
-import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadTiling
 import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.Back
+import com.pdcraft.zenezing.services.state.api.BankState
 import com.pdcraft.zenezing.services.state.api.DemoCause
 import com.pdcraft.zenezing.services.state.api.HitCounter
 import com.pdcraft.zenezing.services.state.api.hitVolumeDb
@@ -59,6 +59,7 @@ import com.pdcraft.zenezing.services.state.api.Sounds
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.consumesBack
 import com.pdcraft.zenezing.services.state.api.demoOffered
+import com.pdcraft.zenezing.services.state.api.isBankLoading
 import com.pdcraft.zenezing.services.state.api.isDemoLayout
 import com.pdcraft.zenezing.services.state.api.isShownBy
 import com.pdcraft.zenezing.services.state.api.shownPadNotes
@@ -68,7 +69,6 @@ import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.ShowView
 import com.pdcraft.zenezing.ui.components.Divider
 import com.pdcraft.zenezing.ui.components.DividerAxis
-import com.pdcraft.zenezing.ui.fx.DEFAULT_PITCH_PREVIEW_STRENGTH
 import com.pdcraft.zenezing.ui.fx.FxListScreen
 import com.pdcraft.zenezing.ui.help.HelpScreen
 import com.pdcraft.zenezing.ui.instrument.BankPickerOverlay
@@ -85,10 +85,9 @@ import com.pdcraft.zenezing.ui.instrument.InstrumentHeader
 import com.pdcraft.zenezing.ui.instrument.InstrumentPadArea
 import com.pdcraft.zenezing.ui.instrument.PadLayoutPickerOverlay
 import com.pdcraft.zenezing.ui.instrument.PadsOverlay
+import com.pdcraft.zenezing.ui.instrument.SnowPlace
 import com.pdcraft.zenezing.ui.instrument.FavouritesRow
 import com.pdcraft.zenezing.ui.instrument.bankSpinnerInHeader
-import com.pdcraft.zenezing.ui.instrument.isBankLoading
-import com.pdcraft.zenezing.ui.instrument.pickedBank
 import com.pdcraft.zenezing.ui.markers.UiLog
 import com.pdcraft.zenezing.ui.markers.focusMarker
 import com.pdcraft.zenezing.ui.markers.instrumentMarker
@@ -103,23 +102,26 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlin.math.roundToInt
 
+/** Default preview hit strength before any pad has been played: the loudest medium-layer hit at the default layer starts. */
+internal const val DEFAULT_PITCH_PREVIEW_STRENGTH = Settings.DEFAULT_LOUD_FROM - 1
+
 /**
- * The app root: [state] and [dispatch] from the store holder (null: no store, nothing shown), [notes] the pads' way to the engine;
+ * The app root: [state] and [dispatch] from the store holder, [notes] the pads' way to the engine;
  * [backHandler] is the platform back hook. [uiLog] writes diagnostic `ZENEZING ui:` lines (debug and measure builds; null in release).
  * [traceScreen] gets each layer's open and close by its name (the trace's `C1`; a no-op while the trace is off); [traceFlash] the pads'
  * first drawn flash frames (the trace's `F1`; null while the trace is off). [hits] is the store's hit counter, read by the festive
  * effects. [windowLook] applies the theme's system bars. [cpuLoad] feeds the CPU readout (debug and measure builds; null in release).
  * [stateFile] runs Settings' Export state and Import state (debug and measure builds; null in release). [stageImages] holds the owner's
- * Stage images this build carries and decodes them (null: none). [onDemoPads] hears where the 3 × 3 pads stand in the window, for the
- * demo song's player (null while they do not show); [onDemoButtonDown] hears a finger's down on the song's Stage button, so that touch
- * does not count as the real touch that stops the song. [loader] is the shell's background dispatcher, where the About page reads its
- * licence text.
+ * Stage images this build carries and decodes them (`available` is empty when there are none). [onDemoPads] hears where the 3 × 3 pads
+ * stand in the window, for the demo song's player (null while they do not show); [onDemoButtonDown] hears a finger's down on the song's
+ * Stage button, so that touch does not count as the real touch that stops the song. [loader] is the shell's background dispatcher, where
+ * the About page reads its licence text.
  */
 @Suppress("CyclomaticComplexMethod", "LongParameterList", "LongMethod", "ModifierMissing")
 // App shell root receives store slices and platform hooks directly and owns its adaptive scaffold.
 @Composable
 fun App(
-    state: State?,
+    state: State,
     dispatch: (Action) -> Unit,
     notes: NoteSender,
     appInfo: AppInfo,
@@ -128,13 +130,13 @@ fun App(
     traceScreen: (screen: String, open: Boolean) -> Unit,
     traceFlash: FlashFrameWriter?,
     backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit,
-    hits: HitCounter? = null,
-    windowLook: WindowLook? = null,
+    hits: HitCounter,
+    windowLook: WindowLook,
+    stageImages: StageImages,
+    onDemoPads: (DemoLayout?) -> Unit,
+    onDemoButtonDown: () -> Unit,
     cpuLoad: Flow<CpuLoad>? = null,
     stateFile: StateFileActions? = null,
-    stageImages: StageImages? = null,
-    onDemoPads: ((DemoLayout?) -> Unit)? = null,
-    onDemoButtonDown: (() -> Unit)? = null,
 ) {
     val currentTraceScreen by rememberUpdatedState(traceScreen)
     if (uiLog != null) {
@@ -143,347 +145,356 @@ fun App(
     }
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
     val sizeClass = windowSizeClassBucket(adaptiveInfo.windowSizeClass)
-    AppTheme(sizeClass = sizeClass, themeMode = state?.settings?.theme ?: ThemeMode.Dark, windowLook = windowLook) {
-        if (state != null) {
-            val theme = AppTheme.values
-            // The one back handler; consumesBack is also the reducer's rule for Back, so the two cannot disagree.
-            backHandler(consumesBack(state)) { dispatch(Back(ActionSource.User)) }
-            for (layer in state.layers) {
-                key(layer) {
-                    DisposableEffect(Unit) {
-                        currentTraceScreen(layer.name, true)
-                        onDispose { currentTraceScreen(layer.name, false) }
-                    }
+    AppTheme(sizeClass = sizeClass, themeMode = state.settings.theme, windowLook = windowLook) {
+        val theme = AppTheme.values
+        // The one back handler; consumesBack is also the reducer's rule for Back, so the two cannot disagree.
+        backHandler(consumesBack(state)) { dispatch(Back(ActionSource.User)) }
+        for (layer in state.layers) {
+            key(layer) {
+                DisposableEffect(Unit) {
+                    currentTraceScreen(layer.name, true)
+                    onDispose { currentTraceScreen(layer.name, false) }
                 }
             }
-            var rootPosition by remember { mutableStateOf(Offset.Zero) }
-            // The Stage backdrop's bounds in the root while the window-wide snow falls in front of it (null: no Stage scene shows).
-            var stageBackdropBounds by remember { mutableStateOf<Rect?>(null) }
-            val onStageBackdropPlace = remember { { bounds: Rect? -> stageBackdropBounds = bounds } }
-            // Last played hit strength for Pitch preview (never updated by preview itself); starts at medium layer full level.
-            val lastHitStrength = remember { mutableIntStateOf(DEFAULT_PITCH_PREVIEW_STRENGTH) }
-            // A new list only when the bank or the layout changes, so the pad canvas rebuilds its drawing only then.
-            val padNotes = remember(state.engineBank, state.settings.padLayout) { shownPadNotes(state) }
-            val pickerOpen = Layer.BankPicker in state.layers
-            val padLayoutOpen = Layer.PadLayoutPicker in state.layers
-            val page = openPage(state.layers)
-            // Read here, not in the gear's lambda: a lambda that holds the State is new on each slide step and recomposes the header.
-            val settingsOpen = Layer.Settings in state.layers
-            val pageFullScreen = sizeClass == WindowSizeClassBucket.Compact
-            // No pop-up or full-screen layer over the instrument: the snow and the Stage scene run only then (animations never tick under
-            // a cover).
-            val uncovered = !pickerOpen && !padLayoutOpen && !(page != null && pageFullScreen)
-            val stageShown = state.playView == PlayView.Stage && uncovered
-            // The snow's area: the whole window in every view (Settings' full-screen snow) or the Stage scene only. A played hit starts a
-            // run there when none falls (a new run number); the snow ends it once faded and reads the number itself, so a run recomposes
-            // only the snow.
-            val stageLook = theme.stage
-            val snowRun = remember { mutableIntStateOf(0) }
-            val snowing = remember { mutableStateOf(false) }
-            val snowShown = if (state.settings.fullScreenSnow) uncovered else stageShown
-            // Played hits, counted for the garland overlay: it flashes a bulb on each new count.
-            val garlandHit = remember { mutableIntStateOf(0) }
-            val onPlay =
-                remember(stageLook, snowShown, theme.garland) {
-                    val snows = stageLook != null && snowShown
-                    if (!snows && theme.garland == null) {
-                        null
-                    } else {
-                        {
-                            garlandHit.intValue++
-                            if (snows && !snowing.value) {
-                                snowing.value = true
-                                snowRun.intValue++
-                            }
-                        }
-                    }
-                }
-            val currentSnowRun = remember { { snowRun.intValue } }
-            val currentGarlandHit = remember { { garlandHit.intValue } }
-            val onSnowEnd = remember { { snowing.value = false } }
-            val hitTotal = remember(hits) { HitTotal { hits?.total ?: 0L } }
-            val cycleHits = remember(hits) { HitTotal { hits?.cycleHits ?: 0L } }
-            // The pad shape from the Settings slice, one instance per Settings value: the canvas compares it by instance.
-            val shapeMode = state.settings.padShape.forLayout(state.settings.padLayout)
-            val formInMs = state.settings.formInMs
-            val formOutMs = state.settings.formOutMs
-            val formHits = state.settings.formHits
-            val padShape =
-                remember(shapeMode, formInMs, formOutMs, formHits) { padShapeStyle(shapeMode, formInMs, formOutMs, formHits) }
-            var lastPreviewedPitch by remember { mutableStateOf(state.pitch) }
-            var lastPreviewedSwitchRev by remember { mutableStateOf(state.presets.switchRevision) }
-            LaunchedEffect(state.pitch, state.presets.switchRevision) {
-                if (state.presets.switchRevision != lastPreviewedSwitchRev) {
-                    lastPreviewedSwitchRev = state.presets.switchRevision
-                    lastPreviewedPitch = state.pitch
-                } else if (state.pitch != lastPreviewedPitch) {
-                    lastPreviewedPitch = state.pitch
-                    withFrameNanos { }
-                    previewCentrePad(notes, state.settings, lastHitStrength.intValue, hitVolumeDb(state))
-                }
-            }
-            // The one snow layer (FestiveSnow): over the window here, or in the Stage scene's area (its snow slot) by the Settings switch.
-            val snowLayer: (@Composable () -> Unit)? =
-                if (stageLook == null) {
+        }
+        var rootPosition by remember { mutableStateOf(Offset.Zero) }
+        // The Stage backdrop's bounds in the root while the window-wide snow falls in front of it (null: no Stage scene shows).
+        var stageBackdropBounds by remember { mutableStateOf<Rect?>(null) }
+        val onStageBackdropPlace = remember { { bounds: Rect? -> stageBackdropBounds = bounds } }
+        // Last played hit strength for Pitch preview (never updated by preview itself); starts at medium layer full level.
+        val lastHitStrength = remember { mutableIntStateOf(DEFAULT_PITCH_PREVIEW_STRENGTH) }
+        // A new list only when the bank or the layout changes, so the pad canvas rebuilds its drawing only then.
+        val padNotes = remember(state.engineBank, state.settings.padLayout) { shownPadNotes(state) }
+        val pickerOpen = Layer.BankPicker in state.layers
+        val padLayoutOpen = Layer.PadLayoutPicker in state.layers
+        val page = openPage(state.layers)
+        // Read here, not in the gear's lambda: a lambda that holds the State is new on each slide step and recomposes the header.
+        val settingsOpen = Layer.Settings in state.layers
+        val pageFullScreen = sizeClass == WindowSizeClassBucket.Compact
+        // No pop-up or full-screen layer over the instrument: the snow and the Stage scene run only then (animations never tick under
+        // a cover).
+        val uncovered = !pickerOpen && !padLayoutOpen && !(page != null && pageFullScreen)
+        val stageShown = state.playView == PlayView.Stage && uncovered
+        // The snow's area: the whole window in every view (Settings' full-screen snow) or the Stage scene only. A played hit starts a
+        // run there when none falls (a new run number); the snow ends it once faded and reads the number itself, so a run recomposes
+        // only the snow.
+        val stageLook = theme.stage
+        val snowRun = remember { mutableIntStateOf(0) }
+        val snowing = remember { mutableStateOf(false) }
+        val snowShown = if (state.settings.fullScreenSnow) uncovered else stageShown
+        // Played hits, counted for the garland overlay: it flashes a bulb on each new count.
+        val garlandHit = remember { mutableIntStateOf(0) }
+        val onPlay =
+            remember(stageLook, snowShown, theme.garland) {
+                val snows = stageLook != null && snowShown
+                if (!snows && theme.garland == null) {
                     null
                 } else {
                     {
-                        FestiveSnow(
-                            look = stageLook,
-                            snowRun = currentSnowRun,
-                            onSnowEnd = onSnowEnd,
-                            cycleHits = cycleHits,
-                            hitTotal = hitTotal,
-                            mode = state.settings.snowMode,
-                            animationRate = state.settings.animationRate,
-                        )
+                        garlandHit.intValue++
+                        if (snows && !snowing.value) {
+                            snowing.value = true
+                            snowRun.intValue++
+                        }
                     }
                 }
-            // Drawn first, so behind the window's content: above the page background, below every control. A sibling of the safe-area
-            // root below, so it covers the whole window. The Stage backdrop comes first: the snow falls in front of it (owner 2026-12-20).
-            if (stageLook != null && stageShown && state.settings.fullScreenSnow) {
-                StagePicture(stageLook, state.settings.stageBackground, stageImages, Modifier.placedAt { stageBackdropBounds })
             }
-            if (snowLayer != null && uncovered && state.settings.fullScreenSnow) snowLayer()
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxSize()
-                    .keepScreenOn()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .onGloballyPositioned { rootPosition = it.positionInRoot() },
-            ) {
-                val presetLibrary = (state.presets.sounds as? Sounds.Loaded)?.library
-                val pinnedPresets = remember(presetLibrary) { presetLibrary?.pinnedPresets().orEmpty() }
-                val metrics = adaptiveWindowMetrics(adaptiveInfo, safeWidthDp = maxWidth.value, safeHeightDp = maxHeight.value)
-                val headerHeightDp = theme.sizes.controlRowWithCaption.value
-                val arrangement =
-                    arrangementFor(
-                        windowInfo = metrics,
-                        headerHeightDp = headerHeightDp,
-                        sideMarginDp = theme.sizes.sideMargin.value,
-                        minFxPanelHeightDp = theme.sizes.minFxPanelHeight.value,
-                        bottomReserveDp = if (pinnedPresets.isNotEmpty()) theme.sizes.favouritesRow.value else 0f,
-                    )
-                val viewOpen = state.playView != PlayView.Stage
-                val instrumentPlayable =
-                    !pickerOpen &&
-                        !padLayoutOpen &&
-                        !(viewOpen && arrangement.usesFullScreenFxOverlay()) &&
-                        !(page != null && pageFullScreen)
-                if (uiLog != null) {
-                    DisposableEffect(instrumentPlayable, uiLog) {
-                        if (instrumentPlayable) uiLog.write(instrumentMarker(showing = true))
-                        onDispose { if (instrumentPlayable) uiLog.write(instrumentMarker(showing = false)) }
-                    }
-                }
-                var pickerAnchor by remember { mutableStateOf(IntOffset.Zero) }
-                val currentBank = pickedBank(state.bank)
-                val currentBankName = bankName(currentBank)
-                val onOpenInstrument = { dispatch(OpenLayer(Layer.BankPicker, ActionSource.User)) }
-                AppScaffold(
-                    arrangement = arrangement,
-                    safeWidth = maxWidth,
-                    safeHeight = maxHeight,
-                    viewOpen = viewOpen,
-                    instrumentScale = instrumentScale(state.playView),
-                    instrumentFullWidth = state.settings.padLayout.tiling != PadTiling.Rect,
-                    header = {
-                        InstrumentHeader(
-                            view = state.playView,
-                            showQuick = PlayView.Quick.isShownBy(state.settings),
-                            showPro = PlayView.Pro.isShownBy(state.settings),
-                            padTiling = state.settings.padLayout.tiling,
-                            padLayoutOpen = padLayoutOpen,
-                            settingsOpen = page != null,
-                            onShowView = { dispatch(ShowView(it, ActionSource.User)) },
-                            onTogglePadLayout = {
-                                if (padLayoutOpen) {
-                                    dispatch(Back(ActionSource.User))
-                                } else {
-                                    dispatch(OpenLayer(Layer.PadLayoutPicker, ActionSource.User))
-                                }
-                            },
-                            onToggleSettings = {
-                                if (page != null && page != Layer.Settings) dispatch(Back(ActionSource.User))
-                                if (settingsOpen) {
-                                    dispatch(Back(ActionSource.User))
-                                } else {
-                                    dispatch(OpenLayer(Layer.Settings, ActionSource.User))
-                                }
-                            },
-                            loadingInHeader = bankSpinnerInHeader(pinnedPresets, presetLibrary?.activeId, state.bank),
-                            uiLog = uiLog,
-                            modifier =
-                                Modifier.onGloballyPositioned { coords ->
-                                    val pos = coords.positionInRoot()
-                                    pickerAnchor =
-                                        IntOffset(
-                                            x = (pos.x - rootPosition.x).roundToInt(),
-                                            y = (pos.y - rootPosition.y + coords.size.height).roundToInt(),
-                                        )
-                                },
-                        )
-                    },
-                    viewArea = {
-                        Crossfade(
-                            targetState = state.playView,
-                            modifier = Modifier.fillMaxSize(),
-                            animationSpec = theme.motion.spec(theme.motion.viewFadeMs),
-                        ) { view ->
-                            when (view) {
-                                PlayView.Stage -> {
-                                    if (stageShown && stageLook != null && theme.garland != null) {
-                                        StageScene(
-                                            look = stageLook,
-                                            background = state.settings.stageBackground,
-                                            images = stageImages,
-                                            ledgeInset = theme.garland.above,
-                                            celebration = state.celebration,
-                                            animationRate = state.settings.animationRate,
-                                            snow = if (state.settings.fullScreenSnow) null else snowLayer,
-                                            onBackdropPlace = if (state.settings.fullScreenSnow) onStageBackdropPlace else null,
-                                        )
-                                    }
-                                    if (demoOffered(state)) {
-                                        DemoButton(
-                                            playing = state.demoPlaying,
-                                            onSetPlaying = { dispatch(SetDemoPlaying(it, DemoCause.PlayButton)) },
-                                            onTouchDown = onDemoButtonDown,
-                                            uiLog = uiLog,
-                                        )
-                                    }
-                                }
-                                PlayView.Quick ->
-                                    FxListScreen(
-                                        state = state,
-                                        dispatch = dispatch,
-                                        uiLog = uiLog,
-                                        view = PlayView.Quick,
-                                        currentBankName = currentBankName,
-                                        onOpenInstrument = onOpenInstrument,
-                                    )
-                                PlayView.Pro ->
-                                    FxListScreen(
-                                        state = state,
-                                        dispatch = dispatch,
-                                        uiLog = uiLog,
-                                        view = PlayView.Pro,
-                                        currentBankName = currentBankName,
-                                        onOpenInstrument = onOpenInstrument,
-                                    )
-                            }
-                        }
-                    },
-                    favourites =
-                        if (pinnedPresets.isNotEmpty()) {
-                            { columns ->
-                                FavouritesRow(
-                                    pinnedPresets = pinnedPresets,
-                                    activeId = presetLibrary?.activeId,
-                                    loading = isBankLoading(state.bank),
-                                    onSelect = { dispatch(SelectPreset(it, ActionSource.User)) },
-                                    uiLog = uiLog,
-                                    columns = columns,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    instrument = {
-                        Box {
-                            InstrumentPadArea(
-                                bank = state.bank,
-                                padLayout = state.settings.padLayout,
-                                padNotes = padNotes,
-                                showNoteLabels = state.settings.showNoteLabels,
-                                minVelocity = state.settings.minVelocity,
-                                maxVelocity = state.settings.maxVelocity,
-                                mediumFrom = state.settings.mediumFrom,
-                                loudFrom = state.settings.loudFrom,
-                                hitVolumeDb = hitVolumeDb(state),
-                                notes = notes,
-                                dispatch = dispatch,
-                                traceFlash = traceFlash,
-                                uiLog = uiLog,
-                                gesture = state.gesture,
-                                gestureSpan = state.settings.gestureSpan,
-                                onHitStrength = { lastHitStrength.intValue = it },
-                                hits = hits,
-                                onPlay = onPlay,
-                                padShape = padShape,
-                                sparkles = state.settings.sparkles,
-                                modifier = onDemoPads?.let { demoPadPlaces(state.settings.padLayout, it) } ?: Modifier,
-                                animationRate = state.settings.animationRate,
-                                slideEffect = state.settings.slideEffect,
-                            )
-                            if (theme.icicles != null || theme.garland != null) {
-                                PadsOverlay(
-                                    mode = state.settings.padLayout,
-                                    icicles = theme.icicles,
-                                    garland = theme.garland,
-                                    snowRun = currentSnowRun,
-                                    celebration = state.celebration,
-                                    hits = currentGarlandHit,
-                                    hitTotal = hitTotal,
-                                    animationRate = state.settings.animationRate,
-                                    modifier = Modifier.matchParentSize(),
-                                )
-                            }
-                            if (cpuLoad != null && state.settings.cpuReadout) {
-                                CpuReadout(cpuLoad, Modifier.align(Alignment.TopStart).padding(theme.spacing.small))
-                            }
-                        }
-                    },
-                    overlay = {
-                        if (page != null) {
-                            PageOverlay(
-                                state = state,
-                                page = page,
-                                fullScreen = pageFullScreen,
-                                alignStart = arrangement == ScreenArrangement.ExpandedLandscape,
-                                appInfo = appInfo,
-                                loader = loader,
-                                onPreviewNote = { previewCentrePad(notes, state.settings, it, hitVolumeDb(state)) },
-                                dispatch = dispatch,
-                                uiLog = uiLog,
-                                stateFile = stateFile,
-                                stageImages = stageImages?.available.orEmpty(),
-                            )
-                        }
-                        if (pickerOpen) {
-                            BankPickerOverlay(
-                                currentBank = currentBank,
-                                anchorOffset = pickerAnchor,
-                                onPick = { bank ->
-                                    dispatch(SelectBank(bank, ActionSource.User))
-                                    dispatch(Back(ActionSource.User))
-                                },
-                                onDismiss = { dispatch(Back(ActionSource.User)) },
-                                uiLog = uiLog,
-                            )
-                        }
-                        if (padLayoutOpen) {
-                            PadLayoutPickerOverlay(
-                                showNoteLabels = state.settings.showNoteLabels,
-                                anchorOffset = pickerAnchor,
-                                layouts = {
-                                    PadLayoutChoices(
-                                        current = state.settings.padLayout,
-                                        uiLog = uiLog,
-                                        onPick = { layout ->
-                                            dispatch(SetPadLayout(layout, ActionSource.User))
-                                            dispatch(Back(ActionSource.User))
-                                        },
-                                    )
-                                },
-                                onShowNoteLabels = { dispatch(SetShowNoteLabels(it, ActionSource.User)) },
-                                onDismiss = { dispatch(Back(ActionSource.User)) },
-                                uiLog = uiLog,
-                            )
-                        }
-                    },
+        val currentSnowRun = remember { { snowRun.intValue } }
+        val currentGarlandHit = remember { { garlandHit.intValue } }
+        val onSnowEnd = remember { { snowing.value = false } }
+        val hitTotal = remember(hits) { HitTotal { hits.total } }
+        val cycleHits = remember(hits) { HitTotal { hits.cycleHits } }
+        // The pad shape from the Settings slice, one instance per Settings value: the canvas compares it by instance.
+        val shapeMode = state.settings.padShape.forLayout(state.settings.padLayout)
+        val formInMs = state.settings.formInMs
+        val formOutMs = state.settings.formOutMs
+        val formHits = state.settings.formHits
+        val padShape =
+            remember(shapeMode, formInMs, formOutMs, formHits) { padShapeStyle(shapeMode, formInMs, formOutMs, formHits) }
+        var lastPreviewedPitch by remember { mutableStateOf(state.pitch) }
+        var lastPreviewedSwitchRev by remember { mutableStateOf(state.presets.switchRevision) }
+        LaunchedEffect(state.pitch, state.presets.switchRevision) {
+            if (state.presets.switchRevision != lastPreviewedSwitchRev) {
+                lastPreviewedSwitchRev = state.presets.switchRevision
+                lastPreviewedPitch = state.pitch
+            } else if (state.pitch != lastPreviewedPitch) {
+                lastPreviewedPitch = state.pitch
+                withFrameNanos { }
+                previewCentrePad(notes, state.settings, lastHitStrength.intValue, hitVolumeDb(state))
+            }
+        }
+        // The one snow layer (FestiveSnow): over the window here, or in the Stage scene's area (SnowPlace.InScene) by the Settings switch.
+        val snowLayer: @Composable () -> Unit = {
+            if (stageLook != null) {
+                FestiveSnow(
+                    look = stageLook,
+                    snowRun = currentSnowRun,
+                    onSnowEnd = onSnowEnd,
+                    cycleHits = cycleHits,
+                    hitTotal = hitTotal,
+                    mode = state.settings.snowMode,
+                    animationRate = state.settings.animationRate,
                 )
             }
+        }
+        // Drawn first, so behind the window's content: above the page background, below every control. A sibling of the safe-area
+        // root below, so it covers the whole window. The Stage backdrop comes first: the snow falls in front of it.
+        if (stageLook != null && stageShown && state.settings.fullScreenSnow) {
+            StagePicture(stageLook, state.settings.stageBackground, stageImages, Modifier.placedAt { stageBackdropBounds })
+        }
+        if (uncovered && state.settings.fullScreenSnow) snowLayer()
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .keepScreenOn()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .onGloballyPositioned { rootPosition = it.positionInRoot() },
+        ) {
+            val presetLibrary = (state.presets.sounds as? Sounds.Loaded)?.library
+            val pinnedPresets = remember(presetLibrary) { presetLibrary?.pinnedPresets().orEmpty() }
+            val metrics = adaptiveWindowMetrics(adaptiveInfo, safeWidthDp = maxWidth.value, safeHeightDp = maxHeight.value)
+            val headerHeightDp = theme.sizes.controlRowWithCaption.value
+            val arrangement =
+                arrangementFor(
+                    windowInfo = metrics,
+                    headerHeightDp = headerHeightDp,
+                    sideMarginDp = theme.sizes.sideMargin.value,
+                    minFxPanelHeightDp = theme.sizes.minFxPanelHeight.value,
+                    gestureInsetDp = sideGestureInset().value,
+                    maxGridSideDp = maxGridSide(theme.pad.maxPadSide, theme.pad.gap).value,
+                    touchTargetDp = theme.sizes.touchTarget.value,
+                    instrumentScale = instrumentScale(state.playView),
+                    roofDp = theme.roofHeight.value,
+                    bottomReserveDp = if (pinnedPresets.isNotEmpty()) theme.sizes.favouritesRow.value else 0f,
+                )
+            val viewOpen = state.playView != PlayView.Stage
+            val instrumentPlayable =
+                !pickerOpen &&
+                    !padLayoutOpen &&
+                    !(viewOpen && arrangement.usesFullScreenFxOverlay()) &&
+                    !(page != null && pageFullScreen)
+            if (uiLog != null) {
+                DisposableEffect(instrumentPlayable, uiLog) {
+                    if (instrumentPlayable) uiLog.write(instrumentMarker(showing = true))
+                    onDispose { if (instrumentPlayable) uiLog.write(instrumentMarker(showing = false)) }
+                }
+            }
+            var pickerAnchor by remember { mutableStateOf(IntOffset.Zero) }
+            // The picker's chosen row: the bank loading, ready or failed; null (no row) before the first request.
+            val currentBank = (state.bank as? BankState.Requested)?.bankId
+            val currentBankName = bankName(currentBank)
+            val onOpenInstrument = { dispatch(OpenLayer(Layer.BankPicker, ActionSource.User)) }
+            AppScaffold(
+                arrangement = arrangement,
+                safeWidth = maxWidth,
+                safeHeight = maxHeight,
+                viewOpen = viewOpen,
+                instrumentScale = instrumentScale(state.playView),
+                instrumentFullWidth = state.settings.padLayout.tiling != PadTiling.Rect,
+                header = {
+                    InstrumentHeader(
+                        view = state.playView,
+                        showQuick = PlayView.Quick.isShownBy(state.settings),
+                        showPro = PlayView.Pro.isShownBy(state.settings),
+                        padTiling = state.settings.padLayout.tiling,
+                        padLayoutOpen = padLayoutOpen,
+                        settingsOpen = page != null,
+                        onShowView = { dispatch(ShowView(it, ActionSource.User)) },
+                        onTogglePadLayout = {
+                            if (padLayoutOpen) {
+                                dispatch(Back(ActionSource.User))
+                            } else {
+                                dispatch(OpenLayer(Layer.PadLayoutPicker, ActionSource.User))
+                            }
+                        },
+                        onToggleSettings = {
+                            if (page != null && page != Layer.Settings) dispatch(Back(ActionSource.User))
+                            if (settingsOpen) {
+                                dispatch(Back(ActionSource.User))
+                            } else {
+                                dispatch(OpenLayer(Layer.Settings, ActionSource.User))
+                            }
+                        },
+                        loadingInHeader = bankSpinnerInHeader(pinnedPresets, presetLibrary?.activeId, state.bank),
+                        uiLog = uiLog,
+                        modifier =
+                            Modifier.onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                pickerAnchor =
+                                    IntOffset(
+                                        x = (pos.x - rootPosition.x).roundToInt(),
+                                        y = (pos.y - rootPosition.y + coords.size.height).roundToInt(),
+                                    )
+                            },
+                    )
+                },
+                viewArea = {
+                    Crossfade(
+                        targetState = state.playView,
+                        modifier = Modifier.fillMaxSize(),
+                        animationSpec = theme.motion.spec(theme.motion.viewFadeMs),
+                    ) { view ->
+                        when (view) {
+                            PlayView.Stage -> {
+                                if (stageShown && stageLook != null && theme.garland != null) {
+                                    val fullScreenSnow = state.settings.fullScreenSnow
+                                    val snowPlace =
+                                        remember(fullScreenSnow, snowLayer) {
+                                            if (fullScreenSnow) {
+                                                SnowPlace.OverWindow(onStageBackdropPlace)
+                                            } else {
+                                                SnowPlace.InScene(snowLayer)
+                                            }
+                                        }
+                                    StageScene(
+                                        look = stageLook,
+                                        background = state.settings.stageBackground,
+                                        images = stageImages,
+                                        ledgeInset = theme.garland.above,
+                                        celebration = state.celebration,
+                                        animationRate = state.settings.animationRate,
+                                        snowPlace = snowPlace,
+                                    )
+                                }
+                                if (demoOffered(state)) {
+                                    DemoButton(
+                                        playing = state.demoPlaying,
+                                        onSetPlaying = { dispatch(SetDemoPlaying(it, DemoCause.PlayButton)) },
+                                        onTouchDown = onDemoButtonDown,
+                                        uiLog = uiLog,
+                                    )
+                                }
+                            }
+                            PlayView.Quick ->
+                                FxListScreen(
+                                    state = state,
+                                    dispatch = dispatch,
+                                    uiLog = uiLog,
+                                    view = PlayView.Quick,
+                                    currentBankName = currentBankName,
+                                    onOpenInstrument = onOpenInstrument,
+                                )
+                            PlayView.Pro ->
+                                FxListScreen(
+                                    state = state,
+                                    dispatch = dispatch,
+                                    uiLog = uiLog,
+                                    view = PlayView.Pro,
+                                    currentBankName = currentBankName,
+                                    onOpenInstrument = onOpenInstrument,
+                                )
+                        }
+                    }
+                },
+                favourites =
+                    if (pinnedPresets.isNotEmpty()) {
+                        { columns ->
+                            FavouritesRow(
+                                pinnedPresets = pinnedPresets,
+                                activeId = presetLibrary?.activeId,
+                                loading = isBankLoading(state.bank),
+                                onSelect = { dispatch(SelectPreset(it, ActionSource.User)) },
+                                uiLog = uiLog,
+                                columns = columns,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                instrument = {
+                    Box {
+                        InstrumentPadArea(
+                            bank = state.bank,
+                            padLayout = state.settings.padLayout,
+                            padNotes = padNotes,
+                            showNoteLabels = state.settings.showNoteLabels,
+                            minVelocity = state.settings.minVelocity,
+                            maxVelocity = state.settings.maxVelocity,
+                            mediumFrom = state.settings.mediumFrom,
+                            loudFrom = state.settings.loudFrom,
+                            hitVolumeDb = hitVolumeDb(state),
+                            notes = notes,
+                            dispatch = dispatch,
+                            traceFlash = traceFlash,
+                            uiLog = uiLog,
+                            gesture = state.gesture,
+                            gestureSpan = state.settings.gestureSpan,
+                            onHitStrength = { lastHitStrength.intValue = it },
+                            hits = hits,
+                            onPlay = onPlay,
+                            padShape = padShape,
+                            sparkles = state.settings.sparkles,
+                            modifier = demoPadPlaces(state.settings.padLayout, onDemoPads),
+                            animationRate = state.settings.animationRate,
+                            slideEffect = state.settings.slideEffect,
+                        )
+                        if (theme.icicles != null || theme.garland != null) {
+                            PadsOverlay(
+                                mode = state.settings.padLayout,
+                                icicles = theme.icicles,
+                                garland = theme.garland,
+                                snowRun = currentSnowRun,
+                                celebration = state.celebration,
+                                hits = currentGarlandHit,
+                                hitTotal = hitTotal,
+                                animationRate = state.settings.animationRate,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                        if (cpuLoad != null && state.settings.cpuReadout) {
+                            CpuReadout(cpuLoad, Modifier.align(Alignment.TopStart).padding(theme.spacing.small))
+                        }
+                    }
+                },
+                overlay = {
+                    if (page != null) {
+                        PageOverlay(
+                            state = state,
+                            page = page,
+                            fullScreen = pageFullScreen,
+                            alignStart = arrangement == ScreenArrangement.ExpandedLandscape,
+                            appInfo = appInfo,
+                            loader = loader,
+                            onPreviewNote = { previewCentrePad(notes, state.settings, it, hitVolumeDb(state)) },
+                            dispatch = dispatch,
+                            uiLog = uiLog,
+                            stateFile = stateFile,
+                            stageImages = stageImages.available,
+                        )
+                    }
+                    if (pickerOpen) {
+                        BankPickerOverlay(
+                            currentBank = currentBank,
+                            anchorOffset = pickerAnchor,
+                            onPick = { bank ->
+                                dispatch(SelectBank(bank, ActionSource.User))
+                                dispatch(Back(ActionSource.User))
+                            },
+                            onDismiss = { dispatch(Back(ActionSource.User)) },
+                            uiLog = uiLog,
+                        )
+                    }
+                    if (padLayoutOpen) {
+                        PadLayoutPickerOverlay(
+                            showNoteLabels = state.settings.showNoteLabels,
+                            anchorOffset = pickerAnchor,
+                            layouts = {
+                                PadLayoutChoices(
+                                    current = state.settings.padLayout,
+                                    uiLog = uiLog,
+                                    onPick = { layout ->
+                                        dispatch(SetPadLayout(layout, ActionSource.User))
+                                        dispatch(Back(ActionSource.User))
+                                    },
+                                )
+                            },
+                            onShowNoteLabels = { dispatch(SetShowNoteLabels(it, ActionSource.User)) },
+                            onDismiss = { dispatch(Back(ActionSource.User)) },
+                            uiLog = uiLog,
+                        )
+                    }
+                },
+            )
         }
     }
 }

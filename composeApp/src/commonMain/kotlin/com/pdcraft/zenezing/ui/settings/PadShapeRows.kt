@@ -35,7 +35,7 @@ private const val SHAPE_TIME_STEP_MS = 10
 
 /**
  * The festive look's pad shape rows: the shape (the effect), its form-in and form-out times, and for the modes that count hits the hit
- * that turns a pad into its form. The Settings screen shows them only while its theme has the festive look.
+ * that turns a pad into its form. The developer block shows them only while its theme has the festive look.
  */
 @Suppress("LongParameterList", "LongMethod") // The slice's four values and their callbacks: a column of rows.
 @Composable

@@ -58,7 +58,7 @@ private const val SIDE_BEARING = 0.063f
  */
 @Suppress("LongParameterList") // Flat button parameters; the call sites pass the slots directly.
 @Composable
-fun PageActionButton(
+internal fun PageActionButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -79,7 +79,7 @@ fun PageActionButton(
             ButtonStyle.Header ->
                 theme.controls.chosenButton.takeIf { chosen } ?: theme.controls.secondaryButton
         }
-    // One shape for every button, the header's (owner 2026-12-21: the page buttons match the header buttons).
+    // One shape for every button, the header's: the page buttons match the header buttons.
     val shape = theme.controls.shape
     val border = look.border
     val frame = theme.controls.chosenFrame.takeIf { chosen }

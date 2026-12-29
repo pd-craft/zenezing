@@ -8,7 +8,7 @@ import com.pdcraft.zenezing.services.assets.api.FakeAssets
 import com.pdcraft.zenezing.domain.bank.TestBank
 import com.pdcraft.zenezing.services.assets.api.fakeAssets
 import com.pdcraft.zenezing.domain.bank.manifestJson
-import com.pdcraft.zenezing.domain.bank.resonatorTuningHz
+import com.pdcraft.zenezing.domain.bank.resonatorHz
 import com.pdcraft.zenezing.domain.catalogue.EngineParameter
 import com.pdcraft.zenezing.services.audio.api.ClipDecodeStatus
 import com.pdcraft.zenezing.services.audio.api.ClipHandle
@@ -20,6 +20,7 @@ import com.pdcraft.zenezing.services.state.api.BankState
 import com.pdcraft.zenezing.services.state.api.PresetsLoaded
 import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.SelectBank
+import com.pdcraft.zenezing.domain.pitch.PitchState
 import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.touch.BANK_LAYOUT_SIZE
 import com.pdcraft.zenezing.domain.touch.PadIndex
@@ -74,7 +75,7 @@ class BankLoaderTests {
             assertEquals(BANK_LAYOUT_SIZE, setBank.layout.size)
             // Pad 3 (the grid's C4) medium: the 60 recording's medium clip (handle 1), unshifted, gain 1.5.
             assertEquals(LayerClip(ClipHandle(1), gain = 1.5f, shiftSemitones = 0), setBank.layout[3 * 3 + 1])
-            val tunings = resonatorTuningHz(intArrayOf(48, 52, 55, 60, 64, 67, 72, 76, 79))
+            val tunings = listOf(48, 52, 55, 60, 64, 67, 72, 76, 79).map { resonatorHz(it, PitchState()) }
             assertEquals<List<Call>>(List(9) { Call.SetParam(EngineParameter.RESONATOR_TUNE, it, tunings[it]) }, calls.subList(at, at + 9))
             at += 9
             assertEquals(listOf(Call.TouchClips, Call.CollectRetired, Call.TraceBank("first")), calls.subList(at, calls.size))

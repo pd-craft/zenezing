@@ -2,7 +2,7 @@ package com.pdcraft.zenezing.effects.audio
 
 import com.pdcraft.zenezing.domain.bank.BankId
 import com.pdcraft.zenezing.domain.bank.TestBank
-import com.pdcraft.zenezing.domain.bank.resonatorTuningHz
+import com.pdcraft.zenezing.domain.bank.resonatorHz
 import com.pdcraft.zenezing.services.assets.api.fakeAssets
 import com.pdcraft.zenezing.domain.catalogue.Effect
 import com.pdcraft.zenezing.domain.catalogue.EngineParameter
@@ -237,7 +237,7 @@ class AudioSinkTests {
             val fineWrite = writes.last { it.id == EngineParameter.MASTER_FINE_TUNE }
             assertEquals(PitchMath.fineTuneRatio(-25), fineWrite.value, 1e-6f)
 
-            val expectedTunes = resonatorTuningHz(triadStrings, expectedPitch)
+            val expectedTunes = triadStrings.map { resonatorHz(it, expectedPitch) }
             for (pad in expectedTunes.indices) {
                 val write = writes.last { it.id == EngineParameter.RESONATOR_TUNE && it.lane == pad }
                 assertEquals(expectedTunes[pad], write.value, 1e-3f)
@@ -257,7 +257,7 @@ class AudioSinkTests {
             val bend = PitchMath.semitonesToRatio(2.0)
             val writes = rig.engine.calls.filterIsInstance<Call.SetParam>()
             assertEquals(bend, writes.last { it.id == EngineParameter.MASTER_FINE_TUNE }.value, 1e-6f)
-            val unbent = resonatorTuningHz(triadStrings, PitchState())
+            val unbent = triadStrings.map { resonatorHz(it, PitchState()) }
             for (pad in unbent.indices) {
                 val write = writes.last { it.id == EngineParameter.RESONATOR_TUNE && it.lane == pad }
                 assertEquals(unbent[pad] * bend, write.value, 1e-3f)
@@ -362,7 +362,7 @@ class AudioSinkTests {
             assertEquals(0.4f, writes.last { it.id == EngineParameter.DELAY_MIX }.value)
             val pitch = PitchState(transpose = 2)
             assertEquals(PitchMath.globalShiftRatio(pitch), writes.last { it.id == EngineParameter.MASTER_PITCH_SHIFT }.value, 1e-6f)
-            val tunes = resonatorTuningHz(triadStrings, pitch)
+            val tunes = triadStrings.map { resonatorHz(it, pitch) }
             for (string in tunes.indices) {
                 assertEquals(tunes[string], writes.last { it.id == EngineParameter.RESONATOR_TUNE && it.lane == string }.value, 1e-3f)
             }

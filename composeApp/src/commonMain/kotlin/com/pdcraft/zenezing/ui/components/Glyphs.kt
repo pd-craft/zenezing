@@ -13,7 +13,7 @@ import com.pdcraft.zenezing.ui.theme.LiveMarkLook
 
 /** A line glyph at the glyph size, in [tint]: the content colour of its button by default. */
 @Composable
-fun GlyphIcon(art: ImageVector, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
+internal fun GlyphIcon(art: ImageVector, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
     Icon(imageVector = art, contentDescription = null, modifier = modifier.size(AppTheme.values.sizes.glyph), tint = tint)
 }
 

@@ -19,7 +19,7 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  * with [RadioList]: [items] are the shown names, [selected] the chosen index (none when out of range), [onSelect] gets a tapped index.
  */
 @Composable
-fun SegmentedRow(
+internal fun SegmentedRow(
     label: String,
     items: List<String>,
     selected: Int,

@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.services.state.api
 import com.pdcraft.zenezing.domain.bank.BankDefinition
 import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.bank.BankId
+import kotlin.jvm.JvmInline
 
 /** Decoded bank payload carried by [BankLoaded] and [BankState.Loaded]; its concrete type belongs to the audio service. */
 interface BankPayload {
@@ -65,4 +66,11 @@ fun hitsPlay(state: State): Boolean =
         is BankState.Ready -> true
         is BankState.Failed -> state.engineBank is EngineBank.Playing
         BankState.None, is BankState.Loading, is BankState.Loaded -> false
+    }
+
+/** True while the playing Sound's bank is not ready yet: its spinner shows (on the favourites, or in the header). */
+fun isBankLoading(bank: BankState): Boolean =
+    when (bank) {
+        BankState.None, is BankState.Loading, is BankState.Loaded -> true
+        is BankState.Ready, is BankState.Failed -> false
     }

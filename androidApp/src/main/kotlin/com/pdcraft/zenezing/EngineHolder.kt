@@ -21,6 +21,7 @@ import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
 import com.pdcraft.zenezing.domain.statefile.StateFileDecode
 import com.pdcraft.zenezing.domain.statefile.problemLines
+import com.pdcraft.zenezing.domain.time.nanosToMillis
 import com.pdcraft.zenezing.effects.audio.BankLog
 import com.pdcraft.zenezing.services.audio.api.EffectTest
 import com.pdcraft.zenezing.services.audio.api.NoteSender
@@ -105,7 +106,7 @@ class EngineHolder private constructor(
 
     private val bankLog = BankLog { Log.i(TAG, it) }
     private val stateFileLog = StateFileLog { Log.i(TAG, it) }
-    private val assetSource = AndroidAssetSource(assets)
+    internal val assetSource = AndroidAssetSource(assets)
 
     /** The owner's Stage images this build carries, decoded on the loader (shared with bank loads, one at a time). */
     internal val stageImages = AndroidStageImages(assetSource, loader, BuildConfig.STAGE_IMAGES)
@@ -190,7 +191,7 @@ class EngineHolder private constructor(
             val startNs = clock.nowNs()
             runBlocking { core.flushPending() }
             if (BuildConfig.DIAGNOSTICS) {
-                val elapsedMs = (clock.nowNs() - startNs) / NS_PER_MS
+                val elapsedMs = nanosToMillis(clock.nowNs() - startNs)
                 Log.i(TAG, "ZENEZING statefile: flushSyncMs=$elapsedMs")
             }
         }
@@ -380,7 +381,6 @@ class EngineHolder private constructor(
         // ContentResolver.openOutputStream mode: write and truncate (a plain "w" may leave an older, longer file's tail).
         private const val WRITE_TRUNCATE = "wt"
         private const val READ_BUFFER_BYTES = 8 * 1024
-        private const val NS_PER_MS = 1_000_000L
 
         // ART runtime statistics (android.os.Debug.getRuntimeStat, API 23): cumulative per process.
         private const val STAT_ALLOCATED_BYTES = "art.gc.bytes-allocated"
