@@ -4,6 +4,7 @@
 
 #include "dsp/dsp_math.h"
 #include "dsp/effect_state.h"
+#include "dsp/slot_reader.h"
 
 namespace zenezing {
 
@@ -12,7 +13,9 @@ constexpr float kReverbModDepthMs = .5f;        // read wobble of lines 0–3 (a
 constexpr float kReverbLowCutHz = 100.0f;       // input low cut: low-end mud stays out of the tail; the dry path is untouched
 constexpr float kReverbToneDarkHz = 1000.0f;    // in-loop damping at Tone 0
 constexpr float kReverbToneOpenHz = 12000.0f;   // in-loop damping at Tone 1: some air absorption, never an undamped (metallic) tail
-constexpr float kReverbPreDelayMaxMs = 300.0f;  // = the Pre-delay control's maximum
+// The longest pre-delay, which sizes its ring: the max of the reverb.predelay row (shared catalogue/ParameterCatalogue.kt); a
+// larger value is clamped to the ring.
+constexpr float kReverbPreDelayMaxMs = 300.0f;
 constexpr float kReverbInputGain = .5f;         // per line; with kReverbOutputGain a decaying note's wet RMS ≈ its dry RMS at Mix 1
 constexpr float kReverbOutputGain = .5f;        // per output channel, over its four lines
 constexpr float kReverbFreezeSeconds = .05f;    // Freeze crossfade (input mute, loop gain, damping, modulation, Shimmer)
@@ -85,5 +88,20 @@ FdnSetup fdn_coefficients(float size, float decay, float pre_delay_ms, float ton
 // `setup` is fresh per block (fdn_coefficients).
 void fdn_frame(EffectState& state, FdnSetup& setup, float left, float right, float& out_left, float& out_right) noexcept
     [[clang::nonblocking]];
+
+// What the kernel calls for EffectKind::Reverb.
+struct Reverb {
+    static constexpr int32_t kSlotCount = kReverbShimmerSlot + 1;
+    static int32_t memory_floats(int32_t sample_rate, int32_t capacity) noexcept;
+    // Mix 0, and no ramp down to it left to play.
+    static bool off(const SlotReader& slots, const EffectState& state) noexcept [[clang::nonblocking]];
+    // A block while it is off: the tank is cleared in slices (EffectState::cleared counts its floats) and the last gains are
+    // forgotten, so it returns at its own gains into an empty tank.
+    static void skip(EffectState& state, const float* bus, int32_t frames) noexcept [[clang::nonblocking]];
+    // The first block after a skip, before its frames.
+    static void prime(EffectState& state, const float* bus) noexcept [[clang::nonblocking]];
+    static void run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t capacity,
+                    int32_t sample_rate) noexcept [[clang::nonblocking]];
+};
 
 }  // namespace zenezing

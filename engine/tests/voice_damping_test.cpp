@@ -15,31 +15,33 @@ namespace {
 
 constexpr int32_t kRate = 48000;
 constexpr int32_t kBlock = 256;
-// Parameter ids: 0 bus volume, 1 bus pitch, 2 the Lowpass mix (unread), 3 Damping (s), 4 Choke (ms), 5 Damping curve.
-constexpr int32_t kDamping = 3, kChoke = 4, kDampingCurve = 5;
-// Buses (children first, the kernel's processing order): 0 and 1 pad buses (a Lowpass each), 2 a bus without one,
-// 3 the output.
+// Parameter ids: 0 bus volume, 1 bus pitch, 2 Damping (s), 3 Choke (ms), 4 Damping curve, 5 the Lowpass cutoff
+// (open), 6 its Q.
+constexpr int32_t kDamping = 2, kChoke = 3, kDampingCurve = 4, kCutoff = 5, kLowpassQ = 6;
+// Buses (children first, the kernel's processing order): 0 and 1 pad buses, 2 a bus with the same Lowpass that is no pad
+// bus, 3 the output.
 constexpr int32_t kPadA = 0, kPadB = 1, kPlain = 2, kOutput = 3;
 
 // The kernel with this file's four buses; `with_roles` false: no Damping, Choke and Damping curve parameters.
 std::unique_ptr<MixerKernel> make_kernel(bool with_roles) {
-    static const float initial[] = {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    static const EffectDefinition lowpass{EffectKind::Lowpass, nullptr, 0, 2, false, false};
+    static const float initial[] = {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 22000.0f, .707f};
+    static const int32_t lowpass_slots[] = {kCutoff, kLowpassQ};
+    static const EffectDefinition lowpass{EffectKind::Lowpass, lowpass_slots, 2};
     BusDefinition buses[4];
     for (int32_t i = 0; i < 4; i++) {
         buses[i].parent = i == kOutput ? -1 : kOutput;
         buses[i].is_output = i == kOutput;
         buses[i].volume_parameter = 0;
         buses[i].pitch_parameter = 1;
-        bool pad = i == kPadA || i == kPadB;
-        buses[i].effects = pad ? &lowpass : nullptr;
-        buses[i].effect_count = pad ? 1 : 0;
+        buses[i].pad = i == kPadA || i == kPadB;
+        buses[i].effects = i == kOutput ? nullptr : &lowpass;
+        buses[i].effect_count = i == kOutput ? 0 : 1;
     }
     MixerDefinition definition;
     definition.buses = buses;
     definition.bus_count = 4;
     definition.initial_values = initial;
-    definition.parameter_count = 6;
+    definition.parameter_count = 7;
     if (with_roles) {
         definition.damping = kDamping;
         definition.choke = kChoke;
@@ -85,12 +87,11 @@ protected:
 
     void start(MixerKernel& target, int32_t slot, int32_t bus) { start(target, slot, bus, clip_); }
     static void start(MixerKernel& target, int32_t slot, int32_t bus, const std::vector<float>& clip) {
-        Voice voice;
+        VoiceStart voice;
         voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
         voice.channels = 1;
         voice.frequency = kRate;
         voice.bus = bus;
-        voice.token = slot + 1;
         target.start(slot, voice);
     }
     void start(int32_t slot, int32_t bus) { start(*kernel_, slot, bus); }
@@ -144,7 +145,7 @@ TEST_F(VoiceDamping, ChokeFadesEveryPad) {
     EXPECT_EQ(choke_frames(80.0f, kRate), kernel_->voice(1).release_frames);
     EXPECT_FALSE(kernel_->voice(3).releasing) << "the new note";
     start(4, kPlain);
-    EXPECT_FALSE(kernel_->voice(2).releasing) << "a bus without a Lowpass is no pad";
+    EXPECT_FALSE(kernel_->voice(2).releasing) << "a Lowpass alone makes no pad bus";
 }
 
 // C E G started in one block with Choke on: every note sounds as with Choke off, in every order of the notes.
@@ -274,7 +275,7 @@ TEST_F(VoiceDamping, CurveLatchedAtNoteStart) {
 
 TEST_F(VoiceDamping, ReleaseKeepsTheDeclick) {
     start(0, kPadA);
-    kernel_->release(0, 1);
+    kernel_->release(0);
     EXPECT_TRUE(kernel_->voice(0).releasing);
     EXPECT_NEAR(kRate * kVoiceReleaseSeconds, kernel_->voice(0).release_frames, 1e-2f);
 }
@@ -286,7 +287,6 @@ TEST_F(VoiceDamping, RenderDampedVoiceEndsAtItsTime) {
     EXPECT_TRUE(kernel_->voice(0).active) << "still sounding before 0.3 s";
     render(*kernel_, frames_of(.02f) + kBlock);
     EXPECT_FALSE(kernel_->voice(0).active) << "ended by 0.3 s";
-    EXPECT_EQ(1, kernel_->completed(0)) << "completes as a natural end";
 }
 
 // Each curve choice: full level to the hold end (after the attack), the fade through its middle, and the end at the
@@ -327,17 +327,15 @@ TEST_F(VoiceDamping, RenderChokedVoiceEndsAfterItsTime) {
     EXPECT_TRUE(kernel_->voice(0).active) << "fading during the 80 ms";
     render(*kernel_, frames_of(.02f) + kBlock);
     EXPECT_FALSE(kernel_->voice(0).active) << "ended after 80 ms";
-    EXPECT_EQ(1, kernel_->completed(0));
     EXPECT_TRUE(kernel_->voice(1).active) << "the new note plays on";
 }
 
 TEST_F(VoiceDamping, RenderReleaseEndsAfterTheDeclick) {
     start(0, kPadA);
     render(*kernel_, kBlock);
-    kernel_->release(0, 1);
+    kernel_->release(0);
     render(*kernel_, 2 * kBlock);  // 512 frames > 480 (10 ms)
     EXPECT_FALSE(kernel_->voice(0).active);
-    EXPECT_EQ(1, kernel_->completed(0));
 }
 
 TEST_F(VoiceDamping, RenderOffSoundsAsBefore) {

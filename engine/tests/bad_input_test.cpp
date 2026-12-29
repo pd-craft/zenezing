@@ -17,24 +17,15 @@ constexpr int32_t kBlock = 128;
 constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 constexpr float kInfinity = std::numeric_limits<float>::infinity();
 
-// A looping noise voice on each pad.
+// A held voice on each pad.
 void start_voices(MixerKernel& kernel, const std::vector<float>& clip) {
-    for (int32_t pad = 0; pad < chain::kPadCount; pad++) {
-        Voice voice;
-        voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
-        voice.channels = 1;
-        voice.frequency = kRate;
-        voice.bus = pad;
-        voice.token = pad + 1;
-        voice.loop = true;
-        kernel.start(pad, voice);
-    }
+    for (int32_t pad = 0; pad < chain::kPadCount; pad++) kernel.start(pad, test::held_voice(clip, pad));
 }
 
 // A non-finite value is skipped: the target keeps its last finite value, and rendering stays finite.
 TEST(BadInput, NonFiniteValueIsSkipped) {
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::active().build(kRate, kBlock);
-    std::vector<float> clip = test::noise(kRate, .5f, 5);
+    std::vector<float> clip = test::repeated(test::noise(kRate, .5f, 5), 2);
     start_voices(*kernel, clip);
     for (int32_t id = 0; id < chain::definition().parameter_count; id++) {
         float before = kernel->target(id);
@@ -45,8 +36,8 @@ TEST(BadInput, NonFiniteValueIsSkipped) {
         EXPECT_EQ(before, kernel->target(id)) << "id " << id;
         EXPECT_EQ(before, kernel->parameter(id)) << "id " << id;
     }
-    std::vector<float> output(static_cast<size_t>(kRate) * 2);
-    kernel->render(output.data(), kRate, 2);
+    std::vector<float> output;
+    test::append_render(*kernel, kRate, output);
     EXPECT_EQ(0, test::non_finite(output, output));
 }
 
@@ -55,13 +46,14 @@ TEST(BadInput, NonFiniteValueIsSkipped) {
 TEST(BadInput, NonFiniteSamplesNeverLeaveTheEngine) {
     std::vector<float> clip = test::noise(kRate, .5f, 7);
     for (size_t n = 1000; n < clip.size(); n += 1000) clip[n] = n % 3000 == 0 ? kNaN : n % 2000 == 0 ? kInfinity : -kInfinity;
+    clip = test::repeated(clip, 2);
     for (test::MasterChain chain : {test::MasterChain::neutral(), test::MasterChain::active()}) {
         for (float depth_db : {0.0f, 1.0f, 3.0f, 6.0f}) {
             chain.set(chain::EngineParameter::Limiter, depth_db);
             std::unique_ptr<MixerKernel> kernel = chain.build(kRate, kBlock);
             start_voices(*kernel, clip);
-            std::vector<float> output(static_cast<size_t>(kRate) * 2);
-            kernel->render(output.data(), kRate, 2);
+            std::vector<float> output;
+            test::append_render(*kernel, kRate, output);
             EXPECT_EQ(0, test::non_finite(output, output)) << "depth " << depth_db;
             EXPECT_GT(test::peak(output, output, 0), .1f) << "depth " << depth_db << ": the rest sounds";
         }
@@ -72,10 +64,10 @@ TEST(BadInput, NonFiniteSamplesNeverLeaveTheEngine) {
 // there, every other frame bit for bit as without it.
 TEST(BadInput, NonFiniteSampleSilencesOnlyItsFrames) {
     constexpr int32_t kBadFrame = 5000;
-    const std::vector<float> clean = test::noise(kRate, .5f, 7);
+    const std::vector<float> clean = test::noise(2 * kRate, .5f, 7);
     auto rendered = [](const std::vector<float>& clip) {
         std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
-        kernel->start(0, test::looping_voice(clip, 0));
+        kernel->start(0, test::held_voice(clip, 0));
         std::vector<float> output;
         test::append_render(*kernel, kRate, output);
         return output;
@@ -99,6 +91,7 @@ TEST(BadInput, NonFiniteSampleSilencesOnlyItsFrames) {
 TEST(BadInput, NonFiniteSamplesStayInNoEffect) {
     std::vector<float> clip = test::noise(kRate, .5f, 7);
     for (int32_t n = 0; n < kRate / 2; n++) clip[n] = n % 3 == 0 ? kNaN : n % 3 == 1 ? kInfinity : -kInfinity;
+    clip = test::repeated(clip, 2);
     const test::MasterChain neutral = test::MasterChain::neutral(), active = test::MasterChain::active();
     test::MasterChain distorted = neutral;
     distorted.set(chain::EngineParameter::DistortionDrive, .4f);
@@ -135,20 +128,21 @@ TEST(BadInput, NonFiniteSamplesStayInNoEffect) {
 // below 0 dBFS, where the last cut of the output holds it, and no read leaves its memory (AddressSanitizer). Range
 // clamping per catalogue row comes with the catalogue; this is the kernel's own guard.
 TEST(BadInput, OutOfRangeValuesAreClampedWhereUsed) {
-    std::vector<float> clip = test::noise(kRate, .5f, 6);
+    // The highest pitch reads the clip kMaxVoiceRatio times as fast.
+    std::vector<float> clip = test::repeated(test::noise(kRate, .5f, 6), static_cast<int32_t>(kMaxVoiceRatio) + 1);
     for (float extreme : {1e9f, -1e9f, std::numeric_limits<float>::max(), -std::numeric_limits<float>::max(), 0.0f}) {
         test::MasterChain chain = test::MasterChain::active();
         for (float& value : chain.values) value = extreme;
         std::unique_ptr<MixerKernel> kernel = chain.build(kRate, kBlock);
         start_voices(*kernel, clip);
-        std::vector<float> output(static_cast<size_t>(kRate) * 2);
-        kernel->render(output.data(), kRate, 2);
+        std::vector<float> output;
+        test::append_render(*kernel, kRate, output);
         EXPECT_EQ(0, test::non_finite(output, output)) << "every value " << extreme;
         EXPECT_LE(test::peak(output, output, 0), kFullScale) << "every value " << extreme;
     }
 }
 
-// An id, slot or token out of range is a programmer error: a debug build stops; a release build skips the call.
+// An id or a slot out of range is a programmer error: a debug build stops; a release build skips the call.
 TEST(BadInput, OutOfRangeIdIsSkipped) {
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
 #ifdef NDEBUG
@@ -157,10 +151,10 @@ TEST(BadInput, OutOfRangeIdIsSkipped) {
         kernel->set_target(id, 1.0f);
         kernel->set_parameter_now(id, 1.0f);
     }
-    kernel->release(-1, 1);
-    kernel->release(kVoiceCapacity, 1);
+    kernel->release(-1);
+    kernel->release(kVoiceCapacity);
     std::vector<float> clip(16, .5f);
-    Voice voice;
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
     voice.frequency = kRate;
@@ -179,16 +173,16 @@ TEST(BadInput, OutOfRangeIdIsSkipped) {
 #endif
 }
 
-// A chain holding a retired effect kind (ParamEq, Compressor, SfxReverb) is a configuration error: a debug build stops; a
-// release build's create returns false and keeps the kernel unchanged.
-TEST(BadInput, CreateRejectsRetiredEffectKinds) {
-    for (EffectKind kind : {EffectKind::ParamEq, EffectKind::Compressor, EffectKind::SfxReverb}) {
+// A chain holding a number that is no effect kind is a configuration error: a debug build stops; a release build's create
+// returns false and keeps the kernel unchanged.
+TEST(BadInput, CreateRejectsUnknownEffectKinds) {
+    for (int32_t kind : {-1, static_cast<int32_t>(EffectKind::ThreeBandEq) + 1}) {
         const float initial[] = {0.0f, 1.0f, 1.0f};
-        const int32_t slots[] = {2};
+        const int32_t slots[] = {2, 2};
         EffectDefinition effect;
-        effect.kind = kind;
+        effect.kind = static_cast<EffectKind>(kind);
         effect.parameters = slots;
-        effect.parameter_count = 1;
+        effect.parameter_count = 2;
         BusDefinition bus;
         bus.is_output = true;
         bus.volume_parameter = 0;
@@ -202,7 +196,7 @@ TEST(BadInput, CreateRejectsRetiredEffectKinds) {
         definition.parameter_count = 3;
         auto kernel = std::make_unique<MixerKernel>();
 #ifdef NDEBUG
-        EXPECT_FALSE(kernel->create(definition)) << "kind " << static_cast<int32_t>(kind);
+        EXPECT_FALSE(kernel->create(definition)) << "kind " << kind;
         effect.kind = EffectKind::Lowpass;
         EXPECT_TRUE(kernel->create(definition)) << "the same chain with a Lowpass";
 #else

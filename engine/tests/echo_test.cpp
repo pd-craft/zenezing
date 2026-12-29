@@ -19,10 +19,11 @@ constexpr int32_t kEchoInputFrames = 2000;
 constexpr int32_t kEchoTailFrames = 30000;
 
 // The kernel's Echo as one loop: both sides get `input` for kEchoInputFrames frames, then 0; Delay 100.37 frames,
-// Feedback 1 (clamped to kEchoMaxFeedback), Dry 1, Wet 1, Tone 1, no Mode slot (a plain echo: no wow, no Ping-Pong).
+// Feedback 1 (clamped to kEchoMaxFeedback), Dry 1, Wet 1, Tone 1, Mode 1 (Ping-Pong: no wow, so the delay stays; the
+// repeats pass both lines in turn, each write through the same feedback and saturation).
 // Returns the values written to the left line, which holds 5 s: frame n is written at index n.
 std::vector<float> run_loop(float input, int32_t frames) {
-    KernelBus bus(EffectKind::Echo, {100.37f * 1000.0f / KernelBus::kRate, 1.0f, 0.0f, 1.0f, 1.0f, 1.0f});
+    KernelBus bus(EffectKind::Echo, {100.37f * 1000.0f / KernelBus::kRate, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f});
     std::vector<float> left(static_cast<size_t>(frames)), right(static_cast<size_t>(frames));
     for (int32_t n = 0; n < kEchoInputFrames; n++) left[n] = right[n] = input;
     bus.process(left.data(), right.data(), 0, frames);
@@ -171,13 +172,14 @@ TEST(Echo, TimeJumpCrossfadesTwoTaps) {
     constexpr int32_t settle = jump + 8 * KernelBus::kBlock;  // 43 ms later: past the kEchoJumpFadeMs crossfade
     for (std::pair<float, float> times : {std::pair<float, float>{500.0f, 2000.0f}, std::pair<float, float>{2000.0f, 500.0f}}) {
         float from = times.first, to = times.second;
-        // Dry 0, Wet 1, Feedback 0, no Mode slot: the output is the read tap alone (× wet headroom, after the 60 Hz low cut).
+        // Dry 0, Wet 1, Feedback 0, Mode 1 (Ping-Pong: no wow): the left output is the read tap of the mono
+        // sum alone (× wet headroom, after the 60 Hz low cut).
         std::vector<float> left(static_cast<size_t>(frames)), right(static_cast<size_t>(frames));
         for (int32_t n = 0; n < frames; n++)
             left[n] = right[n] = .5f * static_cast<float>(std::sin(2.0 * test::kTestPi * 220.0 * n / rate));
-        KernelBus bus(EffectKind::Echo, {from, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f});
+        KernelBus bus(EffectKind::Echo, {from, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f});
         bus.process(left.data(), right.data(), 0, jump);
-        bus.set({to, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f});
+        bus.set({to, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f});
         bus.process(left.data(), right.data(), jump, settle - jump);
         std::string label = std::to_string(from) + " -> " + std::to_string(to) + " ms";
         // After the crossfade the tap sits at the new delay.
@@ -203,15 +205,35 @@ TEST(Echo, TimeJumpCrossfadesTwoTaps) {
     }
 
     // A change below kEchoJumpMs keeps the glide: no crossfade, the delay moves by at most one frame per frame.
-    KernelBus bus(EffectKind::Echo, {500.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f});
+    KernelBus bus(EffectKind::Echo, {500.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f});
     std::vector<float> left(KernelBus::kBlock), right(KernelBus::kBlock);
     bus.process(left.data(), right.data(), 0, KernelBus::kBlock);
     double start = bus.state().delay;
-    bus.set({520.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f});
+    bus.set({520.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f});
     bus.process(left.data(), right.data(), 0, KernelBus::kBlock);
     EXPECT_EQ(0.0f, bus.state().fade) << "small change: crossfade";
     EXPECT_GT(bus.state().delay, start) << "small change: no glide";
     EXPECT_LE(bus.state().delay - start, KernelBus::kBlock * kEchoGlideMaxSlope) << "small change: faster than the glide";
+}
+
+// The Time changed while the Echo is off, which cut a crossfade short: back on, it reads at the new Time from the first
+// frame, with no rest of that crossfade and no way from the old Time.
+TEST(Echo, BackFromOffItReadsAtTheNewTimeAtOnce) {
+    // Feedback 0, Dry 1, Tone 1, Mode Tape.
+    auto echo = [](float time_ms, float wet) { return std::vector<float>{time_ms, 0.0f, 1.0f, wet, 1.0f, 0.0f}; };
+    KernelBus bus(EffectKind::Echo, echo(100.0f, 1.0f));
+    std::vector<float> left(KernelBus::kBlock), right(KernelBus::kBlock);
+    auto block = [&](const std::vector<float>& slots) {
+        bus.set(slots);
+        bus.process(left.data(), right.data(), 0, KernelBus::kBlock);
+    };
+    block(echo(100.0f, 1.0f));
+    block(echo(300.0f, 1.0f));
+    ASSERT_GT(bus.state().fade, 0.0f) << "the crossfade runs";
+    block(echo(500.0f, 0.0f));
+    block(echo(500.0f, 1.0f));
+    EXPECT_EQ(0.0f, bus.state().fade) << "crossfade";
+    EXPECT_EQ(.5 * KernelBus::kRate, bus.state().delay) << "delay";
 }
 
 // The Delay's Mix moved by a set_target under a ringing 220 Hz sine, on from its skip, up, down and off into it, at 96 and
@@ -230,7 +252,7 @@ TEST(Echo, MixMovesWithoutAStepAtABlockEdge) {
         chain.set(chain::EngineParameter::DelayTime, 50.0f);
         chain.set(chain::EngineParameter::DelayFeedback, 0.0f);
         std::unique_ptr<MixerKernel> kernel = chain.build(rate, block);
-        kernel->start(0, test::looping_voice(clip, 0));
+        kernel->start(0, test::held_voice(clip, 0));
         std::vector<float> output;
         test::append_render(*kernel, rate / 10, output);
         float worst_step = 0.0f, worst_excess = -1.0f;
@@ -278,7 +300,7 @@ struct RepeatsOnly {
         for (int32_t e = 0; e < bus.effect_count; e++)
             if (bus.effects[e].kind == EffectKind::Echo) chain.values[bus.effects[e].parameters[kEchoDrySlot]] = 0.0f;
         kernel = chain.build(kRate, block);
-        kernel->start(0, test::looping_voice(clip, 0));
+        kernel->start(0, test::held_voice(clip, 0));
     }
 
     const EffectState& echo() const { return kernel->effect_state(test::master_effect(4)); }
@@ -429,10 +451,10 @@ TEST(Echo, TimeAtTheEndsOfTheLineNeverCrossesTheWritePosition) {
         std::vector<float> left(static_cast<size_t>(frames)), right(static_cast<size_t>(frames));
         for (int32_t n = 0; n < frames; n++)
             left[n] = right[n] = .5f * static_cast<float>(std::sin(2.0 * test::kTestPi * 221.3 * n / rate));
-        KernelBus bus(EffectKind::Echo, {time_ms, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f});
+        KernelBus bus(EffectKind::Echo, {time_ms, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f});
         for (int32_t start = 0; start < frames; start += block) {
             // Tape and Ping-Pong in turn, every fifth block: the wow's depth moves both ways at every point of its cycle.
-            bus.set({time_ms, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, start / block / 5 % 2 == 0 ? 0.0f : 1.0f});
+            bus.set({time_ms, 0.0f, 0.0f, 1.0f, 1.0f, start / block / 5 % 2 == 0 ? 0.0f : 1.0f});
             bus.process(left.data(), right.data(), start, block);
         }
         const int32_t from = rate * 11 / 2;  // the line is full
@@ -464,7 +486,7 @@ struct MovedLine {
         chain.set(chain::EngineParameter::DelayMode, mode);
         chain.set(chain::EngineParameter::DelayMix, mix);
         kernel = chain.build(kRate, block);
-        kernel->start(0, test::looping_voice(clip, 0));
+        kernel->start(0, test::held_voice(clip, 0));
         test::append_render(*kernel, 2 * kRate, output);
     }
 

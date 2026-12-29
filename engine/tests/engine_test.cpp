@@ -6,6 +6,7 @@
 #include <limits>
 #include <memory>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "core/engine.h"
@@ -453,14 +454,46 @@ TEST(Engine, AnOpenAppliesAllButTheNotesAsTheFirstRenderWould) {
     }
 }
 
+#if defined(__x86_64__) || defined(__i386__)
+constexpr uint64_t kFlushBits = 0x8040;  // MXCSR flush-to-zero and denormals-are-zero
+#elif defined(__aarch64__)
+constexpr uint64_t kFlushBits = uint64_t{1} << 24;  // FPCR.FZ
+#endif
+
+// The callback's thread flushes subnormal numbers to zero: the kernel leaves the float mode to the engine.
+TEST(Engine, RenderFlushesSubnormalsToZero) {
+    std::unique_ptr<Engine> engine = make_engine();
+    uint64_t saved = float_mode();
+    set_float_mode(saved & ~kFlushBits);
+    render(*engine, kSubBlock);
+    uint64_t after = float_mode();
+    set_float_mode(saved);
+    EXPECT_EQ(after & kFlushBits, kFlushBits);
+}
+
+// The warm-up flushes them too: a voice that goes on over a reopen, its samples subnormal, gives exact zeros.
+TEST(Engine, WarmUpFlushesSubnormalsToZero) {
+    std::unique_ptr<Engine> engine = make_engine();
+    std::vector<float> samples(kRate, 1e-39f);
+    samples.back() = .5f;  // audible, so the loader's rule keeps the whole clip
+    ASSERT_TRUE(engine->set_bank(every_layer(engine->register_clip(clip_of(samples, kRate)))));
+    ASSERT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+    run(*engine, kSubBlock * 4);
+    uint64_t saved = float_mode();
+    set_float_mode(saved & ~kFlushBits);
+    std::vector<float> output(kSubBlock * 2);
+    engine->warm_up(output.data(), kSubBlock, 2);
+    int32_t subnormal = 0;
+    for (float sample : output)
+        if (std::fpclassify(sample) != FP_ZERO) subnormal++;
+    set_float_mode(saved);
+    EXPECT_EQ(engine->voices_in_use(), 1);
+    EXPECT_EQ(subnormal, 0);
+}
+
 // The warm-up runs on the main thread or Oboe's error thread: it leaves that thread's float mode as it found it (no
 // flush-to-zero left behind).
 TEST(Engine, WarmUpRestoresTheThreadsFloatMode) {
-#if defined(__x86_64__) || defined(__i386__)
-    constexpr uint64_t kFlushBits = 0x8040;  // MXCSR flush-to-zero and denormals-are-zero
-#elif defined(__aarch64__)
-    constexpr uint64_t kFlushBits = uint64_t{1} << 24;  // FPCR.FZ
-#endif
     std::unique_ptr<Engine> engine = make_engine();
     uint64_t saved = float_mode();
     uint64_t plain = saved & ~kFlushBits;
@@ -498,6 +531,25 @@ TEST(Engine, AllNotesOffRampsEveryVoice) {
     EXPECT_LT(worst, kMaxStep);
 }
 
+// A second all-notes-off while the voices fade changes nothing: started anew, the fade would jump back up.
+TEST(Engine, AllNotesOffTwiceFadesOnce) {
+    auto fade = [](bool twice) {
+        std::unique_ptr<Engine> engine = make_engine();
+        EXPECT_TRUE(engine->set_bank(every_layer(engine->register_clip(constant_clip(kRate, .1f)))));
+        EXPECT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+        run(*engine, kRate / 10);
+        EXPECT_TRUE(engine->all_notes_off());
+        std::vector<float> output = render(*engine, kSubBlock);
+        EXPECT_GT(peak(output, output.size() - 2), .01f) << "still fading";
+        if (twice) EXPECT_TRUE(engine->all_notes_off());
+        std::vector<float> rest = render(*engine, kRate / 50);
+        EXPECT_EQ(engine->voices_in_use(), 0);
+        output.insert(output.end(), rest.begin(), rest.end());
+        return output;
+    };
+    EXPECT_EQ(fade(true), fade(false));
+}
+
 // The read step is clip rate / stream rate × 2^(shift/12): a 44.1 kHz clip of 4410 frames lasts 4800 frames on a
 // 48 kHz stream, half that an octave up, 4410 on a 44.1 kHz stream.
 TEST(Engine, ThePitchRatioFoldsInTheStreamRateAndTheShift) {
@@ -513,6 +565,18 @@ TEST(Engine, ThePitchRatioFoldsInTheStreamRateAndTheShift) {
         int32_t frames = frames_until_silent(*engine, 20000);
         EXPECT_NEAR(frames, c.frames, 2) << "rate " << c.stream_rate << " shift " << c.shift;
     }
+}
+
+// A note ends at its clip's end frame (the loader's last audible one), whatever the clip holds after it.
+TEST(Engine, ANoteEndsAtItsClipsEndFrame) {
+    constexpr int32_t kEndFrame = kRate / 10;
+    std::unique_ptr<Engine> engine = make_engine();
+    Clip clip = constant_clip(kRate / 2, .1f);
+    clip.end_frames = kEndFrame;
+    int32_t handle = engine->register_clip(std::move(clip));
+    ASSERT_TRUE(engine->set_bank(every_layer(handle)));
+    ASSERT_TRUE(engine->note_on(0, 0, 1.0f, 0));
+    EXPECT_NEAR(frames_until_silent(*engine, kRate), kEndFrame, 2);
 }
 
 // The engine plays what its layer table names: a 2-layer bank's medium layer given the soft clip plays that clip.

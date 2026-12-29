@@ -4,6 +4,7 @@
 
 #include "dsp/dsp_math.h"
 #include "dsp/effect_state.h"
+#include "dsp/slot_reader.h"
 
 namespace zenezing {
 
@@ -32,5 +33,19 @@ LoFiSetup lofi_coefficients(float noise, float tone, int32_t sample_rate) noexce
 // One stereo frame: hiss added (independent per side), then the Tone band-limit over both.
 void lofi_frame(EffectState& state, const LoFiSetup& setup, float left, float right, float& out_left, float& out_right) noexcept
     [[clang::nonblocking]];
+
+// What the kernel calls for EffectKind::LoFi.
+struct LoFi {
+    static constexpr int32_t kSlotCount = kLoFiToneSlot + 1;
+    // Two amounts (Wobble acts on the voices): off while Noise is 0 and Tone fully open.
+    static bool off(const SlotReader& slots, const EffectState& state) noexcept [[clang::nonblocking]];
+    static void skip(EffectState& state, const float* bus, int32_t frames) noexcept [[clang::nonblocking]];
+    static void settle(EffectState& state) noexcept [[clang::nonblocking]];
+    // The first block after a skip, before its frames.
+    static void prime(EffectState& state, const float* bus) noexcept [[clang::nonblocking]];
+    // `volume_db`: the volume of the bus, whose stage (Attenuation) comes before the Lo-Fi; the hiss follows it.
+    static void run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t capacity,
+                    int32_t sample_rate, float volume_db) noexcept [[clang::nonblocking]];
+};
 
 }  // namespace zenezing

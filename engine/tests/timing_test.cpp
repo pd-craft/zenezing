@@ -65,8 +65,8 @@ TEST(Timing, RealTimeRatioPerEffect) {
         {"attenuation", EffectKind::Attenuation, {}},
         {"lowpass", EffectKind::Lowpass, {2000.0f, 1.0f}},
         {"distortion", EffectKind::Distortion, {.5f, .5f, 1.0f}},
-        {"echo", EffectKind::Echo, {500.0f, .5f, 0.0f, 1.0f, .5f, .5f, .5f}},
-        {"chorus", EffectKind::Chorus, {0, 0, 0, 0, 0, .8f, .5f, .5f}},
+        {"echo", EffectKind::Echo, {500.0f, .5f, 1.0f, .5f, .5f, .5f}},
+        {"chorus", EffectKind::Chorus, {.8f, .5f, .5f}},
         {"resonator", EffectKind::Resonator, resonator_slots()},
         {"reverb", EffectKind::Reverb, {.5f, 2.0f, 20.0f, .5f, .5f, 0.0f, 0.0f}},
         {"shimmer", EffectKind::Reverb, {.5f, 2.0f, 20.0f, .5f, .5f, 0.0f, .5f}},
@@ -86,20 +86,19 @@ TEST(Timing, RealTimeRatioPerEffect) {
     }
 }
 
-// The whole chain with every effect on, 16 looping voices spread over the pads at different pitches, 10 s.
+// The whole chain with every effect on, 16 held voices spread over the pads at different pitches, 10 s.
 TEST(Timing, FullChainUnderHalfRealTime) {
     ZENEZING_SKIP_UNDER_SANITIZER();
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::active().build(kRate, kBlock);
-    std::vector<float> clip = test::noise(kRate, .3f, 3);
+    // The highest voice reads its clip three times as fast: pitch 2 on the chain's Pitch Shifter at 1.5.
+    std::vector<float> clip = test::noise(kRate * (3 * kSeconds + 1), .3f, 3);
     for (int32_t slot = 0; slot < 16; slot++) {
-        Voice voice;
+        VoiceStart voice;
         voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
         voice.channels = 1;
         voice.frequency = kRate;
         voice.bus = slot % chain::kPadCount;
-        voice.token = slot + 1;
         voice.pitch = .5f + .1f * slot;
-        voice.loop = true;
         kernel->start(slot, voice);
     }
     std::vector<float> output(static_cast<size_t>(kBlock) * 2);
@@ -107,6 +106,7 @@ TEST(Timing, FullChainUnderHalfRealTime) {
     for (int32_t block = 0; block < kSeconds * kRate / kBlock; block++) kernel->render(output.data(), kBlock, 2);
     double ratio = seconds_since(start) / kSeconds;
     report("full-chain", ratio);
+    EXPECT_EQ(16, kernel->active_voices()) << "a clip too short for its render";
     EXPECT_LT(ratio, kMaxChainRatio);
 }
 
@@ -121,11 +121,10 @@ TEST(Timing, DecayingTailHasNoTimeSpike) {
     chain.set(chain::EngineParameter::ReverbMix, 1.0f);
     std::unique_ptr<MixerKernel> kernel = chain.build(kRate, kBlock);
     std::vector<float> clip = test::noise(kRate / 10, .5f, 99);
-    Voice voice;
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
     voice.frequency = kRate;
-    voice.token = 1;
     kernel->start(0, voice);
     std::vector<float> output(static_cast<size_t>(kBlock) * 2);
     constexpr int32_t blocks_per_second = kRate / kBlock;

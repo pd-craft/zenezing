@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "dsp/dynamics.h"
 #include "dsp/resonator.h"
 #include "kernel_bus.h"
 #include "master_chain.h"
@@ -36,9 +37,9 @@ std::vector<NeutralCase> cases() {
         {"Lowpass cutoff 22 kHz", EffectKind::Lowpass, {1000.0f, 2.0f}, {22000.0f, 2.0f}},
         {"Distortion Drive 0", EffectKind::Distortion, {.5f, .5f, 1.0f}, {0.0f, .5f, 1.0f}},
         {"Distortion Mix 0", EffectKind::Distortion, {.5f, .5f, 1.0f}, {.5f, .5f, 0.0f}},
-        {"Echo Wet 0", EffectKind::Echo, {50.0f, .9f, 0.0f, 1.0f, 1.0f, .5f, 0.0f}, {50.0f, .9f, 0.0f, 1.0f, 0.0f, .5f, 0.0f}},
-        {"Chorus Mix 0", EffectKind::Chorus, {0, 0, 0, 0, 0, .8f, 1.0f, 1.0f}, {0, 0, 0, 0, 0, .8f, 1.0f, 0.0f}},
-        {"Chorus Mix 0, Depth 0", EffectKind::Chorus, {0, 0, 0, 0, 0, .8f, 0.0f, 1.0f}, {0, 0, 0, 0, 0, .8f, 0.0f, 0.0f}},
+        {"Echo Wet 0", EffectKind::Echo, {50.0f, .9f, 1.0f, 1.0f, .5f, 0.0f}, {50.0f, .9f, 1.0f, 0.0f, .5f, 0.0f}},
+        {"Chorus Mix 0", EffectKind::Chorus, {.8f, 1.0f, 1.0f}, {.8f, 1.0f, 0.0f}},
+        {"Chorus Mix 0, Depth 0", EffectKind::Chorus, {.8f, 0.0f, 1.0f}, {.8f, 0.0f, 0.0f}},
         {"Resonator Amount 0", EffectKind::Resonator, resonator(1.0f), resonator(0.0f)},
         {"Reverb Mix 0", EffectKind::Reverb, {.5f, 4.0f, 20.0f, 1.0f, 1.0f, 0.0f, .5f}, {.5f, 4.0f, 20.0f, 1.0f, 0.0f, 0.0f, .5f}},
         {"Reverb Mix 0, Freeze on", EffectKind::Reverb, {.5f, 4.0f, 20.0f, 1.0f, 1.0f, 1.0f, 0.0f},
@@ -101,8 +102,8 @@ TEST(Neutral, EachEffectAtItsNeutralValueReturnsItsInput) {
     }
 }
 
-// The bus volume at 0 dB (Attenuation's rule) and a wet mix at -80 dB or below (every effect's rule) pass the input.
-TEST(Neutral, VolumeZeroAndWetMixOffReturnTheInput) {
+// The bus volume at 0 dB (Attenuation's rule) passes the input.
+TEST(Neutral, VolumeZeroReturnsTheInput) {
     int32_t frame = 0;
     std::vector<float> input, output;
     KernelBus attenuation(EffectKind::Attenuation, {});
@@ -112,24 +113,35 @@ TEST(Neutral, VolumeZeroAndWetMixOffReturnTheInput) {
     attenuation.set_volume(0.0f);
     run(attenuation, kBlocks, frame, input, output);
     EXPECT_EQ(0, differing(input, output)) << "Attenuation at 0 dB";
+}
 
-    KernelBus echo(EffectKind::Echo, {50.0f, .9f, 0.0f, 1.0f, 1.0f, .5f, 0.0f}, true);
-    run(echo, kBlocks, frame, input, output);
-    EXPECT_GT(differing(input, output), 0) << "Echo with wet mix 0 dB";
-    echo.set_mix(-80.0f);
-    run(echo, kBlocks, frame, input, output);
-    EXPECT_EQ(0, differing(input, output)) << "Echo with wet mix -80 dB";
+// The Compressor with no make-up passes a block untouched only when it holds no level to press down: in the first loud
+// block after a quiet one it presses from the first frame, as its per-frame step does.
+TEST(Neutral, CompressorLeavesItsRestInTheBlockThatGetsLoud) {
+    constexpr int32_t block = KernelBus::kBlock;
+    // Threshold -20 dB, ratio 4, attack 10 ms, release 100 ms, make-up 0, knee 10 dB, the input detected in full.
+    KernelBus bus(EffectKind::DuckVolume, {-20.0f, 4.0f, .01f, .1f, 0.0f, 10.0f, 0.0f});
+    const DynamicsSetup setup = dynamics_setup(-20.0f, 4.0f, 10.0f, 100.0f, 1.0f, 10.0f, 0.0f, KernelBus::kRate);
+    std::vector<float> input = test::noise(2 * block, .8f, 11);
+    for (int32_t n = 0; n < block; n++) input[n] *= .001f;
+    std::vector<float> left = input, right = input, expected_left(input.size()), expected_right(input.size());
+    EffectState state;
+    for (size_t n = 0; n < input.size(); n++)
+        dynamics_frame(state, setup, input[n], input[n], expected_left[n], expected_right[n]);
+    bus.process(left.data(), right.data(), 0, 2 * block);
+    EXPECT_NE(input[2 * block - 1], expected_left[2 * block - 1]) << "the loud block is pressed down";
+    EXPECT_EQ(expected_left, left);
+    EXPECT_EQ(expected_right, right);
 }
 
 // The whole chain at neutral values: a voice on a pad bus comes out exactly as on a bare output bus.
 TEST(Neutral, WholeChainAtNeutralReturnsItsInput) {
     constexpr int32_t rate = 48000, block = 128, frames = rate / 2;
     std::vector<float> clip = test::noise(rate, .4f, 7);
-    Voice voice;
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
     voice.frequency = rate;
-    voice.token = 1;
 
     std::unique_ptr<MixerKernel> chain = test::MasterChain::neutral().build(rate, block);
     voice.bus = 4;

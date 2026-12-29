@@ -2,6 +2,7 @@
 
 #include <cstddef>
 
+#include "dsp/moving_gain.h"
 #include "dsp/ring_read.h"
 
 namespace zenezing {
@@ -10,6 +11,7 @@ namespace {
 
 constexpr float kHadamardScale = .35355339f;  // 1/√8: the 8×8 Hadamard mix keeps the energy
 constexpr int32_t kFdnReadMarginFrames = 4;
+constexpr int32_t kReverbClearSlice = 8192;  // floats of the tank zeroed per block while it is off
 
 Float4 hadamard4(Float4 v) noexcept [[clang::nonblocking]] {
     Float4 u{v.x + v.y, v.x - v.y, v.z + v.w, v.z - v.w};
@@ -86,6 +88,37 @@ void fdn_glide_start(EffectState& state, FdnSetup& setup) noexcept [[clang::nonb
     setup.glide_step_b = (end_b - start_b) * per_frame;
     setup.glide_pre_step = (end_pre - start_pre) * per_frame;
     setup.glide_ready = true;
+}
+
+FdnSetup prepare(const SlotReader& slots, EffectState& state, int32_t frames, int32_t sample_rate) noexcept
+    [[clang::nonblocking]] {
+    FdnSetup fdn = fdn_coefficients(slots.value(kReverbSizeSlot), slots.value(kReverbDecaySlot),
+                                    slots.value(kReverbPreDelaySlot), slots.value(kReverbToneSlot), slots.value(kReverbMixSlot),
+                                    slots.value(kReverbFreezeSlot), sample_rate, state.phase, frames,
+                                    slots.value(kReverbShimmerSlot));
+    start_gains(state, frames, {{kReverbWetHistory, &fdn.wet, &fdn.wet_step},
+                                {kShimmerAmountHistory, &fdn.shimmer, &fdn.shimmer_amount_step}});
+    return fdn;
+}
+
+// `kGainsMove`: a gain moves across this block; at rest the loop has no work for them.
+template <bool kGainsMove>
+void run_frames(EffectState& state, FdnSetup& fdn, float* bus, int32_t frames, int32_t sample_rate) noexcept
+    [[clang::nonblocking]] {
+    const double frame_seconds = 1.0 / sample_rate;
+    for (int32_t frame = 0; frame < frames; frame++) {
+        const ptrdiff_t offset = static_cast<ptrdiff_t>(frame) * 2;
+        float left = bus[offset], right = bus[offset + 1];
+        if constexpr (kGainsMove) {
+            fdn.wet += fdn.wet_step;
+            fdn.shimmer += fdn.shimmer_amount_step;
+        }
+        fdn_frame(state, fdn, left, right, left, right);
+        bus[offset] = safe(left);
+        bus[offset + 1] = safe(right);
+        state.write = (state.write + 1) % fdn.pre_frames;
+        state.phase += frame_seconds;
+    }
 }
 
 }  // namespace
@@ -258,6 +291,37 @@ void fdn_frame(EffectState& state, FdnSetup& setup, float left, float right, flo
     float gain = setup.wet * kReverbOutputGain;
     out_left = left + gain * (a.x + a.z + b.x + b.z);
     out_right = right + gain * (a.y + a.w + b.y + b.w);
+}
+
+int32_t Reverb::memory_floats(int32_t sample_rate, int32_t /*capacity*/) noexcept { return fdn_memory_floats(sample_rate); }
+
+bool Reverb::off(const SlotReader& slots, const EffectState& state) noexcept [[clang::nonblocking]] {
+    return slots.value(kReverbMixSlot) <= 0.0f && ramp_start(state, kReverbWetHistory, 0.0f) == 0.0f;
+}
+
+void Reverb::skip(EffectState& state, const float* /*bus*/, int32_t /*frames*/) noexcept [[clang::nonblocking]] {
+    if (state.cleared == 0) state.history.fill(0.0f);
+    int32_t end = state.cleared + kReverbClearSlice < state.memory_floats ? state.cleared + kReverbClearSlice : state.memory_floats;
+    for (int32_t i = state.cleared; i < end; i++) state.memory[i] = 0.0f;
+    state.cleared = end;
+}
+
+void Reverb::prime(EffectState& state, const float* bus) noexcept [[clang::nonblocking]] {
+    // Back before the off-time slices reached the end: the rest of the tank is cleared now, no stale tail.
+    for (int32_t i = state.cleared; i < state.memory_floats; i++) state.memory[i] = 0.0f;
+    // The input low cut at the current input: the empty tank is fed from 0, not with a step that its lines repeat.
+    for (int32_t channel = 0; channel < 2; channel++) state.history[kReverbLowCutHistory + channel] = bus[channel];
+}
+
+void Reverb::run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t /*capacity*/,
+                 int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    FdnSetup fdn = prepare(slots, state, frames, sample_rate);
+    if (state.cleared > 0) prime(state, bus);
+    state.cleared = 0;
+    if (fdn.wet_step != 0.0f || fdn.shimmer_amount_step != 0.0f)
+        run_frames<true>(state, fdn, bus, frames, sample_rate);
+    else
+        run_frames<false>(state, fdn, bus, frames, sample_rate);
 }
 
 }  // namespace zenezing

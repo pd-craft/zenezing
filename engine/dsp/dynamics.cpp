@@ -7,6 +7,9 @@ namespace zenezing {
 namespace {
 
 constexpr float kLevelFloor = 1e-8f;  // -160 dB: keeps the dB conversion finite on silence
+constexpr float kDuckMinRatio = .2f, kDuckMaxRatio = 10.0f;
+constexpr float kMinAttackMs = .01f, kMinReleaseMs = 1.0f;
+constexpr float kSecondsToMs = 1000.0f;
 
 void follow(EffectState& state, const DynamicsSetup& setup, float level) noexcept [[clang::nonblocking]] {
     float coefficient = level > state.envelope ? setup.attack_coefficient : setup.release_coefficient;
@@ -16,6 +19,17 @@ void follow(EffectState& state, const DynamicsSetup& setup, float level) noexcep
 float frame_level(const float* bus, int32_t frame, float detection) noexcept [[clang::nonblocking]] {
     const ptrdiff_t offset = static_cast<ptrdiff_t>(frame) * 2;
     return max_f(std::fabs(bus[offset]), std::fabs(bus[offset + 1])) * detection;
+}
+
+DynamicsSetup prepare(const SlotReader& slots, int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    float ratio = clamp_f(slots.value(kDynamicsRatioSlot), kDuckMinRatio, kDuckMaxRatio);
+    float attack = max_f(kMinAttackMs, slots.value(kDynamicsAttackSlot) * kSecondsToMs);
+    float release = max_f(kMinReleaseMs, slots.value(kDynamicsReleaseSlot) * kSecondsToMs);
+    // An external sidechain is silent; its Mix still weights the input's own detection.
+    float detection = 1.0f - saturate(slots.value(kDynamicsSidechainSlot));
+    float knee = max_f(0.0f, slots.value(kDynamicsKneeSlot));
+    return dynamics_setup(slots.value(kDynamicsThresholdSlot), ratio, attack, release, detection, knee,
+                          slots.value(kDynamicsMakeupSlot), sample_rate);
 }
 
 }  // namespace
@@ -62,6 +76,20 @@ void dynamics_frame(EffectState& state, const DynamicsSetup& setup, float left, 
     float gain = db_to_gain(setup.makeup - excess * (1.0f - 1.0f / setup.ratio));
     out_left *= gain;
     out_right *= gain;
+}
+
+void DuckVolume::run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t /*capacity*/,
+                     int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    const DynamicsSetup dynamics = prepare(slots, sample_rate);
+    // Skip rule: at rest (make-up 0, and ratio 1 or the level under the knee all block) only the envelope runs.
+    if (dynamics_rest_block(state, dynamics, bus, frames)) return;
+    for (int32_t frame = 0; frame < frames; frame++) {
+        const ptrdiff_t offset = static_cast<ptrdiff_t>(frame) * 2;
+        float left = bus[offset], right = bus[offset + 1];
+        dynamics_frame(state, dynamics, left, right, left, right);
+        bus[offset] = safe(left);
+        bus[offset + 1] = safe(right);
+    }
 }
 
 }  // namespace zenezing

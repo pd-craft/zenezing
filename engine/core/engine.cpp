@@ -169,8 +169,9 @@ void Engine::render(float* output, int32_t frames, int32_t channels) noexcept [[
 }
 
 void Engine::warm_up(float* output, int32_t frames, int32_t channels) noexcept {
-    // The kernel sets flush-to-zero on the calling thread; this thread (main or Oboe's error thread) gets its own back.
+    // As render does; this thread (main or Oboe's error thread) gets its own mode back.
     uint64_t mode = float_mode();
+    flush_denormals();
     kernel_.render(output, frames, channels);
     set_float_mode(mode);
 }
@@ -226,10 +227,8 @@ void Engine::apply(const Command& command) noexcept [[clang::nonblocking]] {
         break;
     }
     case CommandKind::AllNotesOff:
-        for (int32_t slot = 0; slot < kVoiceCapacity; slot++) {
-            const Voice& voice = kernel_.voice(slot);
-            if (voice.active) kernel_.release(slot, voice.token);
-        }
+        for (int32_t slot = 0; slot < kVoiceCapacity; slot++)
+            if (kernel_.voice(slot).active) kernel_.release(slot);
         break;
     case CommandKind::RetireClip:
         if (valid_handle(command.retire_clip) && clip_slots_[command.retire_clip].view.samples != nullptr)
@@ -257,17 +256,17 @@ void Engine::start_note(const NoteOn& note) noexcept [[clang::nonblocking]] {
         }
         return;
     }
-    Voice voice;
-    voice.clip = clip->view;
-    voice.channels = clip->channels;
-    voice.frequency = clip->sample_rate;
-    voice.frames = clip->end_frames;
-    voice.bus = note.pad % kernel_.active_pad_buses();  // pad k plays on pad bus k modulo the active pad buses
-    voice.gain = layer->gain * clamp_f(note.gain, 0.0f, kMaxHitGain);
-    voice.pitch = layer->ratio;
+    VoiceStart order;
+    order.clip = clip->view;
+    order.channels = clip->channels;
+    order.frequency = clip->sample_rate;
+    order.end_frames = clip->end_frames;
+    order.bus = note.pad % kernel_.active_pad_buses();  // pad k plays on pad bus k modulo the active pad buses
+    order.gain = layer->gain * clamp_f(note.gain, 0.0f, kMaxHitGain);
+    order.pitch = layer->ratio;
     // The onset is taken only for a note the trace waits for; the id changes no sample.
-    if (traced && tracer_->note_started(note.note_id, slot, pop_ns)) voice.diagnostic_id = note.note_id;
-    kernel_.start(slot, voice);
+    if (traced && tracer_->note_started(note.note_id, slot, pop_ns)) order.diagnostic_id = note.note_id;
+    kernel_.start(slot, order);
     int32_t in_use = kernel_.active_voices();
     if (in_use > voices_high_water_.load(std::memory_order_relaxed))
         voices_high_water_.store(in_use, std::memory_order_relaxed);

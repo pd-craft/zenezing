@@ -315,7 +315,7 @@ TEST(Reverb, ReturnUnderASineRepeatsNoHardStart) {
     float worst = 0.0f;
     for (int32_t phase = 0; phase < 8; phase++) {
         std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, block);
-        kernel->start(0, test::looping_voice(clip, 0));
+        kernel->start(0, test::held_voice(clip, 0));
         std::vector<float> before, output;
         test::append_render(*kernel, kRate / 10 + phase * 27, before);
         kernel->set_target(test::kernel_id(chain::EngineParameter::ReverbMix), 1.0f);

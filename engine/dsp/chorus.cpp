@@ -2,6 +2,7 @@
 
 #include <cstddef>
 
+#include "dsp/moving_gain.h"
 #include "dsp/ring_read.h"
 
 namespace zenezing {
@@ -16,6 +17,34 @@ Float3 chorus_tap_delay(Float3 phase, float sweep, float ms_to_frames) noexcept 
 }
 
 Float3 offset_by(Float3 v, float add) noexcept [[clang::nonblocking]] { return Float3{v.x + add, v.y + add, v.z + add}; }
+
+ChorusSetup prepare(const SlotReader& slots, EffectState& state, int32_t frames, int32_t sample_rate) noexcept
+    [[clang::nonblocking]] {
+    // The LFO advances in cycles, not time, so a Rate change never jumps its position.
+    float rate = slots.value(kChorusRateSlot), phase = state.history[kChorusPhaseHistory];
+    ChorusSetup chorus = chorus_coefficients(slots.value(kChorusMixSlot), rate, slots.value(kChorusDepthSlot), phase, frames,
+                                             sample_rate, state.history[kChorusSweepHistory]);
+    state.history[kChorusSweepHistory] = chorus.sweep;
+    state.history[kChorusPhaseHistory] =
+        frac_f(phase + clamp_f(rate, 0.0f, kChorusMaxRateHz) * static_cast<float>(frames) / static_cast<float>(sample_rate));
+    start_gains(state, frames, {{kChorusBlendHistory, &chorus.blend, &chorus.blend_step}});
+    return chorus;
+}
+
+// `kBlendMoves`: the blend moves across this block; at rest the loop has no work for it.
+template <bool kBlendMoves>
+void run_frames(EffectState& state, ChorusSetup& chorus, float* bus, int32_t frames) noexcept [[clang::nonblocking]] {
+    const int32_t line_frames = state.memory_floats / 2;
+    for (int32_t frame = 0; frame < frames; frame++) {
+        const ptrdiff_t offset = static_cast<ptrdiff_t>(frame) * 2;
+        float left = bus[offset], right = bus[offset + 1];
+        if constexpr (kBlendMoves) chorus.blend += chorus.blend_step;
+        chorus_frame(state, chorus, left, right, left, right);
+        bus[offset] = safe(left);
+        bus[offset + 1] = safe(right);
+        state.write = (state.write + 1) % line_frames;
+    }
+}
 
 }  // namespace
 
@@ -65,6 +94,37 @@ void chorus_frame(EffectState& state, ChorusSetup& setup, float left, float righ
                                setup.delay_right.z + setup.step_right.z};
     out_left = lerp(left, wet_left, setup.blend);
     out_right = lerp(right, wet_right, setup.blend);
+}
+
+int32_t Chorus::memory_floats(int32_t sample_rate, int32_t /*capacity*/) noexcept {
+    const int32_t floats = static_cast<int32_t>(kChorusLineSeconds * static_cast<float>(sample_rate)) * 2;
+    return floats > 2 ? floats : 2;
+}
+
+bool Chorus::off(const SlotReader& slots, const EffectState& state) noexcept [[clang::nonblocking]] {
+    return slots.value(kChorusMixSlot) <= 0.0f && ramp_start(state, kChorusBlendHistory, 0.0f) == 0.0f;
+}
+
+void Chorus::skip(EffectState& state, const float* bus, int32_t frames) noexcept [[clang::nonblocking]] {
+    hold_gain(state, kChorusBlendHistory, 0.0f);
+    state.history[kChorusSweepHistory] = 0.0f;  // unheard while off: the taps start anew at the Depth of the return
+    const int32_t line_frames = state.memory_floats / 2;
+    for (int32_t frame = 0; frame < frames; frame++) {
+        const ptrdiff_t write_offset = static_cast<ptrdiff_t>(state.write) * 2;
+        const ptrdiff_t bus_offset = static_cast<ptrdiff_t>(frame) * 2;
+        state.memory[write_offset] = bus[bus_offset];
+        state.memory[write_offset + 1] = bus[bus_offset + 1];
+        state.write = (state.write + 1) % line_frames;
+    }
+}
+
+void Chorus::run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t /*capacity*/,
+                 int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    ChorusSetup chorus = prepare(slots, state, frames, sample_rate);
+    if (chorus.blend_step != 0.0f)
+        run_frames<true>(state, chorus, bus, frames);
+    else
+        run_frames<false>(state, chorus, bus, frames);
 }
 
 }  // namespace zenezing

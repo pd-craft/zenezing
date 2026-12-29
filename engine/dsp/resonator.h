@@ -3,6 +3,8 @@
 
 #include "dsp/dsp_math.h"
 #include "dsp/effect_state.h"
+#include "dsp/moving_gain.h"
+#include "dsp/slot_reader.h"
 
 namespace zenezing {
 
@@ -20,7 +22,7 @@ constexpr int32_t kResonatorInputHistory = 2 * kResonatorCount;
 constexpr int32_t kResonatorTuningHistory = kResonatorInputHistory + 2;
 constexpr int32_t kResonatorFadeHistory = kResonatorTuningHistory + kResonatorCount;
 constexpr int32_t kResonatorAmountHistory = kResonatorFadeHistory + kResonatorCount;
-static_assert(kResonatorAmountHistory < kEffectHistoryFloats - 1);  // the last slot is the kernel's
+static_assert(kResonatorAmountHistory < kGainsHeldHistory);
 
 // True for a tuning a resonator rings at: from kResonatorMinHz to 0.45 × the rate.
 inline bool resonator_tuned(float hz, int32_t sample_rate) noexcept [[clang::nonblocking]] {
@@ -40,5 +42,18 @@ Float3 resonator_coefficients(float hz, float decay_seconds, int32_t sample_rate
 // kResonatorFadeFrames, then its ring is cleared: silent, and the next tuning starts clean.
 void resonate(EffectState& state, float* bus, int32_t frames, int32_t capacity, float amount, float decay_seconds,
               const float* tunes, int32_t sample_rate, float amount_step = 0.0f) noexcept [[clang::nonblocking]];
+
+// What the kernel calls for EffectKind::Resonator.
+struct Resonator {
+    static constexpr int32_t kSlotCount = kResonatorTuneSlot + kResonatorCount;
+    static int32_t memory_floats(int32_t sample_rate, int32_t capacity) noexcept;
+    // Amount 0, and no ramp down to it left to play.
+    static bool off(const SlotReader& slots, const EffectState& state) noexcept [[clang::nonblocking]];
+    // A block while it is off: the rings end, so no stale halo sounds when Amount returns; the last gain goes with them, so
+    // it returns at its own gain, into silent strings.
+    static void skip(EffectState& state, const float* bus, int32_t frames) noexcept [[clang::nonblocking]];
+    static void run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t capacity,
+                    int32_t sample_rate) noexcept [[clang::nonblocking]];
+};
 
 }  // namespace zenezing

@@ -3,8 +3,13 @@
 
 #include "dsp/dsp_math.h"
 #include "dsp/effect_state.h"
+#include "dsp/slot_reader.h"
 
 namespace zenezing {
+
+// Parameter slots of a DuckVolume entry: threshold (dB), ratio, attack and release (s), make-up (dB), knee (dB), sidechain mix.
+constexpr int32_t kDynamicsThresholdSlot = 0, kDynamicsRatioSlot = 1, kDynamicsAttackSlot = 2, kDynamicsReleaseSlot = 3,
+                  kDynamicsMakeupSlot = 4, kDynamicsKneeSlot = 5, kDynamicsSidechainSlot = 6;
 
 struct DynamicsSetup {
     float threshold, ratio, attack_coefficient, release_coefficient, detection, knee, makeup;  // dB, ratio, one-pole coefficients, detection gain, dB, dB
@@ -23,5 +28,13 @@ bool dynamics_rest_block(EffectState& state, const DynamicsSetup& setup, const f
 // One stereo frame: the envelope always runs; the gain applies only to a non-silent frame.
 void dynamics_frame(EffectState& state, const DynamicsSetup& setup, float left, float right, float& out_left,
                     float& out_right) noexcept [[clang::nonblocking]];
+
+// What the kernel calls for EffectKind::DuckVolume.
+struct DuckVolume {
+    static constexpr int32_t kSlotCount = kDynamicsSidechainSlot + 1;
+    // At rest (dynamics_rest_block) the bus passes untouched.
+    static void run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t capacity,
+                    int32_t sample_rate) noexcept [[clang::nonblocking]];
+};
 
 }  // namespace zenezing

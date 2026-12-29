@@ -8,10 +8,10 @@ Biquad eq_band(int32_t band, float db, float sample_rate) noexcept [[clang::nonb
                        : biquad_shelf(kEqTrebleHz, db, true, sample_rate);
 }
 
-void equalize(EffectState& state, float* bus, int32_t frames, const float* db, int32_t sample_rate) noexcept
-    [[clang::nonblocking]] {
+void ThreeBandEq::run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t /*capacity*/,
+                      int32_t sample_rate) noexcept [[clang::nonblocking]] {
     for (int32_t band = 0; band < kEqBands; band++) {
-        float gain_db = clamp_f(db[band], -kEqMaxDb, kEqMaxDb);
+        float gain_db = clamp_f(slots.value(band), -kEqMaxDb, kEqMaxDb);
         int32_t h = band * 4;
         if (gain_db == 0.0f) {
             for (int32_t i = h; i < h + 4; i++) state.history[i] = 0.0f;

@@ -9,311 +9,275 @@ namespace zenezing::chain {
 namespace {
 
 // Kernel parameter ids of each effect's slots, in the slot order each effect reads.
-constexpr std::array<int32_t, 137> kSlots = {
-    2, 3, 4, 5,  // 0: pad bus 0, PitchShifter
-    6, 7,  // 4: pad bus 0, Lowpass
-    8, 9, 10,  // 6: pad bus 0, Distortion
-    13, 14, 15, 16,  // 9: pad bus 1, PitchShifter
-    17, 18,  // 13: pad bus 1, Lowpass
-    19, 9, 10,  // 15: pad bus 1, Distortion
-    22, 23, 24, 25,  // 18: pad bus 2, PitchShifter
-    26, 27,  // 22: pad bus 2, Lowpass
-    28, 9, 10,  // 24: pad bus 2, Distortion
-    31, 32, 33, 34,  // 27: pad bus 3, PitchShifter
-    35, 36,  // 31: pad bus 3, Lowpass
-    37, 9, 10,  // 33: pad bus 3, Distortion
-    40, 41, 42, 43,  // 36: pad bus 4, PitchShifter
-    44, 45,  // 40: pad bus 4, Lowpass
-    46, 9, 10,  // 42: pad bus 4, Distortion
-    49, 50, 51, 52,  // 45: pad bus 5, PitchShifter
-    53, 54,  // 49: pad bus 5, Lowpass
-    55, 9, 10,  // 51: pad bus 5, Distortion
-    58, 59, 60, 61,  // 54: pad bus 6, PitchShifter
-    62, 63,  // 58: pad bus 6, Lowpass
-    64, 9, 10,  // 60: pad bus 6, Distortion
-    67, 68, 69, 70,  // 63: pad bus 7, PitchShifter
-    71, 72,  // 67: pad bus 7, Lowpass
-    73, 9, 10,  // 69: pad bus 7, Distortion
-    76, 77, 78, 79,  // 72: pad bus 8, PitchShifter
-    80, 81,  // 76: pad bus 8, Lowpass
-    82, 9, 10,  // 78: pad bus 8, Distortion
-    85, 86, 87,  // 81: output bus, ThreeBandEq
-    88, 89, 90,  // 84: output bus, LoFi
-    91, 9, 10,  // 87: output bus, Distortion
-    92, 93, 94, 95, 96, 97, 98,  // 90: output bus, Echo
-    99, 100, 101, 102, 103, 104, 105, 106,  // 97: output bus, Chorus
-    107, 108, 109, 110,  // 105: output bus, PitchShifter
-    111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,  // 109: output bus, Resonator
-    122, 123, 124, 125, 126, 127, 128,  // 120: output bus, Reverb
-    129, 130, 131,  // 127: output bus, ThreeBandEq
-    132, 133, 134, 135, 136, 137, 138,  // 130: output bus, DuckVolume
+constexpr std::array<int32_t, 101> kSlots = {
+    2,  // 0: pad bus 0, PitchShifter
+    3, 4,  // 1: pad bus 0, Lowpass
+    5, 6, 7,  // 3: pad bus 0, Distortion
+    10,  // 6: pad bus 1, PitchShifter
+    11, 12,  // 7: pad bus 1, Lowpass
+    13, 6, 7,  // 9: pad bus 1, Distortion
+    16,  // 12: pad bus 2, PitchShifter
+    17, 18,  // 13: pad bus 2, Lowpass
+    19, 6, 7,  // 15: pad bus 2, Distortion
+    22,  // 18: pad bus 3, PitchShifter
+    23, 24,  // 19: pad bus 3, Lowpass
+    25, 6, 7,  // 21: pad bus 3, Distortion
+    28,  // 24: pad bus 4, PitchShifter
+    29, 30,  // 25: pad bus 4, Lowpass
+    31, 6, 7,  // 27: pad bus 4, Distortion
+    34,  // 30: pad bus 5, PitchShifter
+    35, 36,  // 31: pad bus 5, Lowpass
+    37, 6, 7,  // 33: pad bus 5, Distortion
+    40,  // 36: pad bus 6, PitchShifter
+    41, 42,  // 37: pad bus 6, Lowpass
+    43, 6, 7,  // 39: pad bus 6, Distortion
+    46,  // 42: pad bus 7, PitchShifter
+    47, 48,  // 43: pad bus 7, Lowpass
+    49, 6, 7,  // 45: pad bus 7, Distortion
+    52,  // 48: pad bus 8, PitchShifter
+    53, 54,  // 49: pad bus 8, Lowpass
+    55, 6, 7,  // 51: pad bus 8, Distortion
+    58, 59, 60,  // 54: output bus, ThreeBandEq
+    61, 62, 63,  // 57: output bus, LoFi
+    64, 6, 7,  // 60: output bus, Distortion
+    65, 66, 67, 68, 69, 70,  // 63: output bus, Echo
+    71, 72, 73,  // 69: output bus, Chorus
+    74,  // 72: output bus, PitchShifter
+    75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85,  // 73: output bus, Resonator
+    86, 87, 88, 89, 90, 91, 92,  // 84: output bus, Reverb
+    93, 94, 95,  // 91: output bus, ThreeBandEq
+    96, 97, 98, 99, 100, 101, 102,  // 94: output bus, DuckVolume
 };
 
 constexpr std::array<EffectDefinition, 47> kEffects = {{
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 0
-    {EffectKind::PitchShifter, kSlots.data() + 0, 4, kNoParameter, false, false},  // pad bus 0
-    {EffectKind::Lowpass, kSlots.data() + 4, 2, kNoParameter, false, false},  // pad bus 0
-    {EffectKind::Distortion, kSlots.data() + 6, 3, kNoParameter, false, false},  // pad bus 0
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 1
-    {EffectKind::PitchShifter, kSlots.data() + 9, 4, kNoParameter, false, false},  // pad bus 1
-    {EffectKind::Lowpass, kSlots.data() + 13, 2, kNoParameter, false, false},  // pad bus 1
-    {EffectKind::Distortion, kSlots.data() + 15, 3, kNoParameter, false, false},  // pad bus 1
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 2
-    {EffectKind::PitchShifter, kSlots.data() + 18, 4, kNoParameter, false, false},  // pad bus 2
-    {EffectKind::Lowpass, kSlots.data() + 22, 2, kNoParameter, false, false},  // pad bus 2
-    {EffectKind::Distortion, kSlots.data() + 24, 3, kNoParameter, false, false},  // pad bus 2
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 3
-    {EffectKind::PitchShifter, kSlots.data() + 27, 4, kNoParameter, false, false},  // pad bus 3
-    {EffectKind::Lowpass, kSlots.data() + 31, 2, kNoParameter, false, false},  // pad bus 3
-    {EffectKind::Distortion, kSlots.data() + 33, 3, kNoParameter, false, false},  // pad bus 3
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 4
-    {EffectKind::PitchShifter, kSlots.data() + 36, 4, kNoParameter, false, false},  // pad bus 4
-    {EffectKind::Lowpass, kSlots.data() + 40, 2, kNoParameter, false, false},  // pad bus 4
-    {EffectKind::Distortion, kSlots.data() + 42, 3, kNoParameter, false, false},  // pad bus 4
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 5
-    {EffectKind::PitchShifter, kSlots.data() + 45, 4, kNoParameter, false, false},  // pad bus 5
-    {EffectKind::Lowpass, kSlots.data() + 49, 2, kNoParameter, false, false},  // pad bus 5
-    {EffectKind::Distortion, kSlots.data() + 51, 3, kNoParameter, false, false},  // pad bus 5
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 6
-    {EffectKind::PitchShifter, kSlots.data() + 54, 4, kNoParameter, false, false},  // pad bus 6
-    {EffectKind::Lowpass, kSlots.data() + 58, 2, kNoParameter, false, false},  // pad bus 6
-    {EffectKind::Distortion, kSlots.data() + 60, 3, kNoParameter, false, false},  // pad bus 6
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 7
-    {EffectKind::PitchShifter, kSlots.data() + 63, 4, kNoParameter, false, false},  // pad bus 7
-    {EffectKind::Lowpass, kSlots.data() + 67, 2, kNoParameter, false, false},  // pad bus 7
-    {EffectKind::Distortion, kSlots.data() + 69, 3, kNoParameter, false, false},  // pad bus 7
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // pad bus 8
-    {EffectKind::PitchShifter, kSlots.data() + 72, 4, kNoParameter, false, false},  // pad bus 8
-    {EffectKind::Lowpass, kSlots.data() + 76, 2, kNoParameter, false, false},  // pad bus 8
-    {EffectKind::Distortion, kSlots.data() + 78, 3, kNoParameter, false, false},  // pad bus 8
-    {EffectKind::Attenuation, nullptr, 0, kNoParameter, false, false},  // output bus
-    {EffectKind::ThreeBandEq, kSlots.data() + 81, 3, kNoParameter, false, false},  // output bus
-    {EffectKind::LoFi, kSlots.data() + 84, 3, kNoParameter, false, false},  // output bus
-    {EffectKind::Distortion, kSlots.data() + 87, 3, kNoParameter, false, false},  // output bus
-    {EffectKind::Echo, kSlots.data() + 90, 7, kNoParameter, false, false},  // output bus
-    {EffectKind::Chorus, kSlots.data() + 97, 8, kNoParameter, false, false},  // output bus
-    {EffectKind::PitchShifter, kSlots.data() + 105, 4, kNoParameter, false, false},  // output bus
-    {EffectKind::Resonator, kSlots.data() + 109, 11, kNoParameter, false, false},  // output bus
-    {EffectKind::Reverb, kSlots.data() + 120, 7, kNoParameter, false, false},  // output bus
-    {EffectKind::ThreeBandEq, kSlots.data() + 127, 3, kNoParameter, false, false},  // output bus
-    {EffectKind::DuckVolume, kSlots.data() + 130, 7, kNoParameter, false, false},  // output bus
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 0
+    {EffectKind::PitchShifter, kSlots.data() + 0, 1},  // pad bus 0
+    {EffectKind::Lowpass, kSlots.data() + 1, 2},  // pad bus 0
+    {EffectKind::Distortion, kSlots.data() + 3, 3},  // pad bus 0
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 1
+    {EffectKind::PitchShifter, kSlots.data() + 6, 1},  // pad bus 1
+    {EffectKind::Lowpass, kSlots.data() + 7, 2},  // pad bus 1
+    {EffectKind::Distortion, kSlots.data() + 9, 3},  // pad bus 1
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 2
+    {EffectKind::PitchShifter, kSlots.data() + 12, 1},  // pad bus 2
+    {EffectKind::Lowpass, kSlots.data() + 13, 2},  // pad bus 2
+    {EffectKind::Distortion, kSlots.data() + 15, 3},  // pad bus 2
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 3
+    {EffectKind::PitchShifter, kSlots.data() + 18, 1},  // pad bus 3
+    {EffectKind::Lowpass, kSlots.data() + 19, 2},  // pad bus 3
+    {EffectKind::Distortion, kSlots.data() + 21, 3},  // pad bus 3
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 4
+    {EffectKind::PitchShifter, kSlots.data() + 24, 1},  // pad bus 4
+    {EffectKind::Lowpass, kSlots.data() + 25, 2},  // pad bus 4
+    {EffectKind::Distortion, kSlots.data() + 27, 3},  // pad bus 4
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 5
+    {EffectKind::PitchShifter, kSlots.data() + 30, 1},  // pad bus 5
+    {EffectKind::Lowpass, kSlots.data() + 31, 2},  // pad bus 5
+    {EffectKind::Distortion, kSlots.data() + 33, 3},  // pad bus 5
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 6
+    {EffectKind::PitchShifter, kSlots.data() + 36, 1},  // pad bus 6
+    {EffectKind::Lowpass, kSlots.data() + 37, 2},  // pad bus 6
+    {EffectKind::Distortion, kSlots.data() + 39, 3},  // pad bus 6
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 7
+    {EffectKind::PitchShifter, kSlots.data() + 42, 1},  // pad bus 7
+    {EffectKind::Lowpass, kSlots.data() + 43, 2},  // pad bus 7
+    {EffectKind::Distortion, kSlots.data() + 45, 3},  // pad bus 7
+    {EffectKind::Attenuation, nullptr, 0},  // pad bus 8
+    {EffectKind::PitchShifter, kSlots.data() + 48, 1},  // pad bus 8
+    {EffectKind::Lowpass, kSlots.data() + 49, 2},  // pad bus 8
+    {EffectKind::Distortion, kSlots.data() + 51, 3},  // pad bus 8
+    {EffectKind::Attenuation, nullptr, 0},  // output bus
+    {EffectKind::ThreeBandEq, kSlots.data() + 54, 3},  // output bus
+    {EffectKind::LoFi, kSlots.data() + 57, 3},  // output bus
+    {EffectKind::Distortion, kSlots.data() + 60, 3},  // output bus
+    {EffectKind::Echo, kSlots.data() + 63, 6},  // output bus
+    {EffectKind::Chorus, kSlots.data() + 69, 3},  // output bus
+    {EffectKind::PitchShifter, kSlots.data() + 72, 1},  // output bus
+    {EffectKind::Resonator, kSlots.data() + 73, 11},  // output bus
+    {EffectKind::Reverb, kSlots.data() + 84, 7},  // output bus
+    {EffectKind::ThreeBandEq, kSlots.data() + 91, 3},  // output bus
+    {EffectKind::DuckVolume, kSlots.data() + 94, 7},  // output bus
 }};
 
-// parent, volume, pitch, muted, is_output, effects, effect_count
+// parent, volume, pitch, is_output, pad, effects, effect_count
 constexpr std::array<BusDefinition, 10> kBuses = {{
-    {9, 0, 1, false, false, kEffects.data() + 0, 4},  // pad bus 0
-    {9, 11, 12, false, false, kEffects.data() + 4, 4},  // pad bus 1
-    {9, 20, 21, false, false, kEffects.data() + 8, 4},  // pad bus 2
-    {9, 29, 30, false, false, kEffects.data() + 12, 4},  // pad bus 3
-    {9, 38, 39, false, false, kEffects.data() + 16, 4},  // pad bus 4
-    {9, 47, 48, false, false, kEffects.data() + 20, 4},  // pad bus 5
-    {9, 56, 57, false, false, kEffects.data() + 24, 4},  // pad bus 6
-    {9, 65, 66, false, false, kEffects.data() + 28, 4},  // pad bus 7
-    {9, 74, 75, false, false, kEffects.data() + 32, 4},  // pad bus 8
-    {-1, 83, 84, false, true, kEffects.data() + 36, 11},  // output bus
+    {9, 0, 1, false, true, kEffects.data() + 0, 4},  // pad bus 0
+    {9, 8, 9, false, true, kEffects.data() + 4, 4},  // pad bus 1
+    {9, 14, 15, false, true, kEffects.data() + 8, 4},  // pad bus 2
+    {9, 20, 21, false, true, kEffects.data() + 12, 4},  // pad bus 3
+    {9, 26, 27, false, true, kEffects.data() + 16, 4},  // pad bus 4
+    {9, 32, 33, false, true, kEffects.data() + 20, 4},  // pad bus 5
+    {9, 38, 39, false, true, kEffects.data() + 24, 4},  // pad bus 6
+    {9, 44, 45, false, true, kEffects.data() + 28, 4},  // pad bus 7
+    {9, 50, 51, false, true, kEffects.data() + 32, 4},  // pad bus 8
+    {-1, 56, 57, true, false, kEffects.data() + 36, 11},  // output bus
 }};
 
 // Start values: a parameter a catalogue row drives starts at the row default in engine units; the rest are
 // the chain's own constants.
-constexpr std::array<float, 146> kInitialValues = {
+constexpr std::array<float, 110> kInitialValues = {
     0.0f,  // 0: pad bus 0 volume (dB), constant
     1.0f,  // 1: pad bus 0 pitch (ratio), constant
     1.0f,  // 2: pad bus 0 PitchShifter slot 0, constant
-    256.0f,  // 3: pad bus 0 PitchShifter slot 1, constant
-    4.0f,  // 4: pad bus 0 PitchShifter slot 2, constant
-    0.0f,  // 5: pad bus 0 PitchShifter slot 3, constant
-    22000.0f,  // 6: FilterCutoff lane 0
-    1.0f,  // 7: FilterResonance lane 0
-    0.0f,  // 8: DistortionDrive lane 0
-    1.0f,  // 9: DistortionTone
-    1.0f,  // 10: DistortionMix
-    0.0f,  // 11: pad bus 1 volume (dB), constant
-    1.0f,  // 12: pad bus 1 pitch (ratio), constant
-    1.0f,  // 13: pad bus 1 PitchShifter slot 0, constant
-    256.0f,  // 14: pad bus 1 PitchShifter slot 1, constant
-    4.0f,  // 15: pad bus 1 PitchShifter slot 2, constant
-    0.0f,  // 16: pad bus 1 PitchShifter slot 3, constant
-    22000.0f,  // 17: FilterCutoff lane 1
-    1.0f,  // 18: FilterResonance lane 1
-    0.0f,  // 19: DistortionDrive lane 1
-    0.0f,  // 20: pad bus 2 volume (dB), constant
-    1.0f,  // 21: pad bus 2 pitch (ratio), constant
-    1.0f,  // 22: pad bus 2 PitchShifter slot 0, constant
-    256.0f,  // 23: pad bus 2 PitchShifter slot 1, constant
-    4.0f,  // 24: pad bus 2 PitchShifter slot 2, constant
-    0.0f,  // 25: pad bus 2 PitchShifter slot 3, constant
-    22000.0f,  // 26: FilterCutoff lane 2
-    1.0f,  // 27: FilterResonance lane 2
-    0.0f,  // 28: DistortionDrive lane 2
-    0.0f,  // 29: pad bus 3 volume (dB), constant
-    1.0f,  // 30: pad bus 3 pitch (ratio), constant
-    1.0f,  // 31: pad bus 3 PitchShifter slot 0, constant
-    256.0f,  // 32: pad bus 3 PitchShifter slot 1, constant
-    4.0f,  // 33: pad bus 3 PitchShifter slot 2, constant
-    0.0f,  // 34: pad bus 3 PitchShifter slot 3, constant
-    22000.0f,  // 35: FilterCutoff lane 3
-    1.0f,  // 36: FilterResonance lane 3
-    0.0f,  // 37: DistortionDrive lane 3
-    0.0f,  // 38: pad bus 4 volume (dB), constant
-    1.0f,  // 39: pad bus 4 pitch (ratio), constant
-    1.0f,  // 40: pad bus 4 PitchShifter slot 0, constant
-    256.0f,  // 41: pad bus 4 PitchShifter slot 1, constant
-    4.0f,  // 42: pad bus 4 PitchShifter slot 2, constant
-    0.0f,  // 43: pad bus 4 PitchShifter slot 3, constant
-    22000.0f,  // 44: FilterCutoff lane 4
-    1.0f,  // 45: FilterResonance lane 4
-    0.0f,  // 46: DistortionDrive lane 4
-    0.0f,  // 47: pad bus 5 volume (dB), constant
-    1.0f,  // 48: pad bus 5 pitch (ratio), constant
-    1.0f,  // 49: pad bus 5 PitchShifter slot 0, constant
-    256.0f,  // 50: pad bus 5 PitchShifter slot 1, constant
-    4.0f,  // 51: pad bus 5 PitchShifter slot 2, constant
-    0.0f,  // 52: pad bus 5 PitchShifter slot 3, constant
-    22000.0f,  // 53: FilterCutoff lane 5
-    1.0f,  // 54: FilterResonance lane 5
-    0.0f,  // 55: DistortionDrive lane 5
-    0.0f,  // 56: pad bus 6 volume (dB), constant
-    1.0f,  // 57: pad bus 6 pitch (ratio), constant
-    1.0f,  // 58: pad bus 6 PitchShifter slot 0, constant
-    256.0f,  // 59: pad bus 6 PitchShifter slot 1, constant
-    4.0f,  // 60: pad bus 6 PitchShifter slot 2, constant
-    0.0f,  // 61: pad bus 6 PitchShifter slot 3, constant
-    22000.0f,  // 62: FilterCutoff lane 6
-    1.0f,  // 63: FilterResonance lane 6
-    0.0f,  // 64: DistortionDrive lane 6
-    0.0f,  // 65: pad bus 7 volume (dB), constant
-    1.0f,  // 66: pad bus 7 pitch (ratio), constant
-    1.0f,  // 67: pad bus 7 PitchShifter slot 0, constant
-    256.0f,  // 68: pad bus 7 PitchShifter slot 1, constant
-    4.0f,  // 69: pad bus 7 PitchShifter slot 2, constant
-    0.0f,  // 70: pad bus 7 PitchShifter slot 3, constant
-    22000.0f,  // 71: FilterCutoff lane 7
-    1.0f,  // 72: FilterResonance lane 7
-    0.0f,  // 73: DistortionDrive lane 7
-    0.0f,  // 74: pad bus 8 volume (dB), constant
-    1.0f,  // 75: pad bus 8 pitch (ratio), constant
-    1.0f,  // 76: pad bus 8 PitchShifter slot 0, constant
-    256.0f,  // 77: pad bus 8 PitchShifter slot 1, constant
-    4.0f,  // 78: pad bus 8 PitchShifter slot 2, constant
-    0.0f,  // 79: pad bus 8 PitchShifter slot 3, constant
-    22000.0f,  // 80: FilterCutoff lane 8
-    1.0f,  // 81: FilterResonance lane 8
-    0.0f,  // 82: DistortionDrive lane 8
-    2.0f,  // 83: MasterVolume
-    1.0f,  // 84: MasterFineTune
-    0.0f,  // 85: InputEqBass
-    0.0f,  // 86: InputEqMid
-    0.0f,  // 87: InputEqTreble
-    0.0f,  // 88: LoFiWobble
-    0.0f,  // 89: LoFiNoise
-    1.0f,  // 90: LoFiTone
-    0.0f,  // 91: output bus Distortion slot 0, constant
-    500.0f,  // 92: DelayTime
-    0.5f,  // 93: DelayFeedback
-    0.0f,  // 94: output bus Echo slot 2, constant
-    1.0f,  // 95: output bus Echo slot 3, constant
-    0.0f,  // 96: DelayMix
-    1.0f,  // 97: DelayTone
-    0.0f,  // 98: DelayMode
-    0.5f,  // 99: output bus Chorus slot 0, constant
-    0.5f,  // 100: output bus Chorus slot 1, constant
-    0.5f,  // 101: output bus Chorus slot 2, constant
-    0.5f,  // 102: output bus Chorus slot 3, constant
-    40.0f,  // 103: output bus Chorus slot 4, constant
-    0.8f,  // 104: ChorusRate
-    0.5f,  // 105: ChorusDepth
-    0.0f,  // 106: ChorusMix
-    1.0f,  // 107: MasterPitchShift
-    256.0f,  // 108: output bus PitchShifter slot 1, constant
-    4.0f,  // 109: output bus PitchShifter slot 2, constant
-    0.0f,  // 110: output bus PitchShifter slot 3, constant
-    0.0f,  // 111: ResonatorAmount
-    4.0f,  // 112: ResonatorDecay
-    0.0f,  // 113: ResonatorTune lane 0
-    0.0f,  // 114: ResonatorTune lane 1
-    0.0f,  // 115: ResonatorTune lane 2
-    0.0f,  // 116: ResonatorTune lane 3
-    0.0f,  // 117: ResonatorTune lane 4
-    0.0f,  // 118: ResonatorTune lane 5
-    0.0f,  // 119: ResonatorTune lane 6
-    0.0f,  // 120: ResonatorTune lane 7
-    0.0f,  // 121: ResonatorTune lane 8
-    0.5f,  // 122: ReverbSize
-    2.0f,  // 123: ReverbDecay
-    20.0f,  // 124: ReverbPreDelay
-    1.0f,  // 125: ReverbTone
-    0.0f,  // 126: ReverbMix
-    0.0f,  // 127: ReverbFreeze
-    0.0f,  // 128: ShimmerAmount
-    0.0f,  // 129: OutputEqBass
-    0.0f,  // 130: OutputEqMid
-    6.0f,  // 131: OutputEqTreble
-    0.0f,  // 132: CompressorThreshold
-    1.0f,  // 133: CompressorRatio
-    0.01f,  // 134: CompressorAttack
-    0.15f,  // 135: CompressorRelease
-    0.0f,  // 136: CompressorMakeup
-    10.0f,  // 137: output bus DuckVolume slot 5, constant
-    0.0f,  // 138: CompressorSidechain
-    0.0f,  // 139: FilterSwell
-    0.0f,  // 140: LowCut
-    6.0f,  // 141: Limiter
-    0.0f,  // 142: Damping
-    0.0f,  // 143: Choke
-    1.0f,  // 144: PadBuses
-    1.0f,  // 145: DampingCurve
+    22000.0f,  // 3: FilterCutoff lane 0
+    1.0f,  // 4: FilterResonance lane 0
+    0.0f,  // 5: DistortionDrive lane 0
+    1.0f,  // 6: DistortionTone
+    1.0f,  // 7: DistortionMix
+    0.0f,  // 8: pad bus 1 volume (dB), constant
+    1.0f,  // 9: pad bus 1 pitch (ratio), constant
+    1.0f,  // 10: pad bus 1 PitchShifter slot 0, constant
+    22000.0f,  // 11: FilterCutoff lane 1
+    1.0f,  // 12: FilterResonance lane 1
+    0.0f,  // 13: DistortionDrive lane 1
+    0.0f,  // 14: pad bus 2 volume (dB), constant
+    1.0f,  // 15: pad bus 2 pitch (ratio), constant
+    1.0f,  // 16: pad bus 2 PitchShifter slot 0, constant
+    22000.0f,  // 17: FilterCutoff lane 2
+    1.0f,  // 18: FilterResonance lane 2
+    0.0f,  // 19: DistortionDrive lane 2
+    0.0f,  // 20: pad bus 3 volume (dB), constant
+    1.0f,  // 21: pad bus 3 pitch (ratio), constant
+    1.0f,  // 22: pad bus 3 PitchShifter slot 0, constant
+    22000.0f,  // 23: FilterCutoff lane 3
+    1.0f,  // 24: FilterResonance lane 3
+    0.0f,  // 25: DistortionDrive lane 3
+    0.0f,  // 26: pad bus 4 volume (dB), constant
+    1.0f,  // 27: pad bus 4 pitch (ratio), constant
+    1.0f,  // 28: pad bus 4 PitchShifter slot 0, constant
+    22000.0f,  // 29: FilterCutoff lane 4
+    1.0f,  // 30: FilterResonance lane 4
+    0.0f,  // 31: DistortionDrive lane 4
+    0.0f,  // 32: pad bus 5 volume (dB), constant
+    1.0f,  // 33: pad bus 5 pitch (ratio), constant
+    1.0f,  // 34: pad bus 5 PitchShifter slot 0, constant
+    22000.0f,  // 35: FilterCutoff lane 5
+    1.0f,  // 36: FilterResonance lane 5
+    0.0f,  // 37: DistortionDrive lane 5
+    0.0f,  // 38: pad bus 6 volume (dB), constant
+    1.0f,  // 39: pad bus 6 pitch (ratio), constant
+    1.0f,  // 40: pad bus 6 PitchShifter slot 0, constant
+    22000.0f,  // 41: FilterCutoff lane 6
+    1.0f,  // 42: FilterResonance lane 6
+    0.0f,  // 43: DistortionDrive lane 6
+    0.0f,  // 44: pad bus 7 volume (dB), constant
+    1.0f,  // 45: pad bus 7 pitch (ratio), constant
+    1.0f,  // 46: pad bus 7 PitchShifter slot 0, constant
+    22000.0f,  // 47: FilterCutoff lane 7
+    1.0f,  // 48: FilterResonance lane 7
+    0.0f,  // 49: DistortionDrive lane 7
+    0.0f,  // 50: pad bus 8 volume (dB), constant
+    1.0f,  // 51: pad bus 8 pitch (ratio), constant
+    1.0f,  // 52: pad bus 8 PitchShifter slot 0, constant
+    22000.0f,  // 53: FilterCutoff lane 8
+    1.0f,  // 54: FilterResonance lane 8
+    0.0f,  // 55: DistortionDrive lane 8
+    2.0f,  // 56: MasterVolume
+    1.0f,  // 57: MasterFineTune
+    0.0f,  // 58: InputEqBass
+    0.0f,  // 59: InputEqMid
+    0.0f,  // 60: InputEqTreble
+    0.0f,  // 61: LoFiWobble
+    0.0f,  // 62: LoFiNoise
+    1.0f,  // 63: LoFiTone
+    0.0f,  // 64: output bus Distortion slot 0, constant
+    500.0f,  // 65: DelayTime
+    0.5f,  // 66: DelayFeedback
+    1.0f,  // 67: output bus Echo slot 2, constant
+    0.0f,  // 68: DelayMix
+    1.0f,  // 69: DelayTone
+    0.0f,  // 70: DelayMode
+    0.8f,  // 71: ChorusRate
+    0.5f,  // 72: ChorusDepth
+    0.0f,  // 73: ChorusMix
+    1.0f,  // 74: MasterPitchShift
+    0.0f,  // 75: ResonatorAmount
+    4.0f,  // 76: ResonatorDecay
+    0.0f,  // 77: ResonatorTune lane 0
+    0.0f,  // 78: ResonatorTune lane 1
+    0.0f,  // 79: ResonatorTune lane 2
+    0.0f,  // 80: ResonatorTune lane 3
+    0.0f,  // 81: ResonatorTune lane 4
+    0.0f,  // 82: ResonatorTune lane 5
+    0.0f,  // 83: ResonatorTune lane 6
+    0.0f,  // 84: ResonatorTune lane 7
+    0.0f,  // 85: ResonatorTune lane 8
+    0.5f,  // 86: ReverbSize
+    2.0f,  // 87: ReverbDecay
+    20.0f,  // 88: ReverbPreDelay
+    1.0f,  // 89: ReverbTone
+    0.0f,  // 90: ReverbMix
+    0.0f,  // 91: ReverbFreeze
+    0.0f,  // 92: ShimmerAmount
+    0.0f,  // 93: OutputEqBass
+    0.0f,  // 94: OutputEqMid
+    6.0f,  // 95: OutputEqTreble
+    0.0f,  // 96: CompressorThreshold
+    1.0f,  // 97: CompressorRatio
+    0.01f,  // 98: CompressorAttack
+    0.15f,  // 99: CompressorRelease
+    0.0f,  // 100: CompressorMakeup
+    10.0f,  // 101: output bus DuckVolume slot 5, constant
+    0.0f,  // 102: CompressorSidechain
+    0.0f,  // 103: FilterSwell
+    0.0f,  // 104: LowCut
+    6.0f,  // 105: Limiter
+    0.0f,  // 106: Damping
+    0.0f,  // 107: Choke
+    1.0f,  // 108: PadBuses
+    1.0f,  // 109: DampingCurve
 };
 
 // Kernel parameter of each engine parameter's lanes; parameter i owns entries kLaneStart[i] to kLaneStart[i + 1].
 constexpr std::array<int32_t, 80> kLaneParameters = {
-    92,  // DelayTime
-    93,  // DelayFeedback
-    96,  // DelayMix
-    97,  // DelayTone
-    98,  // DelayMode
-    122,  // ReverbSize
-    123,  // ReverbDecay
-    124,  // ReverbPreDelay
-    125,  // ReverbTone
-    126,  // ReverbMix
-    127,  // ReverbFreeze
-    128,  // ShimmerAmount
-    6, 17, 26, 35, 44, 53, 62, 71, 80,  // FilterCutoff
-    7, 18, 27, 36, 45, 54, 63, 72, 81,  // FilterResonance
-    139,  // FilterSwell
-    8, 19, 28, 37, 46, 55, 64, 73, 82,  // DistortionDrive
-    9,  // DistortionTone
-    10,  // DistortionMix
-    83,  // MasterVolume
-    111,  // ResonatorAmount
-    112,  // ResonatorDecay
-    104,  // ChorusRate
-    105,  // ChorusDepth
-    106,  // ChorusMix
-    88,  // LoFiWobble
-    89,  // LoFiNoise
-    90,  // LoFiTone
-    85,  // InputEqBass
-    86,  // InputEqMid
-    87,  // InputEqTreble
-    129,  // OutputEqBass
-    130,  // OutputEqMid
-    131,  // OutputEqTreble
-    132,  // CompressorThreshold
-    133,  // CompressorRatio
-    136,  // CompressorMakeup
-    138,  // CompressorSidechain
-    134,  // CompressorAttack
-    135,  // CompressorRelease
-    140,  // LowCut
-    141,  // Limiter
-    142,  // Damping
-    143,  // Choke
-    113, 114, 115, 116, 117, 118, 119, 120, 121,  // ResonatorTune
-    107,  // MasterPitchShift
-    84,  // MasterFineTune
-    144,  // PadBuses
-    145,  // DampingCurve
+    65,  // DelayTime
+    66,  // DelayFeedback
+    68,  // DelayMix
+    69,  // DelayTone
+    70,  // DelayMode
+    86,  // ReverbSize
+    87,  // ReverbDecay
+    88,  // ReverbPreDelay
+    89,  // ReverbTone
+    90,  // ReverbMix
+    91,  // ReverbFreeze
+    92,  // ShimmerAmount
+    3, 11, 17, 23, 29, 35, 41, 47, 53,  // FilterCutoff
+    4, 12, 18, 24, 30, 36, 42, 48, 54,  // FilterResonance
+    103,  // FilterSwell
+    5, 13, 19, 25, 31, 37, 43, 49, 55,  // DistortionDrive
+    6,  // DistortionTone
+    7,  // DistortionMix
+    56,  // MasterVolume
+    75,  // ResonatorAmount
+    76,  // ResonatorDecay
+    71,  // ChorusRate
+    72,  // ChorusDepth
+    73,  // ChorusMix
+    61,  // LoFiWobble
+    62,  // LoFiNoise
+    63,  // LoFiTone
+    58,  // InputEqBass
+    59,  // InputEqMid
+    60,  // InputEqTreble
+    93,  // OutputEqBass
+    94,  // OutputEqMid
+    95,  // OutputEqTreble
+    96,  // CompressorThreshold
+    97,  // CompressorRatio
+    100,  // CompressorMakeup
+    102,  // CompressorSidechain
+    98,  // CompressorAttack
+    99,  // CompressorRelease
+    104,  // LowCut
+    105,  // Limiter
+    106,  // Damping
+    107,  // Choke
+    77, 78, 79, 80, 81, 82, 83, 84, 85,  // ResonatorTune
+    74,  // MasterPitchShift
+    57,  // MasterFineTune
+    108,  // PadBuses
+    109,  // DampingCurve
 };
 constexpr std::array<int32_t, 49> kLaneStart = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 21, 30, 31,
@@ -326,16 +290,16 @@ constexpr MixerDefinition kDefinition{
     kBuses.data(),
     10,
     kInitialValues.data(),
-    146,
-    7,  // shared_lowpass_resonance
-    139,  // swell
-    88,  // wobble
-    140,  // low_cut
-    141,  // limiter
-    142,  // damping
-    143,  // choke
-    144,  // pad_buses
-    145,  // damping_curve
+    110,
+    4,  // shared_lowpass_resonance
+    103,  // swell
+    61,  // wobble
+    104,  // low_cut
+    105,  // limiter
+    106,  // damping
+    107,  // choke
+    108,  // pad_buses
+    109,  // damping_curve
 };
 
 }  // namespace

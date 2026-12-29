@@ -16,8 +16,7 @@ constexpr float kMaxDampHoldFrames = 1073741824.0f;  // 2^30
 bool voice_envelope(Voice& voice, int32_t clip_end, double step, float end_fade_frames, float& out_envelope) noexcept
     [[clang::nonblocking]] {
     float envelope = smooth(static_cast<float>(voice.elapsed) / voice.attack);
-    if (!voice.loop)
-        envelope = min_f(envelope, smooth(static_cast<float>((clip_end - 1 - voice.position) / step) / end_fade_frames));
+    envelope = min_f(envelope, smooth(static_cast<float>((clip_end - 1 - voice.position) / step) / end_fade_frames));
     if (voice.releasing) {
         envelope = min_f(envelope, voice.release_gain * smooth(1.0f - static_cast<float>(voice.released) / voice.release_frames));
         if (static_cast<float>(voice.released++) >= voice.release_frames) return false;
@@ -72,16 +71,10 @@ void render_voice(Voice& voice, double step, int32_t frames, int32_t sample_rate
     const float* samples = voice.clip.samples;
     int32_t channels = voice.channels;
     float end_fade_frames = max_f(kMinFadeFrames, static_cast<float>(sample_rate) * kClipEndFadeSeconds);
-    float pan_left = voice.pan > 0.0f ? 1.0f - voice.pan : 1.0f;
-    float pan_right = voice.pan < 0.0f ? 1.0f + voice.pan : 1.0f;
     for (int32_t frame = 0; frame < frames; frame++) {
         if (voice.position >= clip_end) {
-            if (voice.loop) {
-                voice.position = std::fmod(voice.position, static_cast<double>(clip_end));
-            } else {
-                voice.active = false;
-                break;
-            }
+            voice.active = false;
+            break;
         }
         float envelope = 0.0f;
         if (!voice_envelope(voice, clip_end, step, end_fade_frames, envelope)) {
@@ -94,7 +87,7 @@ void render_voice(Voice& voice, double step, int32_t frames, int32_t sample_rate
         const ptrdiff_t offset_b = static_cast<ptrdiff_t>(b) * channels;
         float left = lerp(samples[offset_a], samples[offset_b], fraction);
         float right = channels == 1 ? left : lerp(samples[offset_a + 1], samples[offset_b + 1], fraction);
-        float gain = voice.volume * voice.gain * envelope;
+        float gain = voice.gain * envelope;
         left *= gain;
         right *= gain;
         // A voice released before its first frame (release gain 0: all notes off in the block it started in)
@@ -103,12 +96,11 @@ void render_voice(Voice& voice, double step, int32_t frames, int32_t sample_rate
                                          max_f(std::fabs(left), std::fabs(right)) > kOnsetThreshold)) {
             onset.id = voice.diagnostic_id;
             onset.frame_offset = output_start + frame;
-            onset.pitch_frames = 0;
             voice.diagnostic_id = 0;
         }
         const ptrdiff_t dst = static_cast<ptrdiff_t>(frame) * 2;
-        destination[dst] += left * pan_left;
-        destination[dst + 1] += right * pan_right;
+        destination[dst] += left;
+        destination[dst + 1] += right;
         voice.position += step;
         voice.elapsed++;
     }

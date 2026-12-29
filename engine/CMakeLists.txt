@@ -22,11 +22,13 @@ add_library(zenezing_engine_core OBJECT
     dsp/echo.cpp
     dsp/equalizer.cpp
     dsp/lofi.cpp
+    dsp/lowpass.cpp
     dsp/mixer_kernel.cpp
     dsp/output_stage.cpp
     dsp/resonator.cpp
     dsp/reverb.cpp
     dsp/voice.cpp
+    dsp/volume.cpp
     io/audio_cores.cpp
     trace/build_id.cpp
     trace/trace_format.cpp

@@ -179,11 +179,10 @@ Extent retune_in_chain(float from_hz, float to_hz, int32_t lead, int32_t block) 
     std::vector<float> clip(kRate / 5);
     for (size_t n = 0; n < clip.size(); n++)
         clip[n] = .2f * static_cast<float>(std::sin(2.0 * test::kTestPi * from_hz * static_cast<double>(n) / kRate));
-    Voice voice;
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
     voice.frequency = kRate;
-    voice.token = 1;
     kernel->start(0, voice);
     std::vector<float> ring;
     auto render = [&](int32_t frames) {

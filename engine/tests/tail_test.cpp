@@ -31,11 +31,10 @@ TEST(Tail, ThirtySecondEchoAndReverbTailsHoldNoSubnormals) {
     chain.set(chain::EngineParameter::ReverbMix, 1.0f);
     std::unique_ptr<MixerKernel> kernel = chain.build(kRate, kBlock);
     std::vector<float> clip = test::noise(kRate / 10, .5f, 99);
-    Voice voice;
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
     voice.frequency = kRate;
-    voice.token = 1;
     kernel->start(0, voice);
     std::vector<float> output(static_cast<size_t>(kBlock) * 2);
     float early = 0.0f, late = 0.0f;

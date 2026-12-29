@@ -16,21 +16,22 @@ constexpr float kLevel = .5f;
 // A hard cut of a constant kLevel steps by kLevel; a voice end must cut that step by at least 40 dB.
 constexpr float kMaxEndStep = kLevel * .01f;
 
-// Parameter ids: 0 volume, 1 the output's pitch, 2 the pad's pitch, 3 the Lowpass mix (unread), 4 the Lowpass cutoff,
-// 5 Damping (s), 6 Choke (ms), 7–9 Distortion Drive, Tone, Mix.
-enum : int32_t { kVolume, kPitch, kPadPitch, kMix, kCutoff, kDamping, kChoke, kDrive, kTone, kDistortionMix, kParameterCount };
+// Parameter ids: 0 volume, 1 the output's pitch, 2 the pad's pitch, 3 the Lowpass cutoff, 4 Damping (s),
+// 5 Choke (ms), 6–8 Distortion Drive, Tone, Mix, 9 the Lowpass Q.
+enum : int32_t { kVolume, kPitch, kPadPitch, kCutoff, kDamping, kChoke, kDrive, kTone, kDistortionMix, kLowpassQ, kParameterCount };
 // Buses (children first): 0 a pad (open Lowpass, then Distortion; Drive 0 = off), 1 the output.
 constexpr int32_t kPadBus = 0, kOutputBus = 1;
 
 std::unique_ptr<MixerKernel> make_kernel(int32_t rate) {
-    static const int32_t lowpass_slots[] = {kCutoff};
+    static const int32_t lowpass_slots[] = {kCutoff, kLowpassQ};
     static const int32_t distortion_slots[] = {kDrive, kTone, kDistortionMix};
-    static const EffectDefinition pad_effects[] = {{EffectKind::Lowpass, lowpass_slots, 1, kMix, false, false},
-                                                   {EffectKind::Distortion, distortion_slots, 3, kMix, false, false}};
-    float initial[kParameterCount] = {0.0f, 1.0f, 1.0f, 0.0f, 22000.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f};
+    static const EffectDefinition pad_effects[] = {{EffectKind::Lowpass, lowpass_slots, 2},
+                                                   {EffectKind::Distortion, distortion_slots, 3}};
+    float initial[kParameterCount] = {0.0f, 1.0f, 1.0f, 22000.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, .707f};
     BusDefinition buses[2];
     buses[kOutputBus].is_output = true;
     buses[kPadBus].parent = kOutputBus;
+    buses[kPadBus].pad = true;
     buses[kPadBus].effects = pad_effects;
     buses[kPadBus].effect_count = 2;
     for (BusDefinition& bus : buses) bus.volume_parameter = kVolume;
@@ -49,14 +50,13 @@ std::unique_ptr<MixerKernel> make_kernel(int32_t rate) {
     return kernel;
 }
 
-Voice voice_of(const std::vector<float>& clip, int32_t rate, int32_t bus, int32_t token) {
-    Voice voice;
+VoiceStart voice_of(const std::vector<float>& clip, int32_t rate, int32_t bus, int32_t id) {
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
     voice.frequency = rate;
     voice.bus = bus;
-    voice.token = token;
-    voice.diagnostic_id = token;
+    voice.diagnostic_id = id;
     return voice;
 }
 
@@ -104,13 +104,12 @@ TEST_P(VoiceEndRate, EveryEndRamps) {
             append(output, render(*kernel, rate + rate / 10));
         } else {
             append(output, render(*kernel, settle));
-            if (end == End::Release) kernel->release(0, 1);
+            if (end == End::Release) kernel->release(0);
             // A silent second note on a pad chokes the first; its own sound would hide the fade.
             if (end == End::Choke) kernel->start(1, voice_of(silence, rate, kPadBus, 2));
             append(output, render(*kernel, rate / 2));
         }
         EXPECT_FALSE(kernel->voice(0).active) << name(end) << " at " << rate << ": the voice ended";
-        EXPECT_EQ(1, kernel->completed(0)) << name(end) << " at " << rate;
         // Sounding before its end (a damped voice already falls: -10 dB at a sixth of its 0.3 s).
         EXPECT_GT(output[static_cast<size_t>(settle / 2) * 2], kLevel * .3f) << name(end) << " at " << rate << ": sounding";
         EXPECT_EQ(0.0f, output[output.size() - 2]) << name(end) << " at " << rate << ": silent at the end";
@@ -132,7 +131,6 @@ TEST(VoiceEnd, HalfPitchVoiceEndsWithTheRamp) {
     EXPECT_TRUE(kernel->voice(0).active) << "still sounding at 0.3 s";
     append(output, render(*kernel, rate / 5));
     EXPECT_FALSE(kernel->voice(0).active) << "ended by 0.5 s";
-    EXPECT_EQ(1, kernel->completed(0));
     EXPECT_LE(max_step(output, rate / 20), kMaxEndStep);
 }
 
@@ -145,9 +143,7 @@ TEST(VoiceEnd, DampedVoiceThroughFullDistortionEndsWithoutAStep) {
     std::unique_ptr<MixerKernel> kernel = make_kernel(rate);
     kernel->set_parameter_now(kDamping, .3f);
     kernel->set_parameter_now(kDrive, 1.0f);
-    Voice voice = voice_of(clip, rate, kPadBus, 1);
-    voice.loop = true;
-    kernel->start(0, voice);
+    kernel->start(0, voice_of(clip, rate, kPadBus, 1));
     std::vector<float> output = render(*kernel, rate / 2);
     EXPECT_FALSE(kernel->voice(0).active) << "ended by its Damping time";
     // The last sounding frame; the step into the silence after it is at most the level of the last millisecond.
@@ -168,7 +164,7 @@ TEST(VoiceEnd, ANoteReleasedInItsOwnBlockStaysSilentAndKeepsItsOnset) {
     std::vector<float> clip(static_cast<size_t>(rate), kLevel);
     std::unique_ptr<MixerKernel> kernel = make_kernel(rate);
     kernel->start(0, voice_of(clip, rate, kPadBus, 1));
-    kernel->release(0, 1);
+    kernel->release(0);
     for (float sample : render(*kernel, rate / 10)) ASSERT_EQ(0.0f, sample);
     EXPECT_FALSE(kernel->voice(0).active) << "ended";
     DiagnosticOnset onset = kernel->take_onset(0);

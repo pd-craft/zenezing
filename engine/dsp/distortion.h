@@ -3,6 +3,7 @@
 
 #include "dsp/dsp_math.h"
 #include "dsp/effect_state.h"
+#include "dsp/slot_reader.h"
 
 namespace zenezing {
 
@@ -12,7 +13,7 @@ constexpr float kDistortionToneDarkHz = 1000.0f;   // wet low-pass at Tone 0
 constexpr float kDistortionToneOpenHz = 20000.0f;  // just below Tone 1, which skips the filter
 constexpr float kDistortionFadeDrive = .05f;       // below this Drive the wet fades out to exact dry (smoothstep): no step where Drive 0 skips the effect
 
-// Parameter slots: 0 Drive, 1 Tone, 2 Mix; an entry without Tone and Mix plays Tone open, Mix 1.
+// Parameter slots: Drive, Tone, Mix.
 constexpr int32_t kDistortionDriveSlot = 0, kDistortionToneSlot = 1, kDistortionMixSlot = 2;
 // History slots: 0–1 the Tone low-pass, 2 the Drive of the cached trim, 3 the trim, 4 the effective Mix at the end of
 // the last block.
@@ -26,7 +27,7 @@ struct DistortionSetup {
 // Drive (0–1) → the shaper's pre-gain, 1 … 1 + kDistortionMaxDrive.
 float distortion_gain(float drive) noexcept [[clang::nonblocking]];
 // Auto-trim: the output gain that gives a sine of peak kDistortionTrimLevel the same RMS after tanh(gain · x) as dry
-// (≈ 1 at Drive 0: no level step when Drive leaves 0). The kernel recomputes it on a Drive change only.
+// (≈ 1 at Drive 0: no level step when Drive leaves 0). Distortion::run recomputes it on a Drive change only.
 float distortion_trim(float drive) noexcept [[clang::nonblocking]];
 // Tone (0–1) → the wet low-pass coefficient: exactly 1 (no filtering) at 1, darker below, exponential in Hz.
 float distortion_tone_coefficient(float tone, int32_t sample_rate) noexcept [[clang::nonblocking]];
@@ -46,5 +47,18 @@ inline float distort(EffectState& state, const DistortionSetup& setup, float inp
     }
     return lerp(input, wet * setup.trim, setup.mix);
 }
+
+// What the kernel calls for EffectKind::Distortion.
+struct Distortion {
+    static constexpr int32_t kSlotCount = kDistortionMixSlot + 1;
+    // Mix 0 or Drive 0.
+    static bool off(const SlotReader& slots, const EffectState& state) noexcept [[clang::nonblocking]];
+    static void skip(EffectState& state, const float* bus, int32_t frames) noexcept [[clang::nonblocking]];
+    static void settle(EffectState& state) noexcept [[clang::nonblocking]];
+    // The first block after a skip, before its frames; `gain` is that block's pre-gain.
+    static void prime(EffectState& state, const float* bus, float gain) noexcept [[clang::nonblocking]];
+    static void run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t capacity,
+                    int32_t sample_rate) noexcept [[clang::nonblocking]];
+};
 
 }  // namespace zenezing

@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "chain/chain_definition.h"
+#include "dsp/denormals.h"
 #include "dsp/mixer_kernel.h"
 #include "dsp/resonator.h"
 #include "kernel_bus.h"
@@ -91,14 +93,14 @@ TEST(EffectSkip, DistortionMixZeroSkips) {
 }
 
 TEST(EffectSkip, EchoSkipAndResume) {
-    // Delay 50 ms, Feedback 0.9, slot 2 unread, Dry 1, Wet, Tone 0.5, Mode Tape (wow on).
-    auto echo = [](float wet) { return std::vector<float>{50.0f, .9f, 0.0f, 1.0f, wet, .5f, 0.0f}; };
+    // Delay 50 ms, Feedback 0.9, Dry 1, Wet, Tone 0.5, Mode Tape (wow on).
+    auto echo = [](float wet) { return std::vector<float>{50.0f, .9f, 1.0f, wet, .5f, 0.0f}; };
     skip_resume(EffectKind::Echo, "Echo", echo(1.0f), echo(0.0f), echo(1.0f), echo(1e-3f));
 }
 
 TEST(EffectSkip, ChorusSkipAndResume) {
-    // Slots 0–4 are not read; 5 Rate, 6 Depth, 7 Mix.
-    auto chorus = [](float mix) { return std::vector<float>{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, .8f, .5f, mix}; };
+    // Rate 0.8 Hz, Depth 0.5, Mix.
+    auto chorus = [](float mix) { return std::vector<float>{.8f, .5f, mix}; };
     skip_resume(EffectKind::Chorus, "Chorus", chorus(1.0f), chorus(0.0f), chorus(1.0f), chorus(1e-3f));
 }
 
@@ -142,6 +144,7 @@ int32_t pad_lowpass(int32_t pad) {
 // on or not: a note's tail rings out first, a bus never fed skips from the start, and a new note resumes the bus.
 TEST(EffectSkip, SilentPadBusSkipsAfterItsTail) {
     constexpr int32_t kRate = KernelBus::kRate, kBlock = KernelBus::kBlock, kLimit = 2000;
+    flush_denormals();  // as the engine does: the tail falls into the subnormal range
     std::unique_ptr<MixerKernel> kernel = std::make_unique<MixerKernel>();
     ASSERT_TRUE(kernel->create(chain::definition()));
     kernel->configure(kRate, kBlock);
@@ -156,13 +159,12 @@ TEST(EffectSkip, SilentPadBusSkipsAfterItsTail) {
     std::vector<float> clip(static_cast<size_t>(kRate / 20));
     for (size_t n = 0; n < clip.size(); n++)
         clip[n] = .5f * static_cast<float>(std::sin(2.0 * test::kTestPi * 220.0 * static_cast<double>(n) / kRate));
-    Voice voice;
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
     voice.frequency = kRate;
-    voice.frames = static_cast<int32_t>(clip.size());
+    voice.end_frames = static_cast<int32_t>(clip.size());
     voice.bus = 0;
-    voice.token = 1;
     std::vector<float> output(static_cast<size_t>(kBlock) * 2);
     auto block_peak = [&kernel, &output]() {
         kernel->render(output.data(), kBlock, 2);
@@ -185,17 +187,18 @@ TEST(EffectSkip, SilentPadBusSkipsAfterItsTail) {
     EXPECT_LT(tail_blocks, kLimit) << "the bus never went silent";
     EXPECT_GT(tail, 1e-4f) << "no tail rang out before the skip";
 
-    voice.token = 2;
     kernel->start(0, voice);
     EXPECT_GT(block_peak(), 0.0f);
     EXPECT_EQ(0, kernel->effect_state(pad_lowpass(0)).cleared);  // fed again: runs
 }
 
-// A note on a pad bus back from the silent skip starts its filters from rest: the same samples as the same note on a
-// kernel where a silent voice in another slot kept the bus fed (never skipped). The note starts at 0.5, so a filter
-// primed to its first sample differs (0.26 at the onset, host-asan 2026-12-15; at rest: 6e-9).
+// A note on a pad bus back from the silent skip: the same samples as the same note on a kernel where a silent voice in
+// another slot kept the bus fed (never skipped). A Distortion back as from a switch would fade in from dry: 0.26 off
+// (host, 2026-12-29). The filters show nothing here: a voice's first frame is always 0, and primed to that a filter is at
+// rest too; the next test covers them.
 TEST(EffectSkip, SilentPadBusResumesFromRest) {
     constexpr int32_t kRate = KernelBus::kRate, kBlock = KernelBus::kBlock, kLimit = 2000, kNoteBlocks = 20;
+    flush_denormals();  // as the engine does: the tail falls into the subnormal range
     auto make = []() {
         std::unique_ptr<MixerKernel> kernel = std::make_unique<MixerKernel>();
         EXPECT_TRUE(kernel->create(chain::definition()));
@@ -214,21 +217,20 @@ TEST(EffectSkip, SilentPadBusResumesFromRest) {
     for (size_t n = 0; n < note.size(); n++)
         note[n] = .5f * static_cast<float>(std::cos(2.0 * test::kTestPi * 220.0 * static_cast<double>(n) / kRate));
     std::vector<float> silence(static_cast<size_t>(kLimit + kNoteBlocks) * kBlock);
-    auto voice = [](const std::vector<float>& clip, int32_t token) {
-        Voice v;
+    auto voice = [](const std::vector<float>& clip) {
+        VoiceStart v;
         v.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
         v.channels = 1;
         v.frequency = kRate;
-        v.frames = static_cast<int32_t>(clip.size());
+        v.end_frames = static_cast<int32_t>(clip.size());
         v.bus = 0;
-        v.token = token;
         return v;
     };
     std::unique_ptr<MixerKernel> skipped = make(), kept = make();
     std::vector<float> out_skipped(static_cast<size_t>(kBlock) * 2), out_kept(out_skipped.size());
-    skipped->start(0, voice(note, 1));
-    kept->start(0, voice(note, 1));
-    kept->start(1, voice(silence, 2));
+    skipped->start(0, voice(note));
+    kept->start(0, voice(note));
+    kept->start(1, voice(silence));
     int32_t blocks = 0;
     for (; skipped->effect_state(pad_lowpass(0)).cleared == 0 && blocks < kLimit; blocks++) {
         skipped->render(out_skipped.data(), kBlock, 2);
@@ -237,8 +239,8 @@ TEST(EffectSkip, SilentPadBusResumesFromRest) {
     ASSERT_LT(blocks, kLimit) << "the bus never went silent";
     ASSERT_EQ(0, kept->effect_state(pad_lowpass(0)).cleared) << "the silent voice let the bus skip";
 
-    skipped->start(0, voice(note, 3));
-    kept->start(0, voice(note, 3));
+    skipped->start(0, voice(note));
+    kept->start(0, voice(note));
     float worst = 0.0f;
     for (int32_t block = 0; block < kNoteBlocks; block++) {
         skipped->render(out_skipped.data(), kBlock, 2);
@@ -246,6 +248,61 @@ TEST(EffectSkip, SilentPadBusResumesFromRest) {
         for (size_t i = 0; i < out_kept.size(); i++) worst = std::fmax(worst, std::fabs(out_skipped[i] - out_kept[i]));
     }
     EXPECT_LT(worst, 1e-5f);
+}
+
+// Each effect with a filter, on a pad bus of its own: used, then skipped by a silent block, it takes an input that starts
+// at 0.5 bit for bit as a fresh kernel does. The effect is run on the bus's buffer, as no voice starts above 0.
+TEST(EffectSkip, EveryFilterIsAtRestAfterASilentPadBus) {
+    constexpr int32_t kRate = KernelBus::kRate, kBlock = KernelBus::kBlock, kFirstSlot = 2;
+    struct Case {
+        const char* name;
+        EffectKind kind;
+        std::vector<float> slots;
+    };
+    const Case cases[] = {{"Lowpass", EffectKind::Lowpass, {800.0f, 4.0f}},
+                          {"Distortion", EffectKind::Distortion, {.5f, .5f, 1.0f}},
+                          {"Lo-Fi", EffectKind::LoFi, {0.0f, 0.0f, .5f}}};
+    // One block of a steady `level` through the pad bus's effect.
+    auto play = [](MixerKernel& kernel, float level) {
+        float* bus = kernel.bus_buffer(0);
+        for (int32_t i = 0; i < kBlock * 2; i++) bus[i] = level;
+        kernel.process_effect(0, 0, kBlock);
+        return std::vector<float>(bus, bus + static_cast<ptrdiff_t>(kBlock) * 2);
+    };
+    for (const Case& c : cases) {
+        std::vector<float> initial = {0.0f, 1.0f};  // volume (dB), pitch
+        std::vector<int32_t> ids;
+        for (float value : c.slots) {
+            ids.push_back(kFirstSlot + static_cast<int32_t>(ids.size()));
+            initial.push_back(value);
+        }
+        const EffectDefinition effect{c.kind, ids.data(), static_cast<int32_t>(ids.size())};
+        BusDefinition buses[2];
+        for (BusDefinition& bus : buses) {
+            bus.volume_parameter = 0;
+            bus.pitch_parameter = 1;
+        }
+        buses[0].parent = 1;
+        buses[0].pad = true;
+        buses[0].effects = &effect;
+        buses[0].effect_count = 1;
+        buses[1].is_output = true;
+        MixerDefinition definition;
+        definition.buses = buses;
+        definition.bus_count = 2;
+        definition.initial_values = initial.data();
+        definition.parameter_count = static_cast<int32_t>(initial.size());
+        MixerKernel fresh, used;
+        for (MixerKernel* kernel : {&fresh, &used}) {
+            ASSERT_TRUE(kernel->create(definition));
+            kernel->configure(kRate, kBlock);
+        }
+        play(used, -.6f);
+        std::vector<float> silent(static_cast<size_t>(kBlock) * 2);
+        used.render(silent.data(), kBlock, 2);
+        EXPECT_NE(0, used.effect_state(0).cleared) << c.name << ": not skipped";
+        exact(play(fresh, .5f), play(used, .5f), c.name);
+    }
 }
 
 }  // namespace

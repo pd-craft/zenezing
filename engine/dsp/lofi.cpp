@@ -1,5 +1,6 @@
 #include "dsp/lofi.h"
 
+#include <cstddef>
 #include <limits>
 
 namespace zenezing {
@@ -56,6 +57,42 @@ void lofi_frame(EffectState& state, const LoFiSetup& setup, float left, float ri
     if (setup.low_pass >= 1.0f) return;
     out_left = lofi_band(state, setup, out_left, 0);
     out_right = lofi_band(state, setup, out_right, 1);
+}
+
+bool LoFi::off(const SlotReader& slots, const EffectState& /*state*/) noexcept [[clang::nonblocking]] {
+    return slots.value(kLoFiNoiseSlot) <= 0.0f && slots.value(kLoFiToneSlot) >= 1.0f;
+}
+
+void LoFi::skip(EffectState& state, const float* /*bus*/, int32_t /*frames*/) noexcept [[clang::nonblocking]] {
+    state.cleared = 1;
+}
+
+void LoFi::settle(EffectState& state) noexcept [[clang::nonblocking]] {
+    for (int32_t i = 0; i < 4; i++) state.history[i] = 0.0f;
+    state.cleared = kSettledAtRest;
+}
+
+void LoFi::prime(EffectState& state, const float* bus) noexcept [[clang::nonblocking]] {
+    // Low-pass at the current input, low cut from 0: the output starts at the input.
+    for (int32_t channel = 0; channel < 2; channel++) {
+        state.history[channel] = bus[channel];
+        state.history[2 + channel] = 0.0f;
+    }
+}
+
+void LoFi::run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t /*capacity*/,
+               int32_t sample_rate, float volume_db) noexcept [[clang::nonblocking]] {
+    LoFiSetup lofi = lofi_coefficients(slots.value(kLoFiNoiseSlot), slots.value(kLoFiToneSlot), sample_rate);
+    lofi.noise *= db_to_gain(volume_db);
+    if (state.cleared > 0) prime(state, bus);
+    state.cleared = 0;
+    for (int32_t frame = 0; frame < frames; frame++) {
+        const ptrdiff_t offset = static_cast<ptrdiff_t>(frame) * 2;
+        float left = bus[offset], right = bus[offset + 1];
+        lofi_frame(state, lofi, left, right, left, right);
+        bus[offset] = safe(left);
+        bus[offset + 1] = safe(right);
+    }
 }
 
 }  // namespace zenezing

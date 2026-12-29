@@ -6,48 +6,41 @@
 
 namespace zenezing {
 
-// Stored as numbers in the chain definition: append-only, never renumbered. ParamEq, Compressor and SfxReverb are retired
-// kinds the kernel does not process (create rejects them).
 enum class EffectKind : int32_t {
-    Attenuation = 0,
-    Lowpass = 1,
-    Highpass = 2,
-    HighpassSimple = 3,
-    ParamEq = 4,
-    Distortion = 5,
-    Echo = 6,
-    Chorus = 7,
-    PitchShifter = 8,  // ratio only: folded into a voice's resampling step at its start
-    Compressor = 9,
-    DuckVolume = 10,
-    SfxReverb = 11,
-    Reverb = 12,
-    Resonator = 13,
-    LoFi = 14,
-    ThreeBandEq = 15,
+    Attenuation,
+    Lowpass,
+    Distortion,
+    Echo,
+    Chorus,
+    PitchShifter,  // ratio only: folded into a voice's resampling step at its start
+    DuckVolume,
+    Reverb,
+    Resonator,
+    LoFi,
+    ThreeBandEq,  // the last one: MixerKernel::create refuses a number above it
 };
 
 constexpr int32_t kNoParameter = -1;
 
 struct EffectDefinition {
     EffectKind kind = EffectKind::Attenuation;
-    // Parameter ids of the effect's slots, in the slot order each effect names.
+    // Parameter ids of the effect's slots, in the slot order each effect names; at least every slot the effect reads.
     const int32_t* parameters = nullptr;
     int32_t parameter_count = 0;
-    int32_t mix_parameter = kNoParameter;  // the wet mix (dB), read when wet_mix is set
-    bool wet_mix = false, bypass = false;
 };
 
 struct BusDefinition {
-    int32_t parent = -1;  // -1 = none
+    int32_t parent = -1;  // -1 = none; else a later bus: the bus order is also the processing order
     int32_t volume_parameter = kNoParameter, pitch_parameter = kNoParameter;
-    bool muted = false, is_output = false;
+    bool is_output = false;
+    // A bus notes play on: its voices take the Swell attack, Damping and Choke, and a new note picks it by its index, so the
+    // pad buses are the chain's first ones.
+    bool pad = false;
     const EffectDefinition* effects = nullptr;
     int32_t effect_count = 0;
 };
 
 struct MixerDefinition {
-    // Children precede parents: this order is also the processing order.
     const BusDefinition* buses = nullptr;
     int32_t bus_count = 0;
     const float* initial_values = nullptr;  // one per parameter id

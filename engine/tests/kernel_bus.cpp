@@ -4,17 +4,15 @@
 
 namespace zenezing::test {
 
-KernelBus::KernelBus(EffectKind kind, std::vector<float> slots, bool wet_mix)
+KernelBus::KernelBus(EffectKind kind, std::vector<float> slots)
     : slot_count_(static_cast<int32_t>(slots.size())), kernel_(std::make_unique<MixerKernel>()) {
-    initial_ = {0.0f, 1.0f, 0.0f};
+    initial_ = {0.0f, 1.0f};
     initial_.insert(initial_.end(), slots.begin(), slots.end());
     for (int32_t i = 0; i < slot_count_; i++) ids_.push_back(kFirstSlot + i);
     EffectDefinition effect;
     effect.kind = kind;
     effect.parameters = ids_.data();
     effect.parameter_count = slot_count_;
-    effect.mix_parameter = 2;
-    effect.wet_mix = wet_mix;
     BusDefinition bus;
     bus.is_output = true;
     bus.volume_parameter = 0;
@@ -36,8 +34,6 @@ void KernelBus::set(const std::vector<float>& slots) {
 }
 
 void KernelBus::set_volume(float db) { kernel_->set_parameter_now(0, db); }
-
-void KernelBus::set_mix(float db) { kernel_->set_parameter_now(2, db); }
 
 void KernelBus::process(float* left, float* right, int32_t start, int32_t count) {
     float* bus = kernel_->bus_buffer(0);

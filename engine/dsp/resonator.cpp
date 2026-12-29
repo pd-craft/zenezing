@@ -1,5 +1,6 @@
 #include "dsp/resonator.h"
 
+#include <array>
 #include <cstddef>
 
 namespace zenezing {
@@ -89,6 +90,32 @@ void resonate(EffectState& state, float* bus, int32_t frames, int32_t capacity, 
         add_halo<true>(memory + capacity, bus, frames, amount * full_wet, amount_step * full_wet);
     else
         add_halo<false>(memory + capacity, bus, frames, amount * full_wet, 0.0f);
+}
+
+int32_t Resonator::memory_floats(int32_t /*sample_rate*/, int32_t capacity) noexcept { return 2 * capacity; }
+
+bool Resonator::off(const SlotReader& slots, const EffectState& state) noexcept [[clang::nonblocking]] {
+    return slots.value(kResonatorAmountSlot) <= 0.0f && ramp_start(state, kResonatorAmountHistory, 0.0f) == 0.0f;
+}
+
+void Resonator::skip(EffectState& state, const float* /*bus*/, int32_t /*frames*/) noexcept [[clang::nonblocking]] {
+    if (state.cleared == 0) state.history.fill(0.0f);
+    state.cleared = 1;
+}
+
+void Resonator::run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t capacity,
+                    int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    std::array<float, kResonatorCount> tunes{};
+    // From note to note a string follows the smoothed tuning: a jump would make its ring grow more. A target
+    // without a note counts at once: smoothed, it would sweep the ring down through every lower pitch.
+    for (int32_t r = 0; r < kResonatorCount; r++) {
+        const int32_t slot = kResonatorTuneSlot + r;
+        if (resonator_tuned(slots.target(slot), sample_rate)) tunes[r] = slots.value(slot);
+    }
+    float amount = saturate(slots.value(kResonatorAmountSlot)), amount_step = 0.0f;
+    start_gains(state, frames, {{kResonatorAmountHistory, &amount, &amount_step}});
+    resonate(state, bus, frames, capacity, amount, slots.value(kResonatorDecaySlot), tunes.data(), sample_rate, amount_step);
+    state.cleared = 0;
 }
 
 }  // namespace zenezing

@@ -17,6 +17,8 @@ struct Biquad {
     }
 };
 
+// 2nd-order low-pass (12 dB/octave), DC gain 1; `hz` and `q` are clamped (limits: biquad.cpp).
+Biquad biquad_lowpass(float hz, float q, float sample_rate) noexcept [[clang::nonblocking]];
 // Low (high = false) or high shelf, slope 1; exact unity at 0 dB (b = a).
 Biquad biquad_shelf(float hz, float db, bool high, float sample_rate) noexcept [[clang::nonblocking]];
 // Peak at `hz` with quality `q`; exact unity at 0 dB (b = a).

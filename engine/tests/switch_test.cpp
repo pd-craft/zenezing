@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "dsp/echo.h"
 #include "dsp/output_stage.h"
 #include "master_chain.h"
 #include "test_signals.h"
@@ -15,7 +16,7 @@ constexpr int32_t kRate = 48000;
 constexpr int32_t kBlock = 128;
 
 using test::append_render;
-using test::looping_voice;
+using test::held_voice;
 using test::max_step;
 using test::sine_clip;
 
@@ -37,7 +38,7 @@ TEST(Switch, FilterLeavesItsSkipWithoutAStep) {
     const float sine_step = amplitude * static_cast<float>(2.0 * test::kTestPi * 220.0 / kRate);
     std::vector<float> clip = sine_clip(220.0, amplitude);
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
-    kernel->start(0, looping_voice(clip, 0));
+    kernel->start(0, held_voice(clip, 0));
     const int32_t cutoff_id = test::kernel_id(chain::EngineParameter::FilterCutoff, 0);  // pad bus 0's lane
     std::vector<float> output;
     append_render(*kernel, kRate / 10, output);
@@ -85,7 +86,7 @@ TEST(Switch, VolumeMovesWithoutAStepAtABlockEdge) {
         for (Change change : {Change{2.0f, 1.0f}, Change{2.0f, -1.0f}, Change{2.0f, -10.0f}, Change{-10.0f, 2.0f},
                               Change{0.0f, -10.0f}, Change{-10.0f, 0.0f}}) {
             std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, block);
-            kernel->start(0, looping_voice(clip, 0));
+            kernel->start(0, held_voice(clip, 0));
             float worst_step = 0.0f, worst_excess = -1.0f;
             for (int32_t round = 0; round < rounds; round++) {
                 kernel->set_parameter_now(volume, change.from_db);
@@ -128,7 +129,7 @@ TEST(Switch, NoteAfterAStartHasTheFullVolumeAtOnce) {
     };
     auto first_block = [&](MixerKernel& kernel) {
         std::vector<float> output;
-        kernel.start(0, looping_voice(clip, 0));
+        kernel.start(0, held_voice(clip, 0));
         append_render(kernel, kBlock, output);
         return output;
     };
@@ -136,7 +137,7 @@ TEST(Switch, NoteAfterAStartHasTheFullVolumeAtOnce) {
 
     // The reference: a silent voice in another slot keeps the pad bus running, so both stages play this gain already.
     std::unique_ptr<MixerKernel> running = quiet_kernel();
-    running->start(1, looping_voice(silence, 0));
+    running->start(1, held_voice(silence, 0));
     append_render(*running, 10 * kBlock, played);
     const std::vector<float> expected = first_block(*running);
     EXPECT_GT(test::peak(expected, expected, 0), level * db_to_gain(-16.0f) * .9f) << "the note sounds";
@@ -173,7 +174,7 @@ TEST(Switch, NoteOnASilentPadBusHasItsDistortionAtOnce) {
     chain.set(chain::EngineParameter::DistortionMix, 1.0f);
     auto first_block = [&](MixerKernel& kernel) {
         std::vector<float> output;
-        kernel.start(0, looping_voice(clip, 0));
+        kernel.start(0, held_voice(clip, 0));
         append_render(kernel, kBlock, output);
         return output;
     };
@@ -181,7 +182,7 @@ TEST(Switch, NoteOnASilentPadBusHasItsDistortionAtOnce) {
 
     // The reference: a silent voice in another slot keeps the pad bus running.
     std::unique_ptr<MixerKernel> running = chain.build(kRate, kBlock);
-    running->start(1, looping_voice(silence, 0));
+    running->start(1, held_voice(silence, 0));
     append_render(*running, 10 * kBlock, played);
     const std::vector<float> expected = first_block(*running);
 
@@ -204,6 +205,44 @@ TEST(Switch, NoteOnASilentPadBusHasItsDistortionAtOnce) {
     EXPECT_EQ(expected, first_block(*running)) << "after the bypass";
 }
 
+// Back from the all-effects bypass every effect starts empty: the next note is, sample for sample, the one of a kernel just
+// configured. Before the bypass a loud note fed every line, tank and level follower and a new Delay Time was crossfading.
+TEST(Switch, NothingFromBeforeTheBypassComesBack) {
+    const std::vector<float> loud = sine_clip(220.0, .8f), clip = sine_clip(330.0, .2f);
+    const int32_t time = test::kernel_id(chain::EngineParameter::DelayTime);
+    constexpr float kTimeMs = 10.0f;  // shorter than the crossfade, so one left over is heard
+    static_assert(kTimeMs < kEchoJumpFadeMs);
+    test::MasterChain chain = test::MasterChain::active();
+    // They keep running through the bypass: the hiss and the Wobble's drift, and the output stage.
+    for (chain::EngineParameter parameter : {chain::EngineParameter::LoFiNoise, chain::EngineParameter::LoFiWobble,
+                                             chain::EngineParameter::LowCut, chain::EngineParameter::Limiter})
+        chain.set(parameter, 0.0f);
+    chain.set(chain::EngineParameter::DelayTime, kTimeMs);
+    auto note = [&](MixerKernel& kernel) {
+        std::vector<float> output;
+        kernel.start(0, held_voice(clip, 0));
+        append_render(kernel, kRate / 2, output);
+        return output;
+    };
+    std::unique_ptr<MixerKernel> fresh = chain.build(kRate, kBlock);
+    const std::vector<float> expected = note(*fresh);
+    EXPECT_GT(test::peak(expected, expected, 0), .05f) << "the note sounds";
+
+    std::unique_ptr<MixerKernel> returned = chain.build(kRate, kBlock);
+    std::vector<float> played;
+    returned->set_parameter_now(time, 200.0f);
+    returned->start(0, held_voice(loud, 0));
+    append_render(*returned, kRate / 2, played);
+    returned->set_target(time, 400.0f);
+    append_render(*returned, kBlock, played);
+    returned->end_voices();
+    returned->set_all_effects_bypassed(true);
+    returned->set_parameter_now(time, kTimeMs);
+    append_render(*returned, kBlock, played);
+    returned->set_all_effects_bypassed(false);
+    EXPECT_EQ(expected, note(*returned));
+}
+
 // Low Cut switched on and off between renders of uneven lengths (so the switch lands mid-callback, at a sub-block
 // start that is not a multiple of the block): the output is continuous across every block edge. A 100 Hz sine, which
 // the 150 Hz Low Cut changes a lot, so a per-block step would show.
@@ -212,7 +251,7 @@ TEST(Switch, LowCutToggledMidBlockIsContinuous) {
     const float sine_step = amplitude * static_cast<float>(2.0 * test::kTestPi * 100.0 / kRate);
     std::vector<float> clip = sine_clip(100.0, amplitude);
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
-    kernel->start(0, looping_voice(clip, 0));
+    kernel->start(0, held_voice(clip, 0));
     std::vector<float> output;
     append_render(*kernel, 4800, output);
     for (int32_t round = 0; round < 6; round++) {
@@ -262,7 +301,7 @@ TEST(Switch, LimiterOffDuringGainReductionRamps) {
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
     const int32_t limiter_id = test::kernel_id(chain::EngineParameter::Limiter);
     kernel->set_parameter_now(limiter_id, 6.0f);
-    Voice voice = looping_voice(clip, 0);
+    VoiceStart voice = held_voice(clip, 0);
     kernel->start(0, voice);
     voice.bus = 1;
     kernel->start(1, voice);
@@ -286,7 +325,7 @@ TEST(Switch, LimiterCeilingComesDownWithoutAStepAtABlockEdge) {
             test::MasterChain chain = test::MasterChain::neutral();
             chain.set(chain::EngineParameter::Limiter, move.from_db);
             std::unique_ptr<MixerKernel> kernel = chain.build(kRate, block);
-            for (int32_t pad = 0; pad < 4; pad++) kernel->start(pad, looping_voice(clip, pad));
+            for (int32_t pad = 0; pad < 4; pad++) kernel->start(pad, held_voice(clip, pad));
             std::vector<float> output;
             append_render(*kernel, block * 100, output);
             EXPECT_NEAR(db_to_gain(-move.from_db), output.back(), 1e-5f) << "held at the first ceiling";
@@ -336,8 +375,8 @@ TEST(Switch, LimiterOnAgainWhileTheGainIsStillDownMakesNoStep) {
     chain.set(chain::EngineParameter::Limiter, 6.0f);
     std::unique_ptr<MixerKernel> kernel = chain.build(kRate, kBlock);
     const int32_t limiter_id = test::kernel_id(chain::EngineParameter::Limiter);
-    kernel->start(0, looping_voice(clip, 0));
-    kernel->start(1, looping_voice(clip, 1));
+    kernel->start(0, held_voice(clip, 0));
+    kernel->start(1, held_voice(clip, 1));
     std::vector<float> output;
     append_render(*kernel, kRate / 4, output);
     kernel->set_target(limiter_id, 0.0f);

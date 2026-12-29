@@ -11,6 +11,7 @@ namespace {
 
 constexpr int32_t kRate = 48000;
 constexpr int32_t kBlock = 128;
+constexpr int32_t kCallback = 192;
 constexpr int32_t kBurstFrames = kRate * 5 / 1000;  // 5 ms
 constexpr int32_t kWindow = kRate / 1000;           // 1 ms detector window
 
@@ -21,14 +22,13 @@ std::vector<float> burst_clip() {
     return clip;
 }
 
-Voice burst_voice(const std::vector<float>& clip, int32_t token, float pitch) {
-    Voice voice;
+VoiceStart burst_voice(const std::vector<float>& clip, int32_t id, float pitch) {
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
     voice.frequency = kRate;
     voice.bus = 0;
-    voice.token = token;
-    voice.diagnostic_id = token;
+    voice.diagnostic_id = id;
     voice.pitch = pitch;
     return voice;
 }
@@ -56,12 +56,11 @@ int32_t heard_onsets(const std::vector<float>& output) {
     return count;
 }
 
-// Renders `frames` in callbacks of `callback` frames and collects every onset the kernel reports for slots 0–1.
+// Renders `frames` in callbacks of kCallback frames and collects every onset the kernel reports for slots 0–1.
 void render(MixerKernel& kernel, int32_t frames, std::vector<float>& output, std::vector<DiagnosticOnset>& onsets) {
-    constexpr int32_t callback = 192;
-    std::vector<float> part(static_cast<size_t>(callback) * 2);
-    for (int32_t done = 0; done < frames; done += callback) {
-        kernel.render(part.data(), callback, 2);
+    std::vector<float> part(static_cast<size_t>(kCallback) * 2);
+    for (int32_t done = 0; done < frames; done += kCallback) {
+        kernel.render(part.data(), kCallback, 2);
         output.insert(output.end(), part.begin(), part.end());
         for (int32_t slot = 0; slot < 2; slot++) {
             DiagnosticOnset onset = kernel.take_onset(slot);
@@ -79,6 +78,23 @@ TEST(Onset, OneBurstGivesOneOnset) {
     render(*kernel, kRate / 5, output, onsets);
     EXPECT_EQ(1u, onsets.size());
     EXPECT_EQ(1, heard_onsets(output));
+}
+
+// The onset names the frame, counted from its callback's start, at which the note is first heard: here in the second
+// callback, past that callback's first block.
+TEST(Onset, NamesTheFrameTheNoteIsFirstHeardAt) {
+    constexpr int32_t first = kCallback + kBlock + 20;
+    std::vector<float> clip(static_cast<size_t>(kRate / 10), .5f);
+    for (int32_t n = 0; n < first; n++) clip[n] = 0.0f;
+    std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
+    kernel->start(0, burst_voice(clip, 1, 1.0f));
+    std::vector<float> output;
+    std::vector<DiagnosticOnset> onsets;
+    render(*kernel, 2 * kCallback, output, onsets);
+    EXPECT_EQ(0.0f, output[(first - 1) * 2]);
+    EXPECT_NE(0.0f, output[first * 2]) << "heard";
+    ASSERT_EQ(1u, onsets.size());
+    EXPECT_EQ(first - kCallback, onsets[0].frame_offset);
 }
 
 // Two hits 20 ms apart: two onsets, nothing merges or swallows the second (no time-based debounce).

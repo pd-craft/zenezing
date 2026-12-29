@@ -19,8 +19,7 @@ constexpr float kHardestHitGain = 1.4125375f;  // +3 dB, core/engine.cpp kMaxHit
 // 64 voices of a full-scale clip, all in phase (the largest sum), through the default chain at each Limiter step:
 // the output reaches the step's ceiling and stays at it (a float rounding of the gain's division allowed), Off at 0 dBFS.
 TEST(OutputCeiling, SixtyFourFullLevelVoicesReachAndHoldEachCeiling) {
-    std::vector<float> clip(kRate);
-    for (int32_t n = 0; n < kRate; n++) clip[n] = static_cast<float>(std::sin(2.0 * test::kTestPi * 110.0 * n / kRate));
+    const std::vector<float> clip = test::sine_clip(110.0, 1.0f);
     struct Step {
         float depth_db, limit;
     };
@@ -29,18 +28,9 @@ TEST(OutputCeiling, SixtyFourFullLevelVoicesReachAndHoldEachCeiling) {
         test::MasterChain chain = test::MasterChain::defaults();
         chain.set(chain::EngineParameter::Limiter, step.depth_db);
         std::unique_ptr<MixerKernel> kernel = chain.build(kRate, kBlock);
-        for (int32_t slot = 0; slot < kVoices; slot++) {
-            Voice voice;
-            voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
-            voice.channels = 1;
-            voice.frequency = kRate;
-            voice.bus = slot % chain::kPadCount;
-            voice.token = slot + 1;
-            voice.loop = true;
-            kernel->start(slot, voice);
-        }
-        std::vector<float> output(static_cast<size_t>(kRate) * 2);
-        kernel->render(output.data(), kRate, 2);
+        for (int32_t slot = 0; slot < kVoices; slot++) kernel->start(slot, test::held_voice(clip, slot % chain::kPadCount));
+        std::vector<float> output;
+        test::append_render(*kernel, kRate, output);
         float peak = test::peak(output, output, 0);
         EXPECT_GT(peak, step.limit * .999f) << "the voices drive the output stage";
         EXPECT_LE(peak, step.limit * (step.depth_db > 0.0f ? 1.000001f : 1.0f));
@@ -51,7 +41,7 @@ TEST(OutputCeiling, SixtyFourFullLevelVoicesReachAndHoldEachCeiling) {
 // One second of a steady sum of `pads` pads, each playing `clip`, with the Limiter and Low Cut off.
 std::vector<float> steady_sum(const std::vector<float>& clip, int32_t pads) {
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
-    for (int32_t pad = 0; pad < pads; pad++) kernel->start(pad, test::looping_voice(clip, pad));
+    for (int32_t pad = 0; pad < pads; pad++) kernel->start(pad, test::held_voice(clip, pad));
     std::vector<float> output;
     test::append_render(*kernel, kRate, output);
     return output;
@@ -85,7 +75,7 @@ TEST(OutputCeiling, LimiterOffOnlyCutsALastingLoudSum) {
 TEST(OutputCeiling, LimiterOffPassesOneLoudHitUpToFullScale) {
     const std::vector<float> clip = test::sine_clip(110.0, 1.0f);
     std::unique_ptr<MixerKernel> kernel = test::MasterChain::neutral().build(kRate, kBlock);
-    Voice voice = test::looping_voice(clip, 0);
+    VoiceStart voice = test::held_voice(clip, 0);
     voice.gain = kHardestHitGain;
     kernel->start(0, voice);
     std::vector<float> output;
@@ -102,14 +92,13 @@ TEST(OutputCeiling, LimiterOffPassesOneLoudHitUpToFullScale) {
     EXPECT_GT(passed_above_minus_1_db, kRate / 100) << "samples between -1 and 0 dBFS";
 }
 
-// A whole voice (attack, held sound, release) of a stereo clip, resampled and panned, at `gain`: what it adds to a bus.
+// A whole voice (attack, held sound, release) of a stereo clip, resampled, at `gain`: what it adds to a bus.
 std::vector<float> render_one_voice(const std::vector<float>& stereo, float gain) {
     Voice voice;
     voice.clip = ClipView{stereo.data(), static_cast<int32_t>(stereo.size())};
     voice.channels = 2;
     voice.frequency = kRate;
     voice.gain = gain;
-    voice.pan = -.25f;
     voice.attack = attack_frames(false, kRate);
     voice.active = true;
     DiagnosticOnset onset;

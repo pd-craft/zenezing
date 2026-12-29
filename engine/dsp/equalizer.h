@@ -3,6 +3,7 @@
 
 #include "dsp/biquad.h"
 #include "dsp/effect_state.h"
+#include "dsp/slot_reader.h"
 
 namespace zenezing {
 
@@ -18,10 +19,13 @@ constexpr int32_t kEqBands = 3;
 // Band 0 Bass (low shelf), 1 Mid (peak), 2 Treble (high shelf) at `db`.
 Biquad eq_band(int32_t band, float db, float sample_rate) noexcept [[clang::nonblocking]];
 
-// The whole block over interleaved stereo `bus`; `db` holds kEqBands gains. A band at 0 dB is skipped with its states
-// zeroed, the states its unity biquad holds, so the band resumes without a click (the smoothed dB leaves 0
-// gradually); all three at 0 = the effect costs one clear per block.
-void equalize(EffectState& state, float* bus, int32_t frames, const float* db, int32_t sample_rate) noexcept
-    [[clang::nonblocking]];
+// What the kernel calls for EffectKind::ThreeBandEq.
+struct ThreeBandEq {
+    static constexpr int32_t kSlotCount = kEqBands;
+    // A band at 0 dB is skipped with its states zeroed, the states its unity biquad holds, so the band resumes without a
+    // click (the smoothed dB leaves 0 gradually); all three at 0 = the effect costs one clear per block.
+    static void run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t capacity,
+                    int32_t sample_rate) noexcept [[clang::nonblocking]];
+};
 
 }  // namespace zenezing

@@ -29,18 +29,21 @@ struct MasterChain {
     // Lo-Fi, EQs, the Compressor, Low Cut and Limiter.
     static MasterChain active();
 
-    // A configured kernel holding this chain at these values. Not real-time.
+    // A configured kernel holding this chain at these values, and flush-to-zero set on the calling thread, as the engine
+    // sets it before it renders the kernel. Not real-time.
     std::unique_ptr<MixerKernel> build(int32_t sample_rate, int32_t block_frames) const;
 };
 
 // The kernel's index of the output bus's effect at `position` (0 = Attenuation … 10 = DuckVolume).
 int32_t master_effect(int32_t position);
 
-// A looping clip of whole cycles of a `hz` sine at `amplitude` (1 s at `rate`).
-std::vector<float> sine_clip(double hz, float amplitude, int32_t rate = 48000);
-// Loops a mono clip of 1 s on `bus` at its own pitch.
-Voice looping_voice(const std::vector<float>& clip, int32_t bus);
-// Renders `frames` frames at the end of `output` (interleaved stereo).
+// `clip` played `times` times in a row: a held sound for a voice, which plays its clip once.
+std::vector<float> repeated(const std::vector<float>& clip, int32_t times);
+// A sine of `hz` (a whole number, so its seconds join) at `amplitude`: 8 s at 48 kHz, longer than any test holds a voice.
+std::vector<float> sine_clip(double hz, float amplitude);
+// A mono 48 kHz clip on `bus` at its own pitch; append_render fails when the clip is too short to hold.
+VoiceStart held_voice(const std::vector<float>& clip, int32_t bus);
+// Renders `frames` frames at the end of `output` (interleaved stereo); every sounding voice must be held through them.
 void append_render(MixerKernel& kernel, int32_t frames, std::vector<float>& output);
 // Largest frame-to-frame change of the left channel of interleaved stereo, from frame `from`.
 float max_step(const std::vector<float>& output, int32_t from);

@@ -42,6 +42,7 @@ object ParameterCatalogue {
             key = "delay.time", default = 500f, min = 10f, max = 2000f, unit = Ms, curve = Exponential, scope = Master, effect = Delay,
             main = false, saved = RowSaved.Sound, modulatable = false,
         ),
+        // Feedback: the max is the engine's loop-gain limit (engine/dsp/echo.h kEchoMaxFeedback).
         ParameterRow(
             key = "delay.feedback", default = 50f, min = 0f, max = 95f, unit = Percent, curve = Linear, scope = Master, effect = Delay,
             main = false, saved = RowSaved.Sound, modulatable = false,
@@ -68,6 +69,7 @@ object ParameterCatalogue {
             key = "reverb.decay", default = 2f, min = 0.2f, max = 30f, unit = Seconds, curve = Exponential, scope = Master, effect = Reverb,
             main = false, saved = RowSaved.Sound, modulatable = false,
         ),
+        // Pre-delay: the max is the longest the engine's pre-delay ring is sized for (engine/dsp/reverb.h kReverbPreDelayMaxMs).
         ParameterRow(
             key = "reverb.predelay", default = 20f, min = 0f, max = 300f, unit = Ms, curve = Linear, scope = Master, effect = Reverb,
             main = false, saved = RowSaved.Sound, modulatable = false,

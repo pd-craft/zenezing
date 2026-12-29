@@ -4,6 +4,7 @@
 
 #include <cmath>
 
+#include "dsp/denormals.h"
 #include "test_signals.h"
 
 namespace zenezing::test {
@@ -14,6 +15,18 @@ using chain::EngineParameter;
 
 // Master positions of the effects active() drives through a slot no engine parameter names.
 constexpr int32_t kMasterDistortion = 3, kMasterPitchShifter = 6;
+
+constexpr int32_t kClipRate = 48000;
+
+// Voices sounding with more than 0.1 s of their clip left, so none has reached its clip-end fade.
+int32_t held_voices(const MixerKernel& kernel) {
+    int32_t held = 0;
+    for (int32_t slot = 0; slot < kVoiceCapacity; slot++) {
+        const Voice& voice = kernel.voice(slot);
+        if (voice.active && clip_frames(voice) - voice.position > .1 * voice.frequency) held++;
+    }
+    return held;
+}
 
 // A slot of the output bus's effect at `position`.
 int32_t master_slot(int32_t position, int32_t slot) {
@@ -83,6 +96,7 @@ MasterChain MasterChain::active() {
 }
 
 std::unique_ptr<MixerKernel> MasterChain::build(int32_t sample_rate, int32_t block_frames) const {
+    flush_denormals();
     MixerDefinition definition = chain::definition();
     definition.initial_values = values.data();
     auto kernel = std::make_unique<MixerKernel>();
@@ -98,26 +112,34 @@ int32_t master_effect(int32_t position) {
     return index;
 }
 
-std::vector<float> sine_clip(double hz, float amplitude, int32_t rate) {
-    std::vector<float> clip(static_cast<size_t>(rate));
-    for (int32_t n = 0; n < rate; n++) clip[n] = amplitude * static_cast<float>(std::sin(2.0 * kTestPi * hz * n / rate));
-    return clip;
+std::vector<float> repeated(const std::vector<float>& clip, int32_t times) {
+    std::vector<float> held;
+    held.reserve(clip.size() * static_cast<size_t>(times));
+    for (int32_t i = 0; i < times; i++) held.insert(held.end(), clip.begin(), clip.end());
+    return held;
 }
 
-Voice looping_voice(const std::vector<float>& clip, int32_t bus) {
-    Voice voice;
+std::vector<float> sine_clip(double hz, float amplitude) {
+    std::vector<float> second(kClipRate);
+    for (int32_t n = 0; n < kClipRate; n++)
+        second[n] = amplitude * static_cast<float>(std::sin(2.0 * kTestPi * hz * n / kClipRate));
+    return repeated(second, 8);
+}
+
+VoiceStart held_voice(const std::vector<float>& clip, int32_t bus) {
+    VoiceStart voice;
     voice.clip = ClipView{clip.data(), static_cast<int32_t>(clip.size())};
     voice.channels = 1;
-    voice.frequency = static_cast<int32_t>(clip.size());
+    voice.frequency = kClipRate;
     voice.bus = bus;
-    voice.token = 1;
-    voice.loop = true;
     return voice;
 }
 
 void append_render(MixerKernel& kernel, int32_t frames, std::vector<float>& output) {
     std::vector<float> part(static_cast<size_t>(frames) * 2);
+    const int32_t voices = kernel.active_voices();
     kernel.render(part.data(), frames, 2);
+    EXPECT_EQ(voices, held_voices(kernel)) << "a clip too short for its render";
     output.insert(output.end(), part.begin(), part.end());
 }
 
@@ -142,7 +164,7 @@ GainMove move_gain(MasterChain chain, EngineParameter gain, double hz, float amp
     for (std::vector<float>* output : {&dry, &wet}) {
         chain.set(gain, output == &wet ? 1.0f : 0.0f);
         std::unique_ptr<MixerKernel> kernel = chain.build(rate, block);
-        kernel->start(0, looping_voice(clip, 0));
+        kernel->start(0, held_voice(clip, 0));
         append_render(*kernel, 4 * rate, *output);
     }
     for (size_t i = static_cast<size_t>(rate) * 4; i < wet.size(); i++)
@@ -150,7 +172,7 @@ GainMove move_gain(MasterChain chain, EngineParameter gain, double hz, float amp
 
     chain.set(gain, 0.0f);
     std::unique_ptr<MixerKernel> kernel = chain.build(rate, block);
-    kernel->start(0, looping_voice(clip, 0));
+    kernel->start(0, held_voice(clip, 0));
     std::vector<float> output;
     append_render(*kernel, rate / 10, output);
     std::vector<size_t> edges;

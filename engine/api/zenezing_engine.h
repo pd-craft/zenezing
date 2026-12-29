@@ -45,7 +45,8 @@ typedef struct zenezing_output zenezing_output;
 // The latency trace over one engine (debug and measure builds).
 typedef struct zenezing_trace zenezing_trace;
 
-// Not real-time. NULL when `table_fingerprint` is not the engine's parameter table (a debug build stops there).
+// Not real-time. NULL when `table_fingerprint` is not the engine's parameter table or the engine's own chain is
+// invalid (a debug build stops there).
 zenezing_engine* zenezing_engine_create(uint64_t table_fingerprint, int32_t sub_block_frames, bool effects_bypassed);
 // Not real-time; only after the output and then the trace over it are destroyed. Frees every clip it holds.
 void zenezing_engine_destroy(zenezing_engine* engine);

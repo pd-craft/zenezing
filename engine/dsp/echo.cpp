@@ -2,6 +2,8 @@
 
 #include <cstddef>
 
+#include "dsp/moving_gain.h"
+
 namespace zenezing {
 
 namespace {
@@ -15,7 +17,9 @@ float echo_repeat(EffectState& state, float delayed, int32_t channel, const Echo
     return toned - low;  // high-pass = input − low-pass
 }
 
-// A Hermite read of one channel of a stereo ring of `length` frames at any `position` (integer modulo wrap).
+// A Hermite read of one channel of a stereo ring of `length` frames at any `position` (integer modulo wrap). Not the read of
+// ring_read.h: that one takes a float, which near the end of this 5 s line resolves only 1/64 frame at 48 kHz, so a gliding
+// or wowing read would move in steps; a double keeps the fraction.
 float read_hermite(const float* data, double position, int32_t channel, int32_t length) noexcept [[clang::nonblocking]] {
     double floor = std::floor(position);
     int32_t i = ((static_cast<int32_t>(floor) % length) + length) % length;
@@ -23,6 +27,49 @@ float read_hermite(const float* data, double position, int32_t channel, int32_t 
             next = after + 1 == length ? 0 : after + 1;
     return hermite(data[before * 2 + channel], data[i * 2 + channel], data[after * 2 + channel],
                    data[next * 2 + channel], static_cast<float>(position - floor));
+}
+
+EchoSetup prepare(const SlotReader& slots, EffectState& state, int32_t frames, int32_t sample_rate) noexcept
+    [[clang::nonblocking]] {
+    // The Time target, not the smoothed Time: the Echo makes its own one way to it, and measures that way whole.
+    EchoSetup echo = echo_coefficients(slots.target(kEchoDelaySlot), slots.value(kEchoFeedbackSlot), slots.value(kEchoDrySlot),
+                                       slots.value(kEchoWetSlot), slots.value(kEchoToneSlot),
+                                       saturate(slots.value(kEchoModeSlot)),
+                                       state.delay > 0.0 ? state.history[kEchoWowHistory] : -1.0f, state.memory_floats / 2,
+                                       state.phase, frames, sample_rate);
+    state.history[kEchoWowHistory] = echo.wow_depth;
+    if (state.delay <= 0.0) state.delay = echo.target;
+    // The last block before the skip: feedback and blend go to 0, so the line goes over to the plain input the skip writes,
+    // and a return starts from there.
+    if (echo.wet == 0.0f) echo.feedback = echo.ping_pong = 0.0f;
+    start_gains(state, frames, {{kEchoDryHistory, &echo.dry, &echo.dry_step},
+                                {kEchoWetHistory, &echo.wet, &echo.wet_step},
+                                {kEchoFeedbackHistory, &echo.feedback, &echo.feedback_step},
+                                {kEchoPingPongHistory, &echo.ping_pong, &echo.ping_pong_step}});
+    return echo;
+}
+
+// `kGainsMove`: a gain moves across this block; at rest the loop has no work for them.
+template <bool kGainsMove>
+void run_frames(EffectState& state, EchoSetup& echo, float* bus, int32_t frames, int32_t sample_rate) noexcept
+    [[clang::nonblocking]] {
+    const double frame_seconds = 1.0 / sample_rate;
+    for (int32_t frame = 0; frame < frames; frame++) {
+        const ptrdiff_t offset = static_cast<ptrdiff_t>(frame) * 2;
+        float left = bus[offset], right = bus[offset + 1];
+        if constexpr (kGainsMove) {
+            echo.dry += echo.dry_step;
+            echo.wet += echo.wet_step;
+            echo.ping_pong += echo.ping_pong_step;
+            // Both ends lie within the limit; the sum's rounding must not pass it.
+            echo.feedback = min_f(echo.feedback + echo.feedback_step, kEchoMaxFeedback);
+        }
+        echo_frame(state, echo, left, right, left, right);
+        bus[offset] = safe(left);
+        bus[offset + 1] = safe(right);
+        state.write = (state.write + 1) % echo.line_frames;
+        state.phase += frame_seconds;
+    }
 }
 
 }  // namespace
@@ -40,11 +87,11 @@ double echo_glide(double delay, double target, double coefficient) noexcept [[cl
                            static_cast<double>(kEchoGlideMaxSlope));
 }
 
-EchoSetup echo_coefficients(float delay_ms, float feedback, float dry, float wet, float tone, float ping_pong, bool tape,
+EchoSetup echo_coefficients(float delay_ms, float feedback, float dry, float wet, float tone, float ping_pong,
                             float last_wow_depth, int32_t line_frames, double phase, int32_t frames, int32_t sample_rate) noexcept
     [[clang::nonblocking]] {
     float rate = static_cast<float>(sample_rate);
-    float wow = tape ? (1.0f - ping_pong) * kEchoWowDepthMs * .001f * rate : 0.0f;
+    float wow = (1.0f - ping_pong) * kEchoWowDepthMs * .001f * rate;
     double wow_rate = static_cast<double>(kEchoWowRateHz);
     float wow_start = (last_wow_depth >= 0.0f ? last_wow_depth : wow) *
                       std::sin(2.0f * kPi * static_cast<float>(frac_d(phase * wow_rate)));
@@ -103,6 +150,43 @@ void echo_frame(EffectState& state, EchoSetup& setup, float left, float right, f
     state.memory[write_offset + 1] = echo_saturate(safe(line_right));
     out_left = left * setup.dry + repeat_left * setup.wet;
     out_right = right * setup.dry + repeat_right * setup.wet;
+}
+
+int32_t Echo::memory_floats(int32_t sample_rate, int32_t /*capacity*/) noexcept {
+    const int32_t floats = static_cast<int32_t>(kEchoLineSeconds * static_cast<float>(sample_rate)) * 2;
+    return floats > 2 ? floats : 2;
+}
+
+bool Echo::off(const SlotReader& slots, const EffectState& state) noexcept [[clang::nonblocking]] {
+    return slots.value(kEchoWetSlot) == 0.0f && ramp_start(state, kEchoWetHistory, 0.0f) == 0.0f;
+}
+
+void Echo::skip(EffectState& state, const float* bus, int32_t frames, int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    state.delay = 0.0;
+    state.fade = 0.0f;
+    for (int32_t i = 0; i < 4; i++) state.history[i] = 0.0f;
+    hold_gain(state, kEchoDryHistory, 1.0f);
+    hold_gain(state, kEchoWetHistory, 0.0f);
+    const int32_t line_frames = state.memory_floats / 2;
+    const double frame_seconds = 1.0 / sample_rate;
+    for (int32_t frame = 0; frame < frames; frame++) {
+        const ptrdiff_t write_offset = static_cast<ptrdiff_t>(state.write) * 2;
+        const ptrdiff_t bus_offset = static_cast<ptrdiff_t>(frame) * 2;
+        // As the running effect writes it: a line that saturates only while the Echo is on would jump at both ends.
+        state.memory[write_offset] = echo_saturate(bus[bus_offset]);
+        state.memory[write_offset + 1] = echo_saturate(bus[bus_offset + 1]);
+        state.write = (state.write + 1) % line_frames;
+        state.phase += frame_seconds;
+    }
+}
+
+void Echo::run(const SlotReader& slots, EffectState& state, float* bus, int32_t frames, int32_t /*capacity*/,
+               int32_t sample_rate) noexcept [[clang::nonblocking]] {
+    EchoSetup echo = prepare(slots, state, frames, sample_rate);
+    if (echo.dry_step != 0.0f || echo.wet_step != 0.0f || echo.feedback_step != 0.0f || echo.ping_pong_step != 0.0f)
+        run_frames<true>(state, echo, bus, frames, sample_rate);
+    else
+        run_frames<false>(state, echo, bus, frames, sample_rate);
 }
 
 }  // namespace zenezing

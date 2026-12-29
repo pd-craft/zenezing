@@ -110,7 +110,7 @@ struct MovedChorus {
         chain.set(chain::EngineParameter::ChorusMix, mix);
         chain.set(chain::EngineParameter::ChorusDepth, depth);
         kernel = chain.build(kRate, block);
-        kernel->start(0, test::looping_voice(clip, 0));
+        kernel->start(0, test::held_voice(clip, 0));
         test::append_render(*kernel, kRate / 10, output);
     }
 

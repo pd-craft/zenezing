@@ -141,12 +141,13 @@ class NativeAudioEngine private constructor(private var engine: Long, private va
 
     companion object {
         /**
-         * Not real-time. Fails when the engine's parameter table is not [EngineTable]'s (the fingerprints differ: a build error). With
-         * [StartExtras.trace] the trace starts before the first stream; [commit] is the app commit its set-up record names.
+         * Not real-time. Fails when the engine's parameter table is not [EngineTable]'s (the fingerprints differ) or its chain
+         * is invalid: a build error. With [StartExtras.trace] the trace starts before the first stream; [commit] is the app commit its
+         * set-up record names.
          */
         fun create(extras: StartExtras, commit: String): NativeAudioEngine {
             val engine = NativeEngine.createEngine(EngineTable.FINGERPRINT.toLong(), extras.subBlockFrames, extras.effectsBypassed)
-            check(engine != 0L) { "ZENEZING audio: the engine refused the parameter table ${EngineTable.FINGERPRINT}" }
+            check(engine != 0L) { "ZENEZING audio: the engine refused the parameter table ${EngineTable.FINGERPRINT} or its own chain" }
             val output =
                 NativeEngine.createOutput(
                     engine,

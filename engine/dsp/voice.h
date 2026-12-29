@@ -13,7 +13,7 @@ constexpr float kDampingFloor = .001f;          // -60 dB: a damped voice ends h
 // before it fades; the fade still reaches kDampingFloor at the Damping time.
 constexpr std::array<float, 3> kDampingHoldShares = {0.0f, 1.0f / 3.0f, 2.0f / 3.0f};
 constexpr float kVoiceReleaseSeconds = .01f;    // a released voice's declick; a choked voice fades over its Choke time instead
-constexpr float kClipEndFadeSeconds = .01f;     // fade into the clip's last audible frame (a non-looping voice)
+constexpr float kClipEndFadeSeconds = .01f;     // fade into the clip's last audible frame
 constexpr float kMinFadeFrames = 2.0f;          // every fade lasts at least this many frames, at any rate
 constexpr float kOnsetThreshold = 1e-5f;        // a voice's first frame above this is its onset
 constexpr float kMinVoiceRatio = .01f, kMaxVoiceRatio = 16.0f;  // the voice's total resampling ratio
@@ -25,14 +25,24 @@ struct ClipView {
     int32_t sample_count = 0;  // floats, = frames × channels
 };
 
+// What a caller gives to start a voice.
+struct VoiceStart {
+    ClipView clip;
+    // end_frames: frames up to the clip's last audible frame; 0 = the whole clip.
+    int32_t channels = 0, frequency = 0, end_frames = 0, bus = 0;
+    float gain = 1.0f, pitch = 1.0f;
+    int32_t diagnostic_id = 0;  // names the voice in its onset; 0 = no onset taken
+};
+
+// A voice's running state.
 struct Voice {
     ClipView clip;
-    int32_t channels = 0, frequency = 0, bus = 0, token = 0, diagnostic_id = 0;
-    // Frames up to the clip's last audible frame for a non-looping voice; 0 = the whole clip.
+    int32_t channels = 0, frequency = 0, bus = 0, diagnostic_id = 0;
+    // Frames up to the clip's last audible frame; 0 = the whole clip.
     int32_t frames = 0;
     double position = 0.0;
     int64_t elapsed = 0, released = 0;
-    float volume = 1.0f, pitch = 1.0f, gain = 1.0f, pan = 0.0f, release_gain = 0.0f;
+    float pitch = 1.0f, gain = 1.0f, release_gain = 0.0f;
     // The product of the pitch-shifter ratios on the bus chain, latched at start.
     float key_ratio = 1.0f;
     // Attack length in frames, latched at start, so a Swell switch never changes a sounding note.
@@ -42,13 +52,13 @@ struct Voice {
     // Frames the voice holds its level before Damping's fade starts, latched at start, so a sounding note keeps its
     // Damping curve.
     int32_t damp_hold_frames = 0;
-    bool active = false, releasing = false, loop = false;
+    bool active = false, releasing = false;
 };
 
 // The block frame at which a voice first rose above kOnsetThreshold (a voice released before its first frame: that
 // frame); id 0 = none.
 struct DiagnosticOnset {
-    int32_t id = 0, frame_offset = 0, pitch_frames = 0;
+    int32_t id = 0, frame_offset = 0;
 };
 
 // Per-frame gain factor of a damped pad voice: kDampingFloor (-60 dB) after `seconds`; 1 (no damping) at 0 or below.

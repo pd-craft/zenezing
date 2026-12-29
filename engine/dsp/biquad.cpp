@@ -3,6 +3,9 @@
 namespace zenezing {
 
 namespace {
+constexpr float kLowpassMinHz = 10.0f, kLowpassMaxRateShare = .45f;
+constexpr float kLowpassMinQ = .1f, kLowpassMaxQ = 10.0f;
+
 Biquad normalise(float b0, float b1, float b2, float a0, float a1, float a2) noexcept [[clang::nonblocking]] {
     Biquad result;
     result.b0 = b0 / a0;
@@ -13,6 +16,13 @@ Biquad normalise(float b0, float b1, float b2, float a0, float a1, float a2) noe
     return result;
 }
 }  // namespace
+
+Biquad biquad_lowpass(float hz, float q, float sample_rate) noexcept [[clang::nonblocking]] {
+    float omega = 2.0f * kPi * clamp_f(hz, kLowpassMinHz, sample_rate * kLowpassMaxRateShare) / sample_rate;
+    float alpha = std::sin(omega) / (2.0f * clamp_f(q, kLowpassMinQ, kLowpassMaxQ)), cosine = std::cos(omega);
+    return normalise((1.0f - cosine) * .5f, 1.0f - cosine, (1.0f - cosine) * .5f, 1.0f + alpha, -2.0f * cosine,
+                     1.0f - alpha);
+}
 
 Biquad biquad_shelf(float hz, float db, bool high, float sample_rate) noexcept [[clang::nonblocking]] {
     float amplitude = std::pow(10.0f, db / 40.0f);
