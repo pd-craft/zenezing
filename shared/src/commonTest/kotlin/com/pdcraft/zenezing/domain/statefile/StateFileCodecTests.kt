@@ -18,7 +18,9 @@ import com.pdcraft.zenezing.domain.presets.PresetName
 import com.pdcraft.zenezing.domain.settings.AnimationRate
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
+import com.pdcraft.zenezing.domain.settings.changedSettings
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.PianoView
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -101,6 +103,24 @@ class StateFileCodecTests {
         assertEquals("""{"format":"zenezing-state","version":2,$sections}""", text)
         assertEquals(defaults, valid(text))
         assertEquals(mapOf("output.lowcut" to 0f, "output.limiter" to 3f), defaults.phoneRows)
+    }
+
+    // Phones hold such files, so the text never changes: every setting 0.4.0 had, none at its default, and nothing of the piano.
+    @Test
+    fun FileOf040_KeepsItsSettings_AndHasTheWidePianoView() {
+        val saved =
+            """{"format":"zenezing-state","version":2,"settings":{"play.velocity_max":110,"play.velocity_min":25,""" +
+                """"play.layer_medium_from":30,"play.layer_loud_from":100,"play.pad_layout":"wicki_full","play.gesture_span":"long",""" +
+                """"play.demo_played":true,"app.language":"hu","look.theme":"light","look.note_labels":true,""" +
+                """"look.slide_effect":"crosshair","look.animation_hz":90,"look.show_fx_tabs":false,"look.show_pro":true,""" +
+                """"festive.pad_shape":"pop","festive.form_in_ms":350,"festive.form_out_ms":2400,"festive.form_hits":7,""" +
+                """"festive.sparkles":true,"festive.snow_full_screen":true,"festive.snow_mode":"hits_and_background",""" +
+                """"festive.stage_background":"drawn","debug.cpu_readout":true},"phoneRows":{"output.lowcut":"on"},""" +
+                """"presets":{"activeId":"factory-recorder","presets":[]}}"""
+        val read = assertIs<StateFileDecode.Valid>(decode(saved))
+        assertEquals(emptyList(), read.problems)
+        assertEquals(changedSettings.copy(pianoView = PianoView.Wide), read.file.settings)
+        assertEquals(saved, encode(read.file))
     }
 
     // A build with another factory file: the untouched Sounds follow it, the touched one keeps what it was.

@@ -20,11 +20,13 @@ import com.pdcraft.zenezing.services.state.api.RequestId
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.State
+import com.pdcraft.zenezing.services.state.api.previewPad
 import com.pdcraft.zenezing.services.state.api.shownPadNotes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 @Suppress("FunctionName")
 class ShownPadNotesTests {
@@ -60,5 +62,22 @@ class ShownPadNotesTests {
         assertSame(major.engineBank, failed.engineBank)
         val kit = inEngine(failed, TestBank("kit", pitched = false), request = 3)
         assertEquals(List(15) { NO_MIDI }, shownPadNotes(kit))
+    }
+
+    private fun onLayout(state: State, mode: PadLayoutMode): State =
+        if (state.settings.padLayout == mode) state else applied(state, SetPadLayout(mode, ActionSource.User))
+
+    // The Settings preview plays a pad the engine's bank sounds on every layout: a kit's pads are its own 9, a pitched bank's the layout's
+    // centre.
+    @Test
+    fun PreviewPad_SoundsOnEveryLayout() {
+        val kit = TestBank("kit", pitched = false)
+        val kitState = inEngine(start, kit, request = 1)
+        val pitchedState = inEngine(start, TestBank("t"), request = 1)
+        for (mode in PadLayoutMode.entries) {
+            val pad = previewPad(onLayout(kitState, mode)).value
+            assertTrue(pad in 0 until definition(kit).pads.size, "$mode: the kit's preview pad $pad is not one of its pads")
+            assertEquals(mode.centrePad, previewPad(onLayout(pitchedState, mode)), "$mode: a pitched bank previews the centre pad")
+        }
     }
 }

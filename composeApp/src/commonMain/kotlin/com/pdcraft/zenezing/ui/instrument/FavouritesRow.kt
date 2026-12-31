@@ -40,6 +40,7 @@ internal fun FavouritesRow(
     columns: Int,
     loading: Boolean,
     modifier: Modifier = Modifier,
+    pianoStrip: Boolean = false,
     shown: (String) -> String = { it },
 ) {
     if (pinnedPresets.isEmpty()) return
@@ -73,6 +74,7 @@ internal fun FavouritesRow(
                         modifier = Modifier.weight(1f).uiTarget(writeUiLine, "presetButton$index"),
                         loadingDescription =
                             if (loading && preset.id == activeId) shown(stringResource(Res.string.bank_loading)) else null,
+                        pianoStrip = pianoStrip,
                     )
                 }
             }

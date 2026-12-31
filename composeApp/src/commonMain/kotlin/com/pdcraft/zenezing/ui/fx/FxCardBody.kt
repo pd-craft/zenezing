@@ -7,7 +7,7 @@ import com.pdcraft.zenezing.domain.catalogue.ParameterRow
 import com.pdcraft.zenezing.domain.pitch.PitchState
 import com.pdcraft.zenezing.ui.markers.UiLog
 
-/** Shared wiring of [EffectCardContent] (including Pitch controls) used by both the Quick and the Pro cards. */
+/** Shared wiring of [EffectCardContent] (including Pitch controls) used by both the Quick and the Pro cards; [piano]: Quick's there. */
 @Suppress("LongParameterList")
 @Composable
 internal fun FxCardBody(
@@ -20,6 +20,7 @@ internal fun FxCardBody(
     glyphs: NumberGlyphs,
     shown: (String) -> String,
     uiLog: UiLog?,
+    piano: Boolean = false,
 ) {
     EffectCardContent(
         cardId = model.cardId,
@@ -36,6 +37,7 @@ internal fun FxCardBody(
         glyphs = glyphs,
         shown = shown,
         uiLog = uiLog,
+        piano = piano,
         pitchContent = {
             PitchCardControls(
                 pitch = pitch,

@@ -270,6 +270,8 @@ class ThemePreset(
     val colors: AppColors,
     /** The control looks that differ between themes; [controlLooksFor] resolves them. */
     val controls: ControlValues,
+    /** The piano keys' look; every theme has one. */
+    val piano: PianoLook,
     val type: AppTypeScale = BaseTypeScale,
     val spacing: AppSpacing = BaseSpacing,
     val radii: AppRadii = DefaultRadii,
@@ -318,6 +320,8 @@ class AppThemeValues(
     /** One look per control kind, from [colors], [sizes] and [radii]. */
     val controls: AppControlLooks,
     val pad: AppPadGeometry,
+    /** The piano keys' look, from [ThemePreset.piano]. */
+    val piano: PianoLook,
     val motion: AppMotion,
     /** The festive slots ([ThemePreset]); null in a Studio theme. */
     val stage: StageLook?,
@@ -479,8 +483,51 @@ private val LightControlValues = ControlValues(
     readoutWeight = FontWeight.Normal,
 )
 
-private val DarkPreset = ThemePreset(isDark = true, colors = DarkColors, controls = DarkControlValues)
-private val LightPreset = ThemePreset(isDark = false, colors = LightColors, controls = LightControlValues)
+// The piano keys' shape, the same in every theme: a corner, the gap between two keys, the edge, the note names' place, and the
+// longest key, 320 dp, the keys' length in landscape on a Pixel 7. A softest hit still lights its key to a third.
+private val PianoEdgeWidth = 1.dp
+private val PianoLabelInset = 8.dp
+private const val PIANO_SOFTEST_LIT = 0.35f
+private val PianoCorner = 7.dp
+private val PianoGap = 2.dp
+private val PianoLongestKey = 320.dp
+
+// Studio Dark's keys; the lit face is the accent, as in Light.
+private val DarkPianoLook = PianoLook(
+    whiteFace = Color(0xFFD9DCE1),
+    cFace = Color(0xFFBFE9F7),
+    blackFace = Color(0xFF14161B),
+    edge = Color(0xFF0E1014),
+    whiteLabel = Color(0xFF30343B),
+    blackLabel = Color(0xFFC9CDD3),
+    lit = DarkColors.accent,
+    softestLit = PIANO_SOFTEST_LIT,
+    edgeWidth = PianoEdgeWidth,
+    labelInset = PianoLabelInset,
+    corner = PianoCorner,
+    gap = PianoGap,
+    longestKey = PianoLongestKey,
+)
+
+// Studio Light's keys: the lit face is the accent; the edge and the labels take the nearest Light roles.
+private val LightPianoLook = PianoLook(
+    whiteFace = Color(0xFFFFFFFF),
+    cFace = LightColors.padRootFace,
+    blackFace = Color(0xFF30343B),
+    edge = LightColors.padRim,
+    whiteLabel = LightColors.padLabel,
+    blackLabel = LightColors.padFace,
+    lit = LightColors.accent,
+    softestLit = PIANO_SOFTEST_LIT,
+    edgeWidth = PianoEdgeWidth,
+    labelInset = PianoLabelInset,
+    corner = PianoCorner,
+    gap = PianoGap,
+    longestKey = PianoLongestKey,
+)
+
+private val DarkPreset = ThemePreset(isDark = true, colors = DarkColors, controls = DarkControlValues, piano = DarkPianoLook)
+private val LightPreset = ThemePreset(isDark = false, colors = LightColors, controls = LightControlValues, piano = LightPianoLook)
 
 // Christmas's festive slots. The sparkle look is shared by the hit's burst and the sleigh's trail.
 private val ChristmasSparkleColor = Color(0xFFFFF4C2)
@@ -787,12 +834,30 @@ private val ChristmasGarland = GarlandLook(
     litGlowAlpha = 0.3f,
 )
 
+// Christmas's piano keys in the Christmas mock-up's colours; the lit face is that mock-up's accent, gold.
+private val ChristmasPianoLook = PianoLook(
+    whiteFace = ChristmasIce,
+    cFace = Color(0xFFFFE9B0),
+    blackFace = Color(0xFF0A1C28),
+    edge = ChristmasPalette.navy,
+    whiteLabel = ChristmasPalette.navy,
+    blackLabel = ChristmasPalette.snow,
+    lit = ChristmasPalette.gold,
+    softestLit = PIANO_SOFTEST_LIT,
+    edgeWidth = PianoEdgeWidth,
+    labelInset = PianoLabelInset,
+    corner = PianoCorner,
+    gap = PianoGap,
+    longestKey = PianoLongestKey,
+)
+
 // Christmas: the festive look on the dark base.
 private val ChristmasPreset =
     ThemePreset(
         isDark = true,
         colors = ChristmasColors,
         controls = ChristmasControlValues,
+        piano = ChristmasPianoLook,
         padStyle = ChristmasPadStyle,
         stage = ChristmasStage,
         padSkin = ChristmasPadSkin,
@@ -914,6 +979,7 @@ fun resolveTheme(preset: ThemePreset, sizeClass: WindowSizeClassBucket): AppThem
             trailSpacing = preset.padStyle.trailSpacing,
             labelBelowCentre = preset.padStyle.labelBelowCentre,
         ),
+        piano = preset.piano,
         motion = preset.motion,
         stage = preset.stage,
         padSkin = preset.padSkin,

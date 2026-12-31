@@ -42,6 +42,7 @@ import com.pdcraft.zenezing.services.state.api.SetOctave
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetParameter
+import com.pdcraft.zenezing.services.state.api.SetPianoView
 import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
@@ -81,6 +82,7 @@ internal fun loggedValue(state: State, action: Action): Float =
         is ShowView -> state.playView.ordinal.toFloat()
         is SetShowPro -> if (state.settings.showPro) 1f else 0f
         is SetPadLayout -> state.settings.padLayout.ordinal.toFloat()
+        is SetPianoView -> state.settings.pianoView.ordinal.toFloat()
         is SetShowNoteLabels -> if (state.settings.showNoteLabels) 1f else 0f
         is SetGestureSpan -> state.settings.gestureSpan.ordinal.toFloat()
         is SetPadShape -> state.settings.padShape.ordinal.toFloat()
@@ -123,7 +125,7 @@ internal fun requestedValue(action: Action): Float =
         is SetEffect -> if (action.on) 1f else 0f
         is OpenLayer, is Back, is SelectBank, is BankLoaded, is BankLoadFailed, is BankApplied, is PadHit, is Celebrate,
         is SetTheme, is SetVelocityRange, is SettingsLoaded, is SetFxTabVisible, is SetShowFxTabs, is SetPadLayout, is SetShowNoteLabels,
-        is SetLayerStarts,
+        is SetLayerStarts, is SetPianoView,
         is SetTranspose, is SetOctave, is SetFineTuneCents, is PresetsLoaded, is SelectPreset,
         is RenamePreset, is DuplicatePreset, is DeletePreset, is ResetPreset, is ResetAllPresets, is ResetToFactory,
         is SetGestureSlot, is GestureStarted, is GestureMoved, is GestureEnded, is GestureStopped, is GestureTick,

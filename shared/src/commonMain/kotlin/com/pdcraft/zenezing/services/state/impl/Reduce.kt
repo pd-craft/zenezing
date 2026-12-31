@@ -53,6 +53,7 @@ import com.pdcraft.zenezing.services.state.api.SetOctave
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetParameter
+import com.pdcraft.zenezing.services.state.api.SetPianoView
 import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
@@ -133,6 +134,7 @@ private fun reduceAction(state: State, action: Action): Result =
         is ShowView -> reduceShowView(state, action)
         is SetShowPro -> reduceShowPro(state, action)
         is SetPadLayout -> reducePadLayout(state, action)
+        is SetPianoView -> reduceSettings(state, state.settings.copy(pianoView = action.view))
         is SetShowNoteLabels -> reduceShowNoteLabels(state, action)
         is SetGestureSpan -> reduceGestureSpan(state, action)
         is SetPadShape -> reducePadShape(state, action)

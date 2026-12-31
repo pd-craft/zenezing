@@ -262,6 +262,7 @@ private class RandomStates(private val random: Random, private val rows: List<Pa
             loudFrom = random.nextInt(medium + 1, HitStrength.MAX + 1),
             showFxTabs = random.nextBoolean(),
             padLayout = entry(),
+            pianoView = entry(),
             showNoteLabels = random.nextBoolean(),
             gestureSpan = entry(),
             slideEffect = entry(),

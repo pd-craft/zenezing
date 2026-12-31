@@ -52,6 +52,8 @@ class BankLayoutMapperTests {
                         79, 72, 65, 58,
                         83, 76, 69, 62, 55,
                     ),
+                // The piano's keys from C3 to B5, a semitone each.
+                PadLayoutMode.Piano to (48..83).toList(),
             )
         for (layout in PadLayoutMode.entries) assertEquals(expected.getValue(layout), layoutNotes(layout), layout.name)
     }
@@ -104,6 +106,8 @@ class BankLayoutMapperTests {
         assertEquals("t/n60-loud.wav" to 1, played(PadLayoutMode.WickiFull, 32)) // C#4: 60 and 62 tie
         assertEquals("t/n62-loud.wav" to 1, played(PadLayoutMode.WickiFull, 14)) // D#4: 62 and 64 tie
         assertEquals("t/n64-soft.wav" to 1, played(PadLayoutMode.WickiFull, 15, HitStrength.SOFT)) // F4
+        assertEquals("t/n60-loud.wav" to -12, played(PadLayoutMode.Piano, 0)) // C3
+        assertEquals("t/n68-loud.wav" to 15, played(PadLayoutMode.Piano, 35)) // B5
         // The slots after the layout's 33 pads are silent.
         assertEquals(NO_FILE, bankLayout(definition, files, PadLayoutMode.WickiFull)[33 * LAYERS_PER_PAD].fileIndex)
     }

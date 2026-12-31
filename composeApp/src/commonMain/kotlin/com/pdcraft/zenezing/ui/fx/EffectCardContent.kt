@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.domain.catalogue.EffectChip
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
@@ -34,9 +35,10 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Shared card body rendered identically in Tab view and expanded List view (its head is the card shell's): optional Reverb chips row,
- * parameter rows in order, optional Pitch controls slot, one hint line.
+ * parameter rows in order, optional Pitch controls slot, one hint line. On the [piano] neighbouring sliders stand in two columns, their
+ * lines packed; every other row keeps the full width.
  */
-@Suppress("LongParameterList") // Shared stateless card body receiving slices and callbacks from FxListScreen.
+@Suppress("LongParameterList", "LongMethod") // Shared stateless card body: slices and callbacks from FxListScreen, one flat list of lines.
 @Composable
 internal fun EffectCardContent(
     cardId: FxCardId,
@@ -55,12 +57,17 @@ internal fun EffectCardContent(
     glyphs: NumberGlyphs,
     shown: (String) -> String,
     uiLog: UiLog?,
+    piano: Boolean,
     modifier: Modifier = Modifier,
     pitchContent: (@Composable () -> Unit)? = null,
 ) {
     val theme = AppTheme.values
+    val columns = if (piano) PIANO_COLUMNS else 1
+    val lines = remember(rows, rowIds, columns) { cardLines(rows, rowIds, columns) }
+    // A compact slider has no room of its own above it.
+    val topRoom = if (piano) Modifier.padding(top = theme.spacing.labelGap) else Modifier
     Column(
-        modifier = modifier.fillMaxWidth().padding(bottom = theme.spacing.small),
+        modifier = modifier.fillMaxWidth().then(topRoom).padding(bottom = theme.spacing.small),
         verticalArrangement = Arrangement.spacedBy(theme.spacing.labelGap),
     ) {
         if (chips.isNotEmpty()) {
@@ -74,13 +81,11 @@ internal fun EffectCardContent(
         if (cardId == FxCardId.Pitch && pitchContent != null) {
             pitchContent()
         } else {
-            for (index in rowIds.indices) {
-                val id = rowIds[index]
-                val row = rows[id.index]
-                when (row.key) {
-                    // The Input Volume's two rows are one range slider, drawn where its min row stands.
-                    ParameterCatalogue.KEY_INPUT_VOLUME_MAX -> Unit
-                    ParameterCatalogue.KEY_INPUT_VOLUME_MIN -> {
+            for (line in lines) {
+                EvenLine(line, columns = if (isSlider(rows[rowIds[line.first()].index])) columns else 1) { index, cellModifier ->
+                    val id = rowIds[index]
+                    val row = rows[id.index]
+                    if (row.key == ParameterCatalogue.KEY_INPUT_VOLUME_MIN) {
                         val maxId = ParameterCatalogue.idOf(rows, ParameterCatalogue.KEY_INPUT_VOLUME_MAX)
                         VolumeRangeRow(
                             minRow = row,
@@ -95,8 +100,7 @@ internal fun EffectCardContent(
                             shown = shown,
                             uiLog = uiLog,
                         )
-                    }
-                    else ->
+                    } else {
                         CardParameterRow(
                             row = row,
                             value = valueOf(id),
@@ -106,7 +110,10 @@ internal fun EffectCardContent(
                             onValueChange = { onSetParameter(id, it) },
                             shown = shown,
                             uiLog = uiLog,
+                            compact = piano,
+                            modifier = cellModifier,
                         )
+                    }
                 }
             }
         }
@@ -117,6 +124,33 @@ internal fun EffectCardContent(
             modifier = Modifier.fillMaxWidth().padding(horizontal = theme.spacing.medium, vertical = theme.spacing.labelGap),
         )
     }
+}
+
+/** Whether [row] shows as a slider: not a switch, a chooser or an end of the Input Volume's range slider. */
+private fun isSlider(row: ParameterRow): Boolean =
+    row.unit != ParameterUnit.Choice &&
+        row.key != ParameterCatalogue.KEY_INPUT_VOLUME_MIN &&
+        row.key != ParameterCatalogue.KEY_INPUT_VOLUME_MAX
+
+/**
+ * The card's lines as indices into [rowIds], in order: up to [columns] neighbouring sliders share a line, any other row stands alone.
+ * The Input Volume's two rows are one range slider, drawn where its min row stands, so its max row has no line.
+ */
+private fun cardLines(rows: List<ParameterRow>, rowIds: List<ParameterId>, columns: Int): List<List<Int>> {
+    val lines = mutableListOf<List<Int>>()
+    var sliders = emptyList<Int>()
+    for (index in rowIds.indices) {
+        val row = rows[rowIds[index].index]
+        if (isSlider(row)) {
+            sliders = sliders + index
+        } else {
+            lines.addAll(sliders.chunked(columns))
+            sliders = emptyList()
+            if (row.key != ParameterCatalogue.KEY_INPUT_VOLUME_MAX) lines.add(listOf(index))
+        }
+    }
+    lines.addAll(sliders.chunked(columns))
+    return lines.toList()
 }
 
 @Suppress("LongParameterList") // Internal dispatcher from catalogue row kind to its shared control widget.
@@ -130,6 +164,8 @@ private fun CardParameterRow(
     onValueChange: (Float) -> Unit,
     shown: (String) -> String,
     uiLog: UiLog?,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     // A row a macro moves shows the macro's name.
     val rowLabel = keyedText(labelKey(row))
@@ -147,6 +183,7 @@ private fun CardParameterRow(
                 stateText = shown(shownText(shownValue(row, value, glyphs))),
                 checked = value == row.max,
                 onCheckedChange = { onValueChange(if (it) row.max else row.min) },
+                modifier = modifier,
             )
         row.unit == ParameterUnit.Choice ->
             SegmentedRow(
@@ -154,6 +191,7 @@ private fun CardParameterRow(
                 items = row.choices.map { shown(keyedText(optionKey(it.wireKey))) },
                 selected = row.clamp(value).toInt(),
                 onSelect = { onValueChange(it.toFloat()) },
+                modifier = modifier,
             )
         else -> {
             val base = shownText(shownValue(row, value, glyphs))
@@ -175,6 +213,8 @@ private fun CardParameterRow(
                 onPositionChange = { onValueChange(row.fromNormalised(it)) },
                 onReset = { onValueChange(row.default) },
                 trackModifier = Modifier.uiTarget(sliderLine, "slider.${row.key}"),
+                modifier = modifier,
+                compact = compact,
             )
         }
     }

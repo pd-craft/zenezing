@@ -60,6 +60,13 @@ sealed interface EngineBank {
     data class Playing(val definition: BankDefinition) : EngineBank
 }
 
+/** Whether [bank] plays notes, not a kit's own sounds; no bank yet counts as pitched. */
+internal fun isPitched(bank: EngineBank): Boolean =
+    when (bank) {
+        EngineBank.None -> true
+        is EngineBank.Playing -> bank.definition.pitched
+    }
+
 /** Whether a hit plays: the requested bank is ready, or a load failed while the engine still holds a bank. Not while a bank loads. */
 fun hitsPlay(state: State): Boolean =
     when (state.bank) {

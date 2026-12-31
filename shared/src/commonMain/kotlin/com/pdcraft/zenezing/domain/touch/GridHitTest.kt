@@ -6,7 +6,7 @@ package com.pdcraft.zenezing.domain.touch
  */
 object GridHitTest {
     /** No pad: the touch is outside the canvas; a sentinel instead of null, because a nullable [PadIndex] is boxed. */
-    val NO_HIT = PadIndex(-1)
+    val NO_HIT = PadIndex(NO_KEY)
 
     /**
      * Pad for a touch at ([x], [y]) on a canvas spanning 0..[canvasWidth] × 0..[canvasHeight] (its edge counts as inside), with the pad

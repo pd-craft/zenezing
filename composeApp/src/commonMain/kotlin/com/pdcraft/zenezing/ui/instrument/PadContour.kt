@@ -49,6 +49,7 @@ internal object PadContours {
                     roundedPolygon(path, corners, cornerRadius)
                 }
             }
+            PadTiling.Keys -> error("ZENEZING pads: piano keys have no pad outline")
         }
 
     /** The closed polygon through [corners] (x, y pairs), each corner rounded by a curve starting up to [cornerRadius] before it. */

@@ -1,7 +1,7 @@
 package com.pdcraft.zenezing.ui.instrument
 
-import com.pdcraft.zenezing.domain.touch.GridHitTest
 import com.pdcraft.zenezing.domain.touch.HitStrength
+import com.pdcraft.zenezing.domain.touch.NO_KEY
 import com.pdcraft.zenezing.domain.touch.PadConfig
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
@@ -17,8 +17,8 @@ class PadLayoutTests {
     private val portrait = padLayout(width = 1080f, height = 1500f, gap = GAP)
 
     private fun strengthAt(layout: PadLayout, x: Float, y: Float): Int {
-        val pad = layout.padAt(x, y)
-        return HitStrength.forTouch(layout.heightAt(pad, y), minVelocity = HitStrength.MIN, maxVelocity = HitStrength.MAX)
+        val key = layout.keyAt(x, y)
+        return HitStrength.forTouch(layout.heightAt(key, y), minVelocity = HitStrength.MIN, maxVelocity = HitStrength.MAX)
     }
 
     private fun padTop(layout: PadLayout, pad: Int): Float = layout.centreY(pad) - layout.padHeight / 2f
@@ -52,7 +52,7 @@ class PadLayoutTests {
             assertEquals(floatArrayOf(150f, 450f, 750f, 1050f, 1350f)[pad % 5], bars.centreX(pad), "x of pad $pad")
             assertEquals(floatArrayOf(550f, 1050f, 1550f)[pad / 5], bars.centreY(pad), "y of pad $pad")
         }
-        assertEquals(PadIndex(14), bars.padAt(1500f, 2100f))
+        assertEquals(14, bars.keyAt(1500f, 2100f))
         // The whole 480 px of a bar is its velocity travel.
         assertEquals(HitStrength.MAX, strengthAt(bars, 750f, 1050f - 240f + 1f))
         assertEquals(HitStrength.MIN, strengthAt(bars, 750f, 1050f + 240f))
@@ -89,7 +89,7 @@ class PadLayoutTests {
     // The canvas has no size until its first layout pass, and the first frame is drawn with that layout.
     @Test
     fun Layout_CanvasOfNoSizeGivesPadsOfNoSize() {
-        for (mode in PadLayoutMode.entries) {
+        for (mode in PAD_MODES) {
             val layout = padLayout(width = 0f, height = 0f, gap = GAP, mode = mode)
             assertEquals(0f, layout.padWidth, "$mode width")
             assertEquals(0f, layout.padHeight, "$mode height")
@@ -114,7 +114,7 @@ class PadLayoutTests {
     // pad, just outside (on the canvas) plays another one, so the outline drawn is the touch's cell.
     @Test
     fun Layout_TheDrawnHexagonIsTheHitCell() {
-        for (mode in PadLayoutMode.entries) {
+        for (mode in PAD_MODES) {
             if (mode.tiling == PadTiling.Rect) continue
             for (canvas in listOf(1080f to 996f, 800f to 1000f)) {
                 val layout = padLayout(width = canvas.first, height = canvas.second, gap = 0f, mode = mode)
@@ -129,10 +129,10 @@ class PadLayoutTests {
             val x = layout.centreX(pad) + corner.first
             val y = layout.centreY(pad) + corner.second
             val probe = "$what pad $pad corner $corner"
-            assertEquals(PadIndex(pad), layout.padAt(x - corner.first * OFF_CORNER, y - corner.second * OFF_CORNER), probe)
+            assertEquals(pad, layout.keyAt(x - corner.first * OFF_CORNER, y - corner.second * OFF_CORNER), probe)
             val outX = x + corner.first * OFF_CORNER
             val outY = y + corner.second * OFF_CORNER
-            if (onCanvas(layout, outX, outY)) assertTrue(layout.padAt(outX, outY) != PadIndex(pad), probe)
+            if (onCanvas(layout, outX, outY)) assertTrue(layout.keyAt(outX, outY) != pad, probe)
         }
     }
 
@@ -148,19 +148,20 @@ class PadLayoutTests {
         return alongAcross.map { if (pointy) it else it.second to it.first }
     }
 
-    // Every layout: pads inside the canvas; rectangular ones flush with the square on one axis, hexagonal ones with the canvas on both;
+    // Every pad layout: pads inside the canvas; rectangular ones flush with the square on one axis, hexagonal ones with the canvas on both;
     // nearest neighbours split at their midpoint; the pad's height runs 0 to 1 top to bottom.
     @Test
     fun Layout_EveryModeBoundsFlushEdgesHitsAndHeight() {
-        for (mode in PadLayoutMode.entries) {
+        for (mode in PAD_MODES) {
             val layout = padLayout(width = 800f, height = 1000f, gap = 0f, mode = mode)
             assertEquals(mode.padCount, layout.padCount, mode.name)
             for (pad in 0 until layout.padCount) {
-                assertEquals(PadIndex(pad), layout.padAt(layout.centreX(pad), layout.centreY(pad)), "${mode.name} centre $pad")
+                assertEquals(pad, layout.keyAt(layout.centreX(pad), layout.centreY(pad)), "${mode.name} centre $pad")
+                assertEquals(PadIndex(pad), layout.padOf(pad), "${mode.name} key $pad")
                 val padTop = padTop(layout, pad)
-                assertNear(0f, layout.heightAt(PadIndex(pad), padTop), "${mode.name} top $pad")
-                assertNear(0.5f, layout.heightAt(PadIndex(pad), layout.centreY(pad)), "${mode.name} middle $pad")
-                assertNear(1f, layout.heightAt(PadIndex(pad), padTop + layout.padHeight), "${mode.name} bottom $pad")
+                assertNear(0f, layout.heightAt(pad, padTop), "${mode.name} top $pad")
+                assertNear(0.5f, layout.heightAt(pad, layout.centreY(pad)), "${mode.name} middle $pad")
+                assertNear(1f, layout.heightAt(pad, padTop + layout.padHeight), "${mode.name} bottom $pad")
             }
             assertBounds(mode, layout)
             assertNeighboursSplitAtTheirMidpoint(mode, layout)
@@ -201,8 +202,8 @@ class PadLayoutTests {
                 val midY = layout.centreY(pad) + dy / 2f
                 val offX = dx * OFF_MIDPOINT
                 val offY = dy * OFF_MIDPOINT
-                assertEquals(PadIndex(pad), layout.padAt(midX - offX, midY - offY), "${mode.name} $pad|$other")
-                assertEquals(PadIndex(other), layout.padAt(midX + offX, midY + offY), "${mode.name} $other|$pad")
+                assertEquals(pad, layout.keyAt(midX - offX, midY - offY), "${mode.name} $pad|$other")
+                assertEquals(other, layout.keyAt(midX + offX, midY + offY), "${mode.name} $other|$pad")
             }
         }
     }
@@ -234,7 +235,7 @@ class PadLayoutTests {
         for (pad in 0 until portrait.padCount) {
             val x = portrait.centreX(pad)
             val top = padTop(portrait, pad)
-            assertEquals(PadIndex(pad), portrait.padAt(x, top), "pad $pad top")
+            assertEquals(pad, portrait.keyAt(x, top), "pad $pad top")
             assertEquals(HitStrength.MAX, strengthAt(portrait, x, top + 1f), "pad $pad top")
             assertEquals(64, strengthAt(portrait, x, top + 0.525f * portrait.padHeight), "pad $pad middle")
             assertEquals(HitStrength.MIN, strengthAt(portrait, x, top + portrait.padHeight), "pad $pad bottom")
@@ -245,7 +246,7 @@ class PadLayoutTests {
 
     @Test
     fun HitPath_CentrePadNoLongerLoudAtItsCentre() {
-        assertEquals(PadIndex(4), portrait.padAt(540f, 750f))
+        assertEquals(4, portrait.keyAt(540f, 750f))
         // Its centre is half-way down: (0.5 − 0.05) / 0.95 of the line, 127 − 59.68 → 67.
         assertEquals(67, strengthAt(portrait, 540f, 750f))
     }
@@ -253,22 +254,22 @@ class PadLayoutTests {
     @Test
     fun HitPath_GapsAndMarginPlayTheNearestPadEdge() {
         // The gap between pad 1 (bottom edge 558) and pad 4 (top edge 582): each half plays its own pad's nearer edge.
-        assertEquals(PadIndex(1), portrait.padAt(540f, 565f))
+        assertEquals(1, portrait.keyAt(540f, 565f))
         assertEquals(HitStrength.MIN, strengthAt(portrait, 540f, 565f))
-        assertEquals(PadIndex(4), portrait.padAt(540f, 575f))
+        assertEquals(4, portrait.keyAt(540f, 575f))
         assertEquals(HitStrength.MAX, strengthAt(portrait, 540f, 575f))
         // Above and below the grid: the top margin plays the top row's top, the bottom margin the bottom row's bottom.
-        assertEquals(PadIndex(1), portrait.padAt(540f, 100f))
+        assertEquals(1, portrait.keyAt(540f, 100f))
         assertEquals(HitStrength.MAX, strengthAt(portrait, 540f, 100f))
-        assertEquals(PadIndex(7), portrait.padAt(540f, 1500f))
+        assertEquals(7, portrait.keyAt(540f, 1500f))
         assertEquals(HitStrength.MIN, strengthAt(portrait, 540f, 1500f))
     }
 
     @Test
     fun HitPath_OutsideTheCanvasNoHit() {
-        assertEquals(GridHitTest.NO_HIT, portrait.padAt(-1f, 750f))
-        assertEquals(GridHitTest.NO_HIT, portrait.padAt(540f, 1501f))
-        assertEquals(GridHitTest.NO_HIT, portrait.padAt(1081f, 100f))
+        assertEquals(NO_KEY, portrait.keyAt(-1f, 750f))
+        assertEquals(NO_KEY, portrait.keyAt(540f, 1501f))
+        assertEquals(NO_KEY, portrait.keyAt(1081f, 100f))
     }
 
     @Test
@@ -291,8 +292,8 @@ class PadLayoutTests {
         assertEquals(212f + 2.5f * 392f, tablet.centreX(8))
         assertEquals(12f + 2.5f * 392f, tablet.centreY(8))
         // Left margin outside the capped grid still plays the nearest pad's nearest edge.
-        assertEquals(PadIndex(0), tablet.padAt(10f, tablet.centreY(0)))
-        assertEquals(PadIndex(8), tablet.padAt(1590f, 1190f))
+        assertEquals(0, tablet.keyAt(10f, tablet.centreY(0)))
+        assertEquals(8, tablet.keyAt(1590f, 1190f))
         assertEquals(HitStrength.MIN, strengthAt(tablet, 1590f, 1190f))
     }
 
@@ -304,6 +305,9 @@ class PadLayoutTests {
     }
 
     private companion object {
+        // The piano has keys, no pads to lay out.
+        val PAD_MODES = PadLayoutMode.entries.filter { it.tiling != PadTiling.Keys }
+
         const val GAP = 24f
         const val NEAR = 0.01f
 

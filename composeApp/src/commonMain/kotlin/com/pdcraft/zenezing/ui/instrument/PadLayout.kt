@@ -6,6 +6,8 @@ import com.pdcraft.zenezing.domain.touch.PadConfig
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.domain.touch.PadTiling
+import com.pdcraft.zenezing.domain.touch.TouchField
+import com.pdcraft.zenezing.ui.markers.gridLineMarker
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -19,7 +21,7 @@ private const val REGULAR_HEX_SHOULDER = 0.5f
  * Pad geometry of the pad canvas for one canvas size and layout, in canvas pixels: each pad is a [padWidth] × [padHeight] cell less
  * the gap, centred on its centre, outlined by its layout's [PadTiling]. Drawing and the hit test both read it; made once per size or
  * layout change, its per-hit functions allocate nothing. A hexagon's straight sides reach [hexShoulder] of its half extent across its
- * lines from its centre.
+ * lines from its centre. As a [TouchField] each pad is a key of its own number.
  */
 @Suppress("LongParameterList") // Flat arrays and scalars: the per-hit reads allocate nothing.
 internal class PadLayout internal constructor(
@@ -30,19 +32,20 @@ internal class PadLayout internal constructor(
     private val centreX: FloatArray,
     private val centreY: FloatArray,
     val hexShoulder: Float = REGULAR_HEX_SHOULDER,
-) {
+) : TouchField {
     val padCount: Int get() = centreX.size
 
     fun centreX(pad: Int): Float = centreX[pad]
 
     fun centreY(pad: Int): Float = centreY[pad]
 
-    /** The pad a touch at ([x], [y]) plays; [GridHitTest.NO_HIT] outside the canvas. */
-    fun padAt(x: Float, y: Float): PadIndex = GridHitTest.padAt(x, y, width, height, centreX, centreY)
+    override fun keyAt(x: Float, y: Float): Int = GridHitTest.padAt(x, y, width, height, centreX, centreY).value
 
-    /** Height of a touch at [y] within [pad]: 0 = its top, 1 = its bottom; above or below the pad counts as that edge. */
-    fun heightAt(pad: PadIndex, y: Float): Float =
-        HitStrength.padHeightFraction(y = y, padTop = centreY[pad.value] - padHeight / 2f, padSide = padHeight)
+    override fun padOf(key: Int): PadIndex = PadIndex(key)
+
+    /** A pad is the loudest at its top: 0 = its top, 1 = its bottom; above or below the pad counts as that edge. */
+    override fun heightAt(key: Int, y: Float): Float =
+        HitStrength.padHeightFraction(y = y, padTop = centreY[key] - padHeight / 2f, padSide = padHeight)
 }
 
 /**
@@ -63,6 +66,7 @@ internal fun padLayout(
     return when (mode.tiling) {
         PadTiling.Rect -> rectLayout(width, height, gap, mode, square)
         PadTiling.HexPointy, PadTiling.HexFlat -> hexLayout(width, height, gap, mode)
+        PadTiling.Keys -> error("ZENEZING pads: ${mode.name} has piano keys, no pads to lay out")
     }
 }
 
@@ -128,13 +132,13 @@ private fun hexLayout(width: Float, height: Float, gap: Float, mode: PadLayoutMo
  * square pad's side on the 3 × 3 grid, the layout the take tools read).
  */
 internal fun gridMarker(screenX: Float, screenY: Float, layout: PadLayout): String =
-    buildString {
-        append("ZENEZING ui: grid x=").append(screenX).append(" y=").append(screenY)
-        append(" w=").append(layout.width).append(" h=").append(layout.height)
-        append(" side=").append(min(layout.padWidth, layout.padHeight))
-        append(" centres=")
-        for (pad in 0 until layout.padCount) {
-            if (pad > 0) append(';')
-            append(layout.centreX(pad)).append(':').append(layout.centreY(pad))
-        }
-    }
+    gridLineMarker(
+        screenX,
+        screenY,
+        width = layout.width,
+        height = layout.height,
+        side = min(layout.padWidth, layout.padHeight),
+        count = layout.padCount,
+        x = layout::centreX,
+        y = layout::centreY,
+    )

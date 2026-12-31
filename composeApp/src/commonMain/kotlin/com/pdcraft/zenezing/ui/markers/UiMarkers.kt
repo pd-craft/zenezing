@@ -10,7 +10,9 @@ import androidx.compose.ui.layout.positionOnScreen
 // a format; numbers are plain Kotlin Float/Int text (no locale). Lines:
 //   ZENEZING ui: grid x=<px> y=<px> w=<px> h=<px> side=<px> centres=<x0>:<y0>;...;<xN>:<yN>
 //     pad canvas on the screen (x, y, w, h: screen pixels, the space `input tap` takes), the side of each square pad and the pad
-//     centres (row-major, one per pad, canvas pixels); written when the canvas is placed and whenever one of these values changes
+//     centres (row-major, one per pad, canvas pixels); written when the canvas is placed and whenever one of these values changes.
+//     The piano canvas: side = a white key's width, centres = per key (row by row from the top, each from the left) a point where only
+//     that key plays, in the middle of its strength range, whose loudest end is the bottom
 //   ZENEZING ui: instrument showing=<0|1>   1 = the pad canvas is the top layer (no layer, pop-up or full-screen Quick or Pro view over it)
 //   ZENEZING ui: focus=<0|1>                the window gained or lost focus (a keyguard or a system dialog takes it)
 //   ZENEZING ui: target name=<name> x=<px> y=<px> w=<px> h=<px>
@@ -54,6 +56,29 @@ fun Modifier.uiTarget(line: UiLineWriter?, name: String): Modifier =
         onGloballyPositioned {
             val at = it.positionOnScreen()
             line.write(targetMarker(name, at.x, at.y, it.size.width, it.size.height))
+        }
+    }
+
+/** The grid line of a canvas at ([screenX], [screenY]) with [count] pads or keys, the point of each from [x] and [y]. Cold path. */
+@Suppress("LongParameterList") // The line's fields.
+fun gridLineMarker(
+    screenX: Float,
+    screenY: Float,
+    width: Float,
+    height: Float,
+    side: Float,
+    count: Int,
+    x: (Int) -> Float,
+    y: (Int) -> Float,
+): String =
+    buildString {
+        append("ZENEZING ui: grid x=").append(screenX).append(" y=").append(screenY)
+        append(" w=").append(width).append(" h=").append(height)
+        append(" side=").append(side)
+        append(" centres=")
+        for (i in 0 until count) {
+            if (i > 0) append(';')
+            append(x(i)).append(':').append(y(i))
         }
     }
 

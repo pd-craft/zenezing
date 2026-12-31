@@ -26,6 +26,7 @@ import com.pdcraft.zenezing.domain.statefile.StateFile
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
 import com.pdcraft.zenezing.domain.statefile.StateFileDecode
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.PianoView
 import com.pdcraft.zenezing.services.statefile.impl.JvmStateFileSystem
 import com.pdcraft.zenezing.services.statefile.impl.PrivateStateFileStore
 import com.pdcraft.zenezing.services.statefile.impl.PrivateStateFileStore.Companion.FILE_NAME
@@ -109,9 +110,10 @@ class StateFileNodesTests {
         val layouts =
             listOf(
                 "grid_3x3", "major_15", "pentatonic", "hijaz", "onoleo", "aegean",
-                "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full",
+                "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full", "piano",
             )
         assertEquals(layouts, PadLayoutMode.entries.map { it.wireKey })
+        assertEquals(listOf("wide", "dense", "two_rows"), PianoView.entries.map { it.wireKey })
         assertEquals(listOf(15, 30, 45, 60, 90), AnimationRate.entries.map { it.hz })
         assertEquals(listOf("up", "down", "left", "right"), GestureDirection.entries.map { it.key })
         assertEquals(listOf("space", "magic", "crunch", "tone"), Macro.entries.map { it.key })

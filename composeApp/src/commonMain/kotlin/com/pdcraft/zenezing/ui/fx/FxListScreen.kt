@@ -54,6 +54,7 @@ internal fun FxListScreen(
     currentBankName: String?,
     onOpenInstrument: () -> Unit,
     modifier: Modifier = Modifier,
+    piano: Boolean = false,
 ) {
     FxList(
         state,
@@ -63,6 +64,7 @@ internal fun FxListScreen(
         currentBankName = currentBankName,
         onOpenInstrument = onOpenInstrument,
         uiLog = uiLog,
+        piano = piano,
         modifier = modifier,
     )
 }
@@ -80,6 +82,7 @@ internal fun FxList(
     onOpenInstrument: () -> Unit,
     uiLog: UiLog?,
     modifier: Modifier = Modifier,
+    piano: Boolean = false,
 ) {
     // The sliders' live markers call this at draw time, so a slide redraws them without recomposing their rows.
     val currentState by rememberUpdatedState(state)
@@ -113,7 +116,7 @@ internal fun FxList(
     val headBody: @Composable (FxCardId) -> Unit = { item ->
         when (item) {
             FxCardId.Shape ->
-                ShapeSection(state.macros, { macro, position -> dispatch(SetMacro(macro, position, ActionSource.User)) }, shown)
+                ShapeSection(state.macros, { macro, position -> dispatch(SetMacro(macro, position, ActionSource.User)) }, shown, piano)
             FxCardId.Gestures ->
                 GesturesSection(
                     state.gestureSlots,
@@ -150,6 +153,7 @@ internal fun FxList(
                     glyphs = glyphs,
                     shown = shown,
                     uiLog = uiLog,
+                    piano = piano,
                 )
             } else {
                 ProRoot(

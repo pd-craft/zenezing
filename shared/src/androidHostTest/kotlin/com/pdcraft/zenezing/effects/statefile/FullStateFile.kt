@@ -11,7 +11,7 @@ internal val FULL_STATE_FILE: String =
       "version": 2,
       "settings": {
         "play.velocity_max": 110, "play.velocity_min": 25, "play.layer_medium_from": 30, "play.layer_loud_from": 100,
-        "play.pad_layout": "wicki_full", "play.gesture_span": "long", "play.demo_played": true,
+        "play.pad_layout": "wicki_full", "play.piano_view": "two_rows", "play.gesture_span": "long", "play.demo_played": true,
         "app.language": "hu",
         "look.theme": "light", "look.note_labels": true, "look.slide_effect": "crosshair", "look.animation_hz": 90,
         "look.show_fx_tabs": false, "look.show_pro": true,

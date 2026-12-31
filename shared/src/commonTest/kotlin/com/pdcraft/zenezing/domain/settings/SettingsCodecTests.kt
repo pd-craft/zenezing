@@ -13,6 +13,7 @@ import com.pdcraft.zenezing.domain.json.JsonProblem
 import com.pdcraft.zenezing.domain.json.parseJson
 import com.pdcraft.zenezing.domain.json.writeJson
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.PianoView
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -27,6 +28,7 @@ internal val changedSettings =
         loudFrom = 100,
         showFxTabs = false,
         padLayout = PadLayoutMode.WickiFull,
+        pianoView = PianoView.TwoRows,
         showNoteLabels = true,
         gestureSpan = GestureSpan.Long,
         slideEffect = SlideEffect.Crosshair,
@@ -57,7 +59,8 @@ class SettingsCodecTests {
     fun Encode_WritesEveryChangedSettingUnderItsKey_AndReadsBack() {
         val expected =
             """{"play.velocity_min":25,"play.velocity_max":110,"play.layer_medium_from":30,"play.layer_loud_from":100,""" +
-                """"play.pad_layout":"wicki_full","play.gesture_span":"long","look.theme":"light","look.note_labels":true,""" +
+                """"play.pad_layout":"wicki_full","play.piano_view":"two_rows","play.gesture_span":"long","look.theme":"light",""" +
+                """"look.note_labels":true,""" +
                 """"look.slide_effect":"crosshair","look.animation_hz":90,"look.show_fx_tabs":false,"look.show_pro":true,""" +
                 """"festive.pad_shape":"pop","festive.form_in_ms":350,"festive.form_out_ms":2400,"festive.form_hits":7,""" +
                 """"festive.sparkles":true,"festive.snow_full_screen":true,"festive.snow_mode":"hits_and_background",""" +
@@ -100,6 +103,7 @@ class SettingsCodecTests {
         for (theme in ThemeMode.entries) check(Settings(theme = theme))
         for (language in AppLanguage.entries) check(Settings(language = language))
         for (layout in PadLayoutMode.entries) check(Settings(padLayout = layout))
+        for (view in PianoView.entries) check(Settings(pianoView = view))
         for (span in GestureSpan.entries) check(Settings(gestureSpan = span))
         for (effect in SlideEffect.entries) check(Settings(slideEffect = effect))
         for (shape in PadShapeMode.entries) check(Settings(padShape = shape))

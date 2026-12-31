@@ -26,6 +26,7 @@ import com.pdcraft.zenezing.ui.resources.pad_layout_major
 import com.pdcraft.zenezing.ui.resources.pad_layout_melody
 import com.pdcraft.zenezing.ui.resources.pad_layout_onoleo
 import com.pdcraft.zenezing.ui.resources.pad_layout_pentatonic
+import com.pdcraft.zenezing.ui.resources.pad_layout_piano
 import com.pdcraft.zenezing.ui.resources.pad_layout_scale_label
 import com.pdcraft.zenezing.ui.theme.AppTheme
 import org.jetbrains.compose.resources.StringResource
@@ -90,7 +91,7 @@ internal fun threeByThreeChoice(current: PadLayoutMode): PadLayoutMode =
 private fun layoutGroup(mode: PadLayoutMode): StringResource =
     when (mode) {
         PadLayoutMode.Grid3x3, PadLayoutMode.Major15, PadLayoutMode.Pentatonic, PadLayoutMode.Hijaz,
-        PadLayoutMode.Onoleo, PadLayoutMode.Aegean -> Res.string.pad_layout_group_pads
+        PadLayoutMode.Onoleo, PadLayoutMode.Aegean, PadLayoutMode.Piano -> Res.string.pad_layout_group_pads
         PadLayoutMode.WickiCompact, PadLayoutMode.WickiFull -> Res.string.pad_layout_group_wicki
         PadLayoutMode.HarmonicCompact, PadLayoutMode.HarmonicFull -> Res.string.pad_layout_group_harmonic
     }
@@ -113,5 +114,6 @@ private fun layoutName(mode: PadLayoutMode): String {
         PadLayoutMode.Aegean -> stringResource(Res.string.pad_layout_aegean)
         PadLayoutMode.WickiCompact, PadLayoutMode.HarmonicCompact -> stringResource(Res.string.pad_layout_large, pads)
         PadLayoutMode.WickiFull, PadLayoutMode.HarmonicFull -> stringResource(Res.string.pad_layout_chromatic, pads)
+        PadLayoutMode.Piano -> stringResource(Res.string.pad_layout_piano)
     }
 }

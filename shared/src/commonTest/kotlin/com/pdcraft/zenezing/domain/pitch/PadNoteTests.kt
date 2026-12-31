@@ -11,6 +11,11 @@ class PadNoteTests {
     }
 
     @Test
+    fun PitchName_LeavesOutTheOctave() {
+        assertEquals(listOf("C", "C#", "G", "B"), listOf(60, 49, 55, 83).map { pitchName(it) })
+    }
+
+    @Test
     fun Role_RootNaturalAccidentalUnpitched() {
         assertEquals(
             listOf(PadNoteRole.Root, PadNoteRole.Accidental, PadNoteRole.Natural, PadNoteRole.Accidental, PadNoteRole.Natural),

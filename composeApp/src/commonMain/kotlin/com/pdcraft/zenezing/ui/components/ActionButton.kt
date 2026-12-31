@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import com.pdcraft.zenezing.ui.resources.Res
 import com.pdcraft.zenezing.ui.resources.logo
+import com.pdcraft.zenezing.ui.theme.AppSpacing
 import com.pdcraft.zenezing.ui.theme.AppTheme
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
@@ -52,8 +54,9 @@ private const val DESCENDER_DEPTH = 0.208f
 private const val SIDE_BEARING = 0.063f
 
 /**
- * A text button on a page, at least a touch target tall; its look comes from [style]. A [ButtonStyle.Header] button is a chooser of the
- * header: [selected] shows the chosen look, its [leading] glyph comes before the text, and with no text its [contentDescription] names it.
+ * A text button on a page, at least a touch target tall; its look comes from [style]. A [ButtonStyle.Header] or [ButtonStyle.Strip] button
+ * is a chooser of the header: [selected] shows the chosen look, its [leading] glyph comes before the text, and with no text its
+ * [contentDescription] names it. A [ButtonStyle.Strip] button is at least a touch target wide too, so a glyph alone is one.
  * With [textAfterLogo] the button shows the logo as the first letter of [text] and [textAfterLogo] as the rest; it is still named [text].
  */
 @Suppress("LongParameterList") // Flat button parameters; the call sites pass the slots directly.
@@ -70,13 +73,13 @@ internal fun PageActionButton(
 ) {
     val theme = AppTheme.values
     val name = contentDescription ?: text.takeIf { textAfterLogo != null }
-    val header = style == ButtonStyle.Header
+    val header = style == ButtonStyle.Header || style == ButtonStyle.Strip
     val chosen = header && selected
     val look =
         when (style) {
             ButtonStyle.Primary -> theme.controls.primaryButton
             ButtonStyle.Secondary -> theme.controls.secondaryButton
-            ButtonStyle.Header ->
+            ButtonStyle.Header, ButtonStyle.Strip ->
                 theme.controls.chosenButton.takeIf { chosen } ?: theme.controls.secondaryButton
         }
     // One shape for every button, the header's: the page buttons match the header buttons.
@@ -94,13 +97,14 @@ internal fun PageActionButton(
         modifier =
             modifier
                 .heightIn(min = theme.sizes.touchTarget)
+                .stripMinWidth(style, theme.sizes.touchTarget)
                 .then(if (frame != null) Modifier.chosenFrame(frame, shape) { frameAlpha.value } else Modifier)
                 .clip(shape)
                 .buttonFace(look, shape)
                 .then(if (border != null) Modifier.border(border, shape) else Modifier)
                 .then(press)
                 .then(name?.let { Modifier.semantics { this.contentDescription = it } } ?: Modifier)
-                .padding(horizontal = theme.spacing.medium, vertical = theme.spacing.small),
+                .padding(horizontal = sideMarginOf(style, theme.spacing), vertical = theme.spacing.small),
         contentAlignment = Alignment.Center,
     ) {
         // Content wider than the button's inside runs evenly into the side padding, so a header word stays whole on a narrow screen.
@@ -115,6 +119,14 @@ internal fun PageActionButton(
         }
     }
 }
+
+/** The piano strip's control is at least a touch target wide, so a glyph alone is one. */
+private fun Modifier.stripMinWidth(style: ButtonStyle, touchTarget: Dp): Modifier =
+    if (style == ButtonStyle.Strip) widthIn(min = touchTarget) else this
+
+/** The strip's side padding is small, so its names have the room the glyphs leave; the other buttons keep the medium padding. */
+private fun sideMarginOf(style: ButtonStyle, spacing: AppSpacing): Dp =
+    if (style == ButtonStyle.Strip) spacing.small else spacing.medium
 
 /** The button's [text]; with [textAfterLogo] the logo as its first letter and the rest, silent because the button names the word. */
 @Composable

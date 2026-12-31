@@ -15,6 +15,7 @@ import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.PianoView
 import com.pdcraft.zenezing.services.state.api.ActionSource
 import com.pdcraft.zenezing.services.state.api.ChangeSubscriber
 import com.pdcraft.zenezing.services.state.api.SetAnimationRate
@@ -28,6 +29,7 @@ import com.pdcraft.zenezing.services.state.api.SetLanguage
 import com.pdcraft.zenezing.services.state.api.SetLayerStarts
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetPadShape
+import com.pdcraft.zenezing.services.state.api.SetPianoView
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
@@ -198,6 +200,20 @@ class SettingsStateTests {
         val loaded = assertIs<Result.Applied>(reduce(initial, SettingsLoaded(stored, emptyMap()))).state
         assertEquals(PadLayoutMode.HarmonicCompact, loaded.settings.padLayout)
         assertEquals(true, loaded.settings.showNoteLabels)
+    }
+
+    // The piano starts on its wide keys; another view applies and changes nothing else, the same one is NoChange, a load carries it.
+    @Test
+    fun PianoView_DefaultWide_SetAndLoad() {
+        val initial = State.initial(ParameterCatalogue.rows)
+        assertEquals(PianoView.Wide, initial.settings.pianoView)
+        assertSame(Result.NoChange, reduce(initial, SetPianoView(PianoView.Wide, ActionSource.User)))
+        val dense = assertIs<Result.Applied>(reduce(initial, SetPianoView(PianoView.Dense, ActionSource.User))).state
+        assertEquals(initial.settings.copy(pianoView = PianoView.Dense), dense.settings)
+        assertSame(Result.NoChange, reduce(dense, SetPianoView(PianoView.Dense, ActionSource.User)))
+        val stored = Settings(pianoView = PianoView.TwoRows)
+        val loaded = assertIs<Result.Applied>(reduce(initial, SettingsLoaded(stored, emptyMap()))).state
+        assertEquals(PianoView.TwoRows, loaded.settings.pianoView)
     }
 
     // Pro's switch is off by default; the same value is NoChange, a change applies.

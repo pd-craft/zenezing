@@ -35,6 +35,8 @@ private const val WICKI_FULL_LOWEST = 49 // C#3
 private const val HARMONIC_COMPACT_LOWEST = 53 // F3
 private const val HARMONIC_FULL_LOWEST = 52 // E3
 
+private const val PIANO_LOWEST = 48 // C3
+
 // The Resonator's strings on a layout in C: the C major triad over three octaves (C3 to G5).
 private val C_TRIAD_STRINGS = listOf(48, 52, 55, 60, 64, 67, 72, 76, 79)
 
@@ -42,7 +44,7 @@ private val C_TRIAD_STRINGS = listOf(48, 52, 55, 60, 64, 67, 72, 76, 79)
  * The note each pad of [layout] plays before pitch, in its pad order: Grid3x3 climbs C major from G3 and Major15 from E3, row by row
  * from the bottom-left, so C4 is the first pad of the middle row on both; a scale climbs its own notes the same way; Wicki-Hayden
  * rows step a whole tone right, a fifth up-right and a fourth up-left; Harmonic Table columns step a fifth up, a major third up-right
- * and a minor third down-right.
+ * and a minor third down-right; the piano steps a semitone from C3.
  */
 fun layoutNotes(layout: PadLayoutMode): List<Int> =
     List(layout.padCount) { pad ->
@@ -61,6 +63,7 @@ fun layoutNotes(layout: PadLayoutMode): List<Int> =
             PadLayoutMode.WickiFull -> wicki(WICKI_FULL_LOWEST, rowFromBottom, slot)
             PadLayoutMode.HarmonicCompact -> harmonic(HARMONIC_COMPACT_LOWEST, column = line, fromBottom = layout.lines[line] - 1 - slot)
             PadLayoutMode.HarmonicFull -> harmonic(HARMONIC_FULL_LOWEST, column = line, fromBottom = layout.lines[line] - 1 - slot)
+            PadLayoutMode.Piano -> PIANO_LOWEST + pad
         }
     }
 

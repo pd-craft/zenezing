@@ -21,6 +21,7 @@ import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.settings.ThemeMode
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.PianoView
 
 /** Who sent an action; the source decides whether a change marks the active preset dirty for autosave. */
 enum class ActionSource { User, Engine, Loader, Settings }
@@ -121,6 +122,9 @@ data class SetShowPro(val show: Boolean, override val source: ActionSource) : Ac
 
 /** Switches the pad layout (a phone setting: presets and banks keep it). */
 data class SetPadLayout(val layout: PadLayoutMode, override val source: ActionSource) : Action
+
+/** Sets the piano view the player chose (a phone setting: presets and banks keep it). */
+data class SetPianoView(val view: PianoView, override val source: ActionSource) : Action
 
 /** Shows or hides the note names on the pads. */
 data class SetShowNoteLabels(val show: Boolean, override val source: ActionSource) : Action
@@ -228,7 +232,7 @@ data class GestureMoved(val pointerId: Long, val xDp: Float, val yDp: Float, ove
 /** The finger [pointerId] lifted or was cancelled: each lane follows its Release; NoChange for any other finger. */
 data class GestureEnded(val pointerId: Long, override val source: ActionSource) : Action
 
-/** The live slide ends as its finger's lift would end it, whichever finger that is (stop, focus loss, the pads leave the screen). */
+/** The live slide ends as its finger's lift would end it, whichever finger that is (stop, focus loss, its canvas leaves or moves). */
 data class GestureStopped(override val source: ActionSource) : Action
 
 /** A frame at [frameNs] while a lane glides back: the glide advances (its first frame sets its start). */

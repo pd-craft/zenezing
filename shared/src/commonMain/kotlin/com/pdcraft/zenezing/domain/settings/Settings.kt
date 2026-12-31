@@ -9,6 +9,7 @@ import com.pdcraft.zenezing.domain.gesture.GestureSpan
 import com.pdcraft.zenezing.domain.gesture.SlideEffect
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.PianoView
 import com.pdcraft.zenezing.domain.wire.WireKeyed
 
 /** App theme: Studio Dark, Studio Light, or Christmas (the festive look on the dark base). [wireKey] is the persisted name. */
@@ -33,6 +34,8 @@ data class Settings(
     val showFxTabs: Boolean = true,
     /** The pads the instrument plays on; kept across preset and bank switches. */
     val padLayout: PadLayoutMode = PadLayoutMode.Grid3x3,
+    /** The piano view the player chose; what is shown is computed from it (`pianoShown`). */
+    val pianoView: PianoView = PianoView.Wide,
     /** Note names on the pads; off for a fresh install. */
     val showNoteLabels: Boolean = false,
     val gestureSpan: GestureSpan = GestureSpan.DEFAULT,

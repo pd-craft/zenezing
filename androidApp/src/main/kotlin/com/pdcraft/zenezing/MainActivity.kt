@@ -1,5 +1,6 @@
 package com.pdcraft.zenezing
 
+import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.os.Bundle
 import android.util.Log
@@ -12,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
@@ -19,7 +21,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.SoundEffectOnInteraction
 import androidx.lifecycle.lifecycleScope
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
+import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.services.assets.api.AssetRead
+import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.isDemoLayout
 import com.pdcraft.zenezing.ui.app.App
 import com.pdcraft.zenezing.ui.app.collectForViews
@@ -86,6 +90,8 @@ class MainActivity : ComponentActivity() {
         stopWaiting =
             holder.whenInitialStateLoaded {
                 if (isDestroyed || isFinishing) return@whenInitialStateLoaded
+                // Before the first frame, so a restored Piano starts in landscape.
+                requestedOrientation = screenOrientationOf(holder.store.state.value)
                 setContent {
                     // An instrument must not click on every tap; this silences the system click of Compose clickables app-wide.
                     SoundEffectOnInteraction(enabled = false) {
@@ -111,6 +117,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         FollowDemo(demoPhase(state))
+                        FollowOrientation(screenOrientationOf(state))
                     }
                 }
             }
@@ -120,6 +127,22 @@ class MainActivity : ComponentActivity() {
     private fun FollowDemo(phase: DemoPhase) {
         LaunchedEffect(phase) { demo.follow(phase) }
     }
+
+    @Composable
+    private fun FollowOrientation(orientation: Int) {
+        DisposableEffect(orientation) {
+            requestedOrientation = orientation
+            onDispose {}
+        }
+    }
+
+    // sensorLandscape: landscape either way up, the sensor decides, also with rotation locked; unspecified gives the rotation back.
+    private fun screenOrientationOf(state: State): Int =
+        if (state.settings.padLayout == PadLayoutMode.Piano) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
 
     // Dispatchers.Main, not the scope's immediate one: a state's reader must not run inside the dispatch that made it.
     @Suppress("InjectDispatcher") // The shell is where dispatchers are created.

@@ -39,9 +39,12 @@ import com.pdcraft.zenezing.domain.cpu.CpuLoad
 import com.pdcraft.zenezing.domain.demo.DemoLayout
 import com.pdcraft.zenezing.domain.festive.StageBackground
 import com.pdcraft.zenezing.domain.festive.padShapeStyle
+import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.touch.HitStrength
+import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadTiling
+import com.pdcraft.zenezing.domain.touch.PianoShown
 import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
@@ -56,6 +59,7 @@ import com.pdcraft.zenezing.services.state.api.OpenLayer
 import com.pdcraft.zenezing.services.state.api.SelectBank
 import com.pdcraft.zenezing.services.state.api.SelectPreset
 import com.pdcraft.zenezing.services.state.api.Sounds
+import com.pdcraft.zenezing.services.state.api.previewPad
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.consumesBack
 import com.pdcraft.zenezing.services.state.api.demoOffered
@@ -63,10 +67,13 @@ import com.pdcraft.zenezing.services.state.api.isBankLoading
 import com.pdcraft.zenezing.services.state.api.isDemoLayout
 import com.pdcraft.zenezing.services.state.api.isShownBy
 import com.pdcraft.zenezing.services.state.api.shownPadNotes
+import com.pdcraft.zenezing.services.state.api.shownPiano
 import com.pdcraft.zenezing.services.state.api.SetDemoPlaying
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
+import com.pdcraft.zenezing.services.state.api.SetPianoView
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.ShowView
+import com.pdcraft.zenezing.services.state.api.ShownPiano
 import com.pdcraft.zenezing.ui.components.Divider
 import com.pdcraft.zenezing.ui.components.DividerAxis
 import com.pdcraft.zenezing.ui.fx.FxListScreen
@@ -165,12 +172,18 @@ fun App(
         val lastHitStrength = remember { mutableIntStateOf(DEFAULT_PITCH_PREVIEW_STRENGTH) }
         // A new list only when the bank or the layout changes, so the pad canvas rebuilds its drawing only then.
         val padNotes = remember(state.engineBank, state.settings.padLayout) { shownPadNotes(state) }
+        // What the piano shows (none on a layout of pads). Its keys take the window whatever its size.
+        val pianoShown = shownPiano(state)
+        val piano = pianoShown is ShownPiano.Keys
         val pickerOpen = Layer.BankPicker in state.layers
         val padLayoutOpen = Layer.PadLayoutPicker in state.layers
         val page = openPage(state.layers)
         // Read here, not in the gear's lambda: a lambda that holds the State is new on each slide step and recomposes the header.
         val settingsOpen = Layer.Settings in state.layers
-        val pageFullScreen = sizeClass == WindowSizeClassBucket.Compact
+        // A side pane would cover part of the keys, so on the piano the pages are full screen at any width.
+        val pageFullScreen = sizeClass == WindowSizeClassBucket.Compact || piano
+        // The piano's strip holds the favourites from 600 dp of width; a split window gives them their own row at the bottom.
+        val favouritesInStrip = piano && sizeClass != WindowSizeClassBucket.Compact
         // No pop-up or full-screen layer over the instrument: the snow and the Stage scene run only then (animations never tick under
         // a cover).
         val uncovered = !pickerOpen && !padLayoutOpen && !(page != null && pageFullScreen)
@@ -181,24 +194,8 @@ fun App(
         val stageLook = theme.stage
         val snowRun = remember { mutableIntStateOf(0) }
         val snowing = remember { mutableStateOf(false) }
-        val snowShown = if (state.settings.fullScreenSnow) uncovered else stageShown
         // Played hits, counted for the garland overlay: it flashes a bulb on each new count.
         val garlandHit = remember { mutableIntStateOf(0) }
-        val onPlay =
-            remember(stageLook, snowShown, theme.garland) {
-                val snows = stageLook != null && snowShown
-                if (!snows && theme.garland == null) {
-                    null
-                } else {
-                    {
-                        garlandHit.intValue++
-                        if (snows && !snowing.value) {
-                            snowing.value = true
-                            snowRun.intValue++
-                        }
-                    }
-                }
-            }
         val currentSnowRun = remember { { snowRun.intValue } }
         val currentGarlandHit = remember { { garlandHit.intValue } }
         val onSnowEnd = remember { { snowing.value = false } }
@@ -220,7 +217,7 @@ fun App(
             } else if (state.pitch != lastPreviewedPitch) {
                 lastPreviewedPitch = state.pitch
                 withFrameNanos { }
-                previewCentrePad(notes, state.settings, lastHitStrength.intValue, hitVolumeDb(state))
+                playPreviewPad(notes, previewPad(state), state.settings, lastHitStrength.intValue, hitVolumeDb(state))
             }
         }
         // The one snow layer (FestiveSnow): over the window here, or in the Stage scene's area (SnowPlace.InScene) by the Settings switch.
@@ -252,6 +249,19 @@ fun App(
         ) {
             val presetLibrary = (state.presets.sounds as? Sounds.Loaded)?.library
             val pinnedPresets = remember(presetLibrary) { presetLibrary?.pinnedPresets().orEmpty() }
+            // The favourites in the piano's strip or in the row under the pads: one row, its place and width set by the caller.
+            val favouritesRow: @Composable (columns: Int, modifier: Modifier) -> Unit = { columns, rowModifier ->
+                FavouritesRow(
+                    pinnedPresets = pinnedPresets,
+                    activeId = presetLibrary?.activeId,
+                    loading = isBankLoading(state.bank),
+                    onSelect = { dispatch(SelectPreset(it, ActionSource.User)) },
+                    uiLog = uiLog,
+                    columns = columns,
+                    pianoStrip = favouritesInStrip,
+                    modifier = rowModifier,
+                )
+            }
             val metrics = adaptiveWindowMetrics(adaptiveInfo, safeWidthDp = maxWidth.value, safeHeightDp = maxHeight.value)
             val headerHeightDp = theme.sizes.controlRowWithCaption.value
             val arrangement =
@@ -266,8 +276,29 @@ fun App(
                     instrumentScale = instrumentScale(state.playView),
                     roofDp = theme.roofHeight.value,
                     bottomReserveDp = if (pinnedPresets.isNotEmpty()) theme.sizes.favouritesRow.value else 0f,
+                    piano = piano,
                 )
             val viewOpen = state.playView != PlayView.Stage
+            val ownFavouritesRow = pinnedPresets.isNotEmpty() && !favouritesInStrip
+            val pianoHeights = shownPianoHeights(pianoShown, maxHeight, favouritesRow = ownFavouritesRow)
+            // A phone's piano leaves the view no room: a Stage that is not on screen starts no snow.
+            val stageOnScreen = stageShown && (!piano || pianoHeights.viewDp > 0f)
+            val snowShown = if (state.settings.fullScreenSnow) uncovered else stageOnScreen
+            val onPlay =
+                remember(stageLook, snowShown, theme.garland) {
+                    val snows = stageLook != null && snowShown
+                    if (!snows && theme.garland == null) {
+                        null
+                    } else {
+                        {
+                            garlandHit.intValue++
+                            if (snows && !snowing.value) {
+                                snowing.value = true
+                                snowRun.intValue++
+                            }
+                        }
+                    }
+                }
             val instrumentPlayable =
                 !pickerOpen &&
                     !padLayoutOpen &&
@@ -291,6 +322,7 @@ fun App(
                 viewOpen = viewOpen,
                 instrumentScale = instrumentScale(state.playView),
                 instrumentFullWidth = state.settings.padLayout.tiling != PadTiling.Rect,
+                pianoHeights = pianoHeights,
                 header = {
                     InstrumentHeader(
                         view = state.playView,
@@ -315,6 +347,16 @@ fun App(
                                 dispatch(OpenLayer(Layer.Settings, ActionSource.User))
                             }
                         },
+                        favourites = {
+                            // One share per favourite, as each view button has one: the strip's views and favourites are equally wide.
+                            if (favouritesInStrip && pinnedPresets.isNotEmpty()) {
+                                favouritesRow(PresetLibrary.MAX_PINNED_PRESETS, Modifier.weight(pinnedPresets.size.toFloat()))
+                            }
+                        },
+                        showPianoView = pianoShown is ShownPiano.Keys && pianoShown.shown != PianoShown.Kit,
+                        pianoView = state.settings.pianoView,
+                        onShowPianoView = { dispatch(SetPianoView(it, ActionSource.User)) },
+                        pianoStrip = piano,
                         loadingInHeader = bankSpinnerInHeader(pinnedPresets, presetLibrary?.activeId, state.bank),
                         uiLog = uiLog,
                         modifier =
@@ -350,7 +392,8 @@ fun App(
                                         look = stageLook,
                                         background = state.settings.stageBackground,
                                         images = stageImages,
-                                        ledgeInset = theme.garland.above,
+                                        // The ledge is the pads' overlay's, which the piano's keys do not take.
+                                        ledgeInset = theme.garland.above * (if (piano) 0f else 1f),
                                         celebration = state.celebration,
                                         animationRate = state.settings.animationRate,
                                         snowPlace = snowPlace,
@@ -373,6 +416,7 @@ fun App(
                                     view = PlayView.Quick,
                                     currentBankName = currentBankName,
                                     onOpenInstrument = onOpenInstrument,
+                                    piano = piano,
                                 )
                             PlayView.Pro ->
                                 FxListScreen(
@@ -387,17 +431,8 @@ fun App(
                     }
                 },
                 favourites =
-                    if (pinnedPresets.isNotEmpty()) {
-                        { columns ->
-                            FavouritesRow(
-                                pinnedPresets = pinnedPresets,
-                                activeId = presetLibrary?.activeId,
-                                loading = isBankLoading(state.bank),
-                                onSelect = { dispatch(SelectPreset(it, ActionSource.User)) },
-                                uiLog = uiLog,
-                                columns = columns,
-                            )
-                        }
+                    if (ownFavouritesRow) {
+                        { columns -> favouritesRow(columns, Modifier) }
                     } else {
                         null
                     },
@@ -427,8 +462,10 @@ fun App(
                             modifier = demoPadPlaces(state.settings.padLayout, onDemoPads),
                             animationRate = state.settings.animationRate,
                             slideEffect = state.settings.slideEffect,
+                            piano = pianoShown,
                         )
-                        if (theme.icicles != null || theme.garland != null) {
+                        // The pads' overlay lays out a pad grid: the keys take neither the icicles nor the garland.
+                        if (!piano && (theme.icicles != null || theme.garland != null)) {
                             PadsOverlay(
                                 mode = state.settings.padLayout,
                                 icicles = theme.icicles,
@@ -455,7 +492,7 @@ fun App(
                             alignStart = arrangement == ScreenArrangement.ExpandedLandscape,
                             appInfo = appInfo,
                             loader = loader,
-                            onPreviewNote = { previewCentrePad(notes, state.settings, it, hitVolumeDb(state)) },
+                            onPreviewNote = { playPreviewPad(notes, previewPad(state), state.settings, it, hitVolumeDb(state)) },
                             dispatch = dispatch,
                             uiLog = uiLog,
                             stateFile = stateFile,
@@ -552,13 +589,13 @@ private fun PageOverlay(
 }
 
 /**
- * Plays the centre pad of the [settings]' pad layout at hit [strength] with their layer starts and the Input Volume's packed dB ends
- * [hitVolumeDb], as a pad hit plays: the one way a setting previews its sound (pitch, velocity range).
+ * Plays [pad] at hit [strength] with their layer starts and the Input Volume's packed dB ends [hitVolumeDb], as a pad hit plays: the one
+ * way a setting previews its sound (pitch, velocity range).
  */
-private fun previewCentrePad(notes: NoteSender, settings: Settings, strength: Int, hitVolumeDb: Int) {
+private fun playPreviewPad(notes: NoteSender, pad: PadIndex, settings: Settings, strength: Int, hitVolumeDb: Int) {
     val gain = HitStrength.gain(strength, hitVolumeDb)
     val layer = HitStrength.layer(strength, HitStrength.packLayerStarts(settings.mediumFrom, settings.loudFrom))
-    val _ = notes.noteOn(settings.padLayout.centrePad, layer, gain, eventTimeNanos = 0L)
+    val _ = notes.noteOn(pad, layer, gain, eventTimeNanos = 0L)
 }
 
 // Lays the node out at [bounds] in the root (null: nothing), read at layout so a move re-lays it out without recomposing the app.

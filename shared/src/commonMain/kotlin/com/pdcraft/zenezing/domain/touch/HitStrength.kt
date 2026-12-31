@@ -87,8 +87,9 @@ object HitStrength {
     }
 
     /**
-     * Touch strength for pad height [fraction] (0 = top, 1 = bottom) mapped onto [minVelocity]..[maxVelocity]:
-     * top [PadConfig.TOUCH_TOP] plays [maxVelocity], bottom plays [minVelocity], linear in between; equal bounds give fixed velocity.
+     * Touch strength for the height [fraction] in a key's strength range (0 = its loudest end, 1 = its softest, as [TouchField.heightAt]
+     * gives it) mapped onto [minVelocity]..[maxVelocity]: the loud end's [PadConfig.TOUCH_TOP] plays [maxVelocity], the soft end
+     * [minVelocity], linear in between; equal bounds give fixed velocity.
      */
     fun forTouch(fraction: Float, minVelocity: Int, maxVelocity: Int): Int {
         val max = clamp(maxVelocity)

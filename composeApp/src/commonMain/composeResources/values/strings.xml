@@ -178,6 +178,10 @@
     <string name="view_quick">Quick</string>
     <string name="view_pro">Pro</string>
     <string name="view_switch_desc">View</string>
+    <string name="piano_view_desc">Piano view: %1$s</string>
+    <string name="piano_view_wide">Wide</string>
+    <string name="piano_view_dense">Dense</string>
+    <string name="piano_view_two_rows">Two rows</string>
     <string name="favourite_desc">Favourite %1$s: %2$s</string>
     <string name="pad_layout_group_pads">Pads</string>
     <string name="pad_layout_scale_label">Scale</string>
@@ -192,6 +196,7 @@
     <string name="pad_layout_aegean">Aegean</string>
     <string name="pad_layout_large">Large (%1$s)</string>
     <string name="pad_layout_chromatic">Chromatic (%1$s)</string>
+    <string name="pad_layout_piano">Piano</string>
     <string name="pad_layout_note_names">Note names</string>
     <string name="common_back">Back</string>
     <string name="settings_title">Settings</string>
@@ -288,7 +293,7 @@
     <string name="help_demo_body">A short song shows you how the pads and slides sound.</string>
     <string name="help_demo_other_layout">To hear it, choose the 3\u00A0×\u00A03 pads with the grid button at the top.</string>
     <string name="help_playing_title">Playing the pads</string>
-    <string name="help_playing_body">Tap the pads, with several fingers at once if you like. Tap near the top of a pad for a loud note, near the bottom for a soft one. Pressing harder makes no difference.</string>
+    <string name="help_playing_body">Tap the pads, with several fingers at once if you like. Tap near the top of a pad for a loud note, near the bottom for a soft one. On the piano it’s the other way round: the bottom of a key is the loudest. Pressing harder makes no difference.</string>
     <string name="help_slides_title">Sliding on a pad</string>
     <string name="help_slides_body">Keep your finger on a pad and slide it up, down, left or right: the sound changes, and stays that way until you touch a pad again. Up adds echo and space; the other directions depend on the Sound. You can change all four in the Pro view, under Gestures.</string>
     <string name="help_sounds_title">Sounds and favourites</string>

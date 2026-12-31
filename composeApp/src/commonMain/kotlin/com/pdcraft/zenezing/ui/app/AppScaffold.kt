@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -48,9 +49,12 @@ internal fun instrumentScale(view: PlayView): Float =
  * the view area takes the room above or beside them. In a full-screen view on a small phone ([viewOpen]) the view covers the area
  * between the header and the favourites row.
  * [instrumentFullWidth]: on a portrait phone the instrument spans the whole width (a hex layout's honeycomb fills it), its height
- * unchanged. The pad grid keeps at least the side system-gesture inset from the window's side edges.
+ * unchanged. The pad grid keeps at least the larger side's system-gesture inset from the window's side edges; the piano's keys keep each
+ * side's own inset.
+ * [pianoHeights]: the view area's and the keys' heights in [ScreenArrangement.Piano], where the favourites row, when given, is the
+ * bottom row (in a split window; a strip holds them otherwise). Other arrangements do not read it.
  */
-@Suppress("LongParameterList", "LongMethod") // Slot-based app shell covering all six adaptive window arrangements.
+@Suppress("LongParameterList", "LongMethod") // Slot-based app shell covering all seven adaptive window arrangements.
 @Composable
 internal fun AppScaffold(
     arrangement: ScreenArrangement,
@@ -63,12 +67,14 @@ internal fun AppScaffold(
     instrument: @Composable () -> Unit,
     favourites: (@Composable (columns: Int) -> Unit)?,
     overlay: @Composable () -> Unit,
+    pianoHeights: PianoHeights,
     modifier: Modifier = Modifier,
     instrumentFullWidth: Boolean = false,
 ) {
     val theme = AppTheme.values
     val sideMargin = theme.sizes.sideMargin
-    val gestureInset = sideGestureInset()
+    val sideInsets = sideGestureInsets()
+    val gestureInset = sideInsets.larger
     val gridMargin = gridMarginDp(sideMargin.value, gestureInset.value).dp
     val spacing = theme.spacing
     val maxGridSide = maxGridSide(theme.pad.maxPadSide, theme.pad.gap)
@@ -152,6 +158,16 @@ internal fun AppScaffold(
                     favourites = favourites,
                 )
             }
+            ScreenArrangement.Piano ->
+                PianoLayout(
+                    keysHeight = pianoHeights.keysDp.dp,
+                    viewShown = pianoHeights.viewDp > 0f,
+                    sideInsets = sideInsets,
+                    header = header,
+                    viewArea = middle,
+                    instrument = instrument,
+                    favourites = favourites,
+                )
             ScreenArrangement.Tabletop ->
                 TabletopLayout(
                     gridMargin = gridMargin,
@@ -273,6 +289,30 @@ private fun ExpandedLandscapeLayout(
 
 @Suppress("LongParameterList") // Internal arrangement slot helper.
 @Composable
+private fun PianoLayout(
+    keysHeight: Dp,
+    viewShown: Boolean,
+    sideInsets: SideInsets,
+    header: @Composable () -> Unit,
+    viewArea: @Composable () -> Unit,
+    instrument: @Composable () -> Unit,
+    favourites: (@Composable (columns: Int) -> Unit)?,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth()) { header() }
+        Box(Modifier.fillMaxWidth().weight(1f)) { if (viewShown) viewArea() }
+        // The keys keep clear of the system Back zone by each side's own inset. The zone is at the physical edges, so the sides are
+        // absolute, not start/end; the strip and the view keep the full width.
+        Box(
+            Modifier.fillMaxWidth().height(keysHeight).absolutePadding(left = sideInsets.left, right = sideInsets.right),
+            contentAlignment = Alignment.Center,
+        ) { instrument() }
+        if (favourites != null) Box(Modifier.fillMaxWidth()) { favourites(PresetLibrary.MAX_PINNED_PRESETS) }
+    }
+}
+
+@Suppress("LongParameterList") // Internal arrangement slot helper.
+@Composable
 private fun TabletopLayout(
     gridMargin: Dp,
     maxGridSide: Dp,
@@ -313,9 +353,20 @@ private fun TabletopLayout(
 // Under gesture navigation the system takes side swipes above the bottom-most 200 dp the pad canvas excludes (Android 10+); Pixel 7,
 // 2026-12-16: 29.7 dp per side, 0 under 3-button navigation. Measured from the safe area, which the app root already pads in.
 @Composable
-internal fun sideGestureInset(): Dp {
+private fun sideGestureInsets(): SideInsets {
     val insets = WindowInsets.systemGestures.exclude(WindowInsets.safeDrawing)
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    return with(density) { maxOf(insets.getLeft(density, direction), insets.getRight(density, direction)).toDp() }
+    return with(density) {
+        SideInsets(left = insets.getLeft(density, direction).toDp(), right = insets.getRight(density, direction).toDp())
+    }
+}
+
+/** The larger side's gesture inset: the pad grid keeps it clear of both window edges. */
+@Composable
+internal fun sideGestureInset(): Dp = sideGestureInsets().larger
+
+/** The gesture inset of each window edge, in dp; the piano's keys keep each side's own, the pads the [larger]. */
+private data class SideInsets(val left: Dp, val right: Dp) {
+    val larger: Dp get() = maxOf(left, right)
 }

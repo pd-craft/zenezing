@@ -126,6 +126,7 @@ class AppThemeTests {
                 isDark = true,
                 colors = themePresetFor(ThemeMode.Dark).colors,
                 controls = themePresetFor(ThemeMode.Dark).controls,
+                piano = themePresetFor(ThemeMode.Dark).piano,
                 type = AppTypeScale(12.sp, 13.sp, 15.sp, 19.sp, 26.sp, fontFamily = FontFamily.Monospace),
                 spacing = AppSpacing(labelGap = 2.dp, small = 6.dp, medium = 12.dp, large = 18.dp, rowPadding = 3.dp),
                 radii = AppRadii(control = 4.dp, pill = 8.dp),

@@ -21,7 +21,7 @@ import com.pdcraft.zenezing.ui.resources.common_on
 import com.pdcraft.zenezing.ui.resources.pad_layout_note_names
 import org.jetbrains.compose.resources.stringResource
 
-/** The line glyph of [tiling] (its smallest layout) for the header's layout button, in the button's content colour. */
+/** [tiling]'s line glyph for the header's layout button; the piano's is the grid, as the view button beside it shows keys. */
 @Composable
 internal fun PadLayoutGlyph(tiling: PadTiling, modifier: Modifier = Modifier) {
     GlyphIcon(art = padLayoutIcon(tiling), modifier = modifier)
@@ -32,6 +32,7 @@ private fun padLayoutIcon(tiling: PadTiling): ImageVector =
         PadTiling.Rect -> Grid3x3Icon
         PadTiling.HexPointy -> HexRowsIcon
         PadTiling.HexFlat -> HexColsIcon
+        PadTiling.Keys -> Grid3x3Icon
     }
 
 /**

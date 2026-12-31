@@ -42,6 +42,9 @@ private const val STOP = "M7 7 H17 V17 H7 Z"
 private const val GRID_3X3_FRAME =
     "M5.5 3.5 H18.5 Q20.5 3.5 20.5 5.5 V18.5 Q20.5 20.5 18.5 20.5 H5.5 Q3.5 20.5 3.5 18.5 V5.5 Q3.5 3.5 5.5 3.5 Z"
 private const val GRID_3X3_LINES = "M9.17 3.5 V20.5 M14.83 3.5 V20.5 M3.5 9.17 H20.5 M3.5 14.83 H20.5"
+private const val PIANO_WIDE = "M3 5 H21 V19 H3 Z M9 5 V19 M15 5 V19"
+private const val PIANO_DENSE = "M3 5 H21 V19 H3 Z M6.6 5 V19 M10.2 5 V19 M13.8 5 V19 M17.4 5 V19"
+private const val PIANO_TWO_ROWS = "M3 4 H21 V11 H3 Z M3 13 H21 V20 H3 Z M9 4 V11 M15 4 V11 M9 13 V20 M15 13 V20"
 
 /** The header's Settings gear: a ring with eight teeth and a hub ring. */
 internal val GearIcon: ImageVector =
@@ -98,6 +101,15 @@ internal val HexColsIcon: ImageVector =
         line("M20.4 7.67 L17.9 12 L12.9 12 L10.4 7.67 L12.9 3.34 L17.9 3.34 Z")
         line("M20.4 16.33 L17.9 20.66 L12.9 20.66 L10.4 16.33 L12.9 12 L17.9 12 Z")
     }
+
+/** The piano's wide view: one row of keys, two lines between three of them. */
+internal val PianoWideIcon: ImageVector = vectorArt("piano-wide", GLYPH_VIEWPORT) { line(PIANO_WIDE) }
+
+/** The piano's dense view: one row of narrow keys. */
+internal val PianoDenseIcon: ImageVector = vectorArt("piano-dense", GLYPH_VIEWPORT) { line(PIANO_DENSE) }
+
+/** The piano's two-rows view: one row of keys above another. */
+internal val PianoTwoRowsIcon: ImageVector = vectorArt("piano-two-rows", GLYPH_VIEWPORT) { line(PIANO_TWO_ROWS) }
 
 /** A line of [d] in the ink, round-capped and round-joined. */
 private fun ImageVector.Builder.line(d: String) {

@@ -25,6 +25,7 @@ class WindowLayoutTests {
     private val headerDp = compactTheme.sizes.controlRowWithCaption.value
     private val sideMarginDp = compactTheme.sizes.sideMargin.value
     private val minFxDp = compactTheme.sizes.minFxPanelHeight.value
+    private val longestKeyDp = compactTheme.piano.longestKey.value
 
     // The app's reserve with a pinned Sound: the favourites row under the pads.
     private val bottomDp = compactTheme.sizes.favouritesRow.value
@@ -34,6 +35,7 @@ class WindowLayoutTests {
         gestureInsetDp: Float = 0f,
         instrumentScale: Float = 1f,
         roofDp: Float = 0f,
+        piano: Boolean = false,
     ): ScreenArrangement =
         arrangementFor(
             windowInfo = metrics,
@@ -46,6 +48,7 @@ class WindowLayoutTests {
             instrumentScale = instrumentScale,
             roofDp = roofDp,
             bottomReserveDp = bottomDp,
+            piano = piano,
         )
 
     @Test
@@ -336,5 +339,85 @@ class WindowLayoutTests {
         assertEquals(191.9f, freeHeightAbovePadsDp(629f, HEADER_DP, 300.6f, FAVOURITES_DP, CHRISTMAS_ROOF_DP), DP_TOLERANCE)
         // The same window with the roof: the pads are still 300.6 dp (the roof is no input of the side).
         assertEquals(300.6f, sideOf(ScreenArrangement.PhonePortrait, 360f, 629f, gestureInsetDp = GESTURE_INSET_DP), DP_TOLERANCE)
+    }
+
+    @Test
+    fun Arrangement_PianoIsChosenWhateverTheWindow() {
+        val pixelSeven = AdaptiveWindowMetrics(WindowSizeClassBucket.Medium, true, 814f, 383f, false)
+        val tablet = AdaptiveWindowMetrics(WindowSizeClassBucket.Expanded, false, 1280f, 800f, false)
+        val split = AdaptiveWindowMetrics(WindowSizeClassBucket.Compact, true, 400f, 383f, false)
+        val tabletop = AdaptiveWindowMetrics(WindowSizeClassBucket.Medium, false, 600f, 800f, true)
+        // Without the piano the Pixel 7 landscape is PhoneLandscape; with the piano every window is Piano.
+        assertEquals(ScreenArrangement.PhoneLandscape, arrangement(pixelSeven))
+        assertEquals(ScreenArrangement.Piano, arrangement(pixelSeven, piano = true))
+        assertEquals(ScreenArrangement.Piano, arrangement(tablet, piano = true))
+        assertEquals(ScreenArrangement.Piano, arrangement(split, piano = true))
+        assertEquals(ScreenArrangement.Piano, arrangement(tabletop, piano = true))
+    }
+
+    @Test
+    fun PianoFreeHeight_LeavesTheStripAndAnOwnFavouritesRow() {
+        // Pixel 7 landscape: 383 - 64 strip = 319 dp, the favourites in the strip.
+        assertEquals(319f, pianoFreeHeightDp(383f, headerDp, 0f), DP_TOLERANCE)
+        // A split window under 600 dp wide: the favourites row goes back under the keys: 383 - 64 - 64 = 255 dp.
+        assertEquals(255f, pianoFreeHeightDp(383f, headerDp, bottomDp), DP_TOLERANCE)
+        // A window lower than its strip has no room left, never a negative height.
+        assertEquals(0f, pianoFreeHeightDp(40f, headerDp, 0f), DP_TOLERANCE)
+    }
+
+    @Test
+    fun PianoHeights_PixelSevenKeysTakeAllWhenClosedAndHalfWhenOpen() {
+        // 319 dp free, one row. Closed: the longest key (320 dp) is above 319 dp, so the keys take all and no view is left.
+        val closed = pianoHeights(319f, rows = 1, viewOpen = false, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(319f, closed.keysDp, DP_TOLERANCE)
+        assertEquals(0f, closed.viewDp, DP_TOLERANCE)
+        // Quick or Pro open: half of 319 dp, 159.5 dp each for the keys and the view.
+        val open = pianoHeights(319f, rows = 1, viewOpen = true, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(159.5f, open.keysDp, DP_TOLERANCE)
+        assertEquals(159.5f, open.viewDp, DP_TOLERANCE)
+    }
+
+    @Test
+    fun PianoHeights_TabletKeysStopAtTheLongestKeyAndTheViewTakesTheRest() {
+        // Tablet: 800 - 64 = 736 dp free. Closed, one row: the keys stop at the longest key, 320 dp; the view takes 416 dp.
+        val closed = pianoHeights(736f, rows = 1, viewOpen = false, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(longestKeyDp, closed.keysDp, DP_TOLERANCE)
+        assertEquals(416f, closed.viewDp, DP_TOLERANCE)
+        // Quick or Pro open: half of 736 dp, 368 dp, is over the longest key: the keys 320 dp, the view 416 dp.
+        val open = pianoHeights(736f, rows = 1, viewOpen = true, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(longestKeyDp, open.keysDp, DP_TOLERANCE)
+        assertEquals(416f, open.viewDp, DP_TOLERANCE)
+    }
+
+    @Test
+    fun PianoHeights_TwoRowsKeepTheViewOnlyWhileItIsTall() {
+        // Tall window, 1000 dp free: two rows of the longest key, 2 × 320 = 640 dp; the view takes the other 360 dp.
+        val tall = pianoHeights(1000f, rows = 2, viewOpen = false, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(640f, tall.keysDp, DP_TOLERANCE)
+        assertEquals(360f, tall.viewDp, DP_TOLERANCE)
+        // Tablet, 736 dp free: the view would be 96 dp, under its 200 dp floor: the keys take all 736 dp and no view is shown.
+        val tablet = pianoHeights(736f, rows = 2, viewOpen = false, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(736f, tablet.keysDp, DP_TOLERANCE)
+        assertEquals(0f, tablet.viewDp, DP_TOLERANCE)
+    }
+
+    @Test
+    fun PianoHeights_SplitWindowKeysUseTheirFreeHeight() {
+        // Split window: 255 dp free with its own favourites row. Closed, one row: the keys take all, no view.
+        val closed = pianoHeights(255f, rows = 1, viewOpen = false, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(255f, closed.keysDp, DP_TOLERANCE)
+        assertEquals(0f, closed.viewDp, DP_TOLERANCE)
+        // Quick or Pro open: half of 255 dp, 127.5 dp each for the keys and the view.
+        val open = pianoHeights(255f, rows = 1, viewOpen = true, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(127.5f, open.keysDp, DP_TOLERANCE)
+        assertEquals(127.5f, open.viewDp, DP_TOLERANCE)
+    }
+
+    @Test
+    fun PianoHeights_NoFreeHeightGivesNoKeysAndNoView() {
+        // Nothing to share, and no negative height reaches the keys.
+        val none = pianoHeights(-10f, rows = 2, viewOpen = false, maxKeyDp = longestKeyDp, minViewDp = minFxDp)
+        assertEquals(0f, none.keysDp, DP_TOLERANCE)
+        assertEquals(0f, none.viewDp, DP_TOLERANCE)
     }
 }

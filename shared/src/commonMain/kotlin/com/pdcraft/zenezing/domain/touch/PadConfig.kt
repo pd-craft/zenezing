@@ -16,7 +16,10 @@ object PadConfig {
     /** Playable pad slots: the most pads a bank layout holds. */
     const val MAX_PAD_COUNT = 36
 
-    /** The top fraction of a pad's height that plays [HitStrength.MAX]; below it the strength falls linearly to [HitStrength.MIN]. */
+    /**
+     * The fraction of a pad's height at its loud end (a pad's top, a piano key's bottom) that plays [HitStrength.MAX]; from there the
+     * strength falls linearly to [HitStrength.MIN].
+     */
     const val TOUCH_TOP = 0.05f
 }
 

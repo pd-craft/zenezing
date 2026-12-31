@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class PadLayoutModeTests {
     @Test
     fun Layouts_PadCountsFitThePadSlots() {
-        assertEquals(listOf(9, 15, 9, 9, 9, 9, 18, 33, 18, 32), PadLayoutMode.entries.map { it.padCount })
+        assertEquals(listOf(9, 15, 9, 9, 9, 9, 18, 33, 18, 32, 36), PadLayoutMode.entries.map { it.padCount })
         for (layout in PadLayoutMode.entries) assertTrue(layout.padCount <= PadConfig.MAX_PAD_COUNT, layout.name)
     }
 
@@ -26,7 +26,7 @@ class PadLayoutModeTests {
         assertEquals(
             listOf(
                 "grid_3x3", "major_15", "pentatonic", "hijaz", "onoleo", "aegean",
-                "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full",
+                "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full", "piano",
             ),
             PadLayoutMode.entries.map { it.wireKey },
         )
@@ -35,7 +35,7 @@ class PadLayoutModeTests {
     // The preview notes' pad: the middle line's middle pad (Grid3x3: pad 4, the 3 × 3 centre).
     @Test
     fun CentrePad_MiddleOfTheMiddleLine() {
-        assertEquals(listOf(4, 7, 4, 4, 4, 4, 8, 16, 8, 15), PadLayoutMode.entries.map { it.centrePad.value })
+        assertEquals(listOf(4, 7, 4, 4, 4, 4, 8, 16, 8, 15, 17), PadLayoutMode.entries.map { it.centrePad.value })
     }
 
     @Test

@@ -75,6 +75,7 @@ import com.pdcraft.zenezing.services.state.api.SetOctave
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetPadShape
 import com.pdcraft.zenezing.services.state.api.SetParameter
+import com.pdcraft.zenezing.services.state.api.SetPianoView
 import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
@@ -167,6 +168,7 @@ private class HostileActions(private val random: Random) {
             { ShowView(entry(), source()) },
             { SetShowPro(random.nextBoolean(), source()) },
             { SetPadLayout(layout(), source()) },
+            { SetPianoView(entry(), source()) },
             { SetShowNoteLabels(random.nextBoolean(), source()) },
             { SetGestureSpan(entry(), source()) },
             { SetPadShape(entry(), source()) },
@@ -271,6 +273,7 @@ private class HostileActions(private val random: Random) {
                 showFxTabs = random.nextBoolean(),
                 showPro = random.nextBoolean(),
                 padLayout = layout(),
+                pianoView = entry(),
                 demoPlayed = random.nextBoolean(),
             )
         return start

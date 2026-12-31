@@ -33,7 +33,7 @@ class DemoPadsTests {
         for (pad in 0 until 9) {
             val x = pads.padLeftPx[pad] + pads.padWidthPx / 2f - area.left
             val y = pads.padTopPx[pad] + pads.padHeightPx / 2f - area.top
-            assertEquals(pad, canvas.padAt(x, y).value)
+            assertEquals(pad, canvas.keyAt(x, y))
         }
     }
 }

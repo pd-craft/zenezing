@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -39,6 +40,9 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 import org.jetbrains.compose.resources.stringResource
 
 private const val MAX_TAB_ROWS = 2
+// The piano's view area is short and wide: its tabs stand at the left in two columns, a third of the width; the open card takes the rest.
+private const val PIANO_TABS_WEIGHT = 1f
+private const val PIANO_CARD_WEIGHT = 2f
 
 /** The Quick view: the visible items as wrapping tabs, the selected one open below ([headBody] draws a head item's body). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -60,6 +64,7 @@ internal fun QuickRoot(
     glyphs: NumberGlyphs,
     shown: (String) -> String,
     uiLog: UiLog?,
+    piano: Boolean,
 ) {
     val theme = AppTheme.values
     val uiWriter = rememberUiLineWriter(uiLog)
@@ -67,43 +72,39 @@ internal fun QuickRoot(
     val cardScrollState = rememberScrollState()
     val tabStripMaxHeight = theme.sizes.touchTarget * MAX_TAB_ROWS
     val liveState = shown(stringResource(Res.string.fx_live_state))
+    val tab: @Composable (FxCardState, Modifier) -> Unit = { card, tabModifier ->
+        TabChip(
+            title = shown(keyedText(cardTitleKey(card.id))),
+            selected = card.id == activeTab,
+            on = card.on,
+            sounding = rememberSounding(card.id, soundingOf),
+            soundingDescription = liveState,
+            onSelect = { onSelectTab(card.id) },
+            modifier = Modifier.uiTarget(uiWriter, "fxTab.${card.id.key}").then(tabModifier),
+        )
+    }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = theme.spacing.small, vertical = theme.spacing.labelGap),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(theme.spacing.small),
+    // The tabs: one wrapping row, or on the piano columns down the left side; either scrolls.
+    val tabs: @Composable (Modifier) -> Unit = { stripModifier ->
+        FlowRow(
+            modifier = stripModifier.hairlineFrame().verticalScrollbar(tabScrollState).verticalScroll(tabScrollState),
+            horizontalArrangement = Arrangement.Start,
+            verticalArrangement = Arrangement.Top,
         ) {
-            FlowRow(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .heightIn(max = tabStripMaxHeight)
-                        .hairlineFrame()
-                        .verticalScrollbar(tabScrollState)
-                        .verticalScroll(tabScrollState),
-                horizontalArrangement = Arrangement.Start,
-                verticalArrangement = Arrangement.Top,
-            ) {
-                for (card in visibleCards) {
-                    val isSelected = card.id == activeTab
-                    TabChip(
-                        title = shown(keyedText(cardTitleKey(card.id))),
-                        selected = isSelected,
-                        on = card.on,
-                        sounding = rememberSounding(card.id, soundingOf),
-                        soundingDescription = liveState,
-                        onSelect = { onSelectTab(card.id) },
-                        modifier = Modifier.uiTarget(uiWriter, "fxTab.${card.id.key}"),
-                    )
-                }
+            if (piano) {
+                for (line in visibleCards.chunked(PIANO_COLUMNS)) EvenLine(line, PIANO_COLUMNS, tab)
+            } else {
+                for (card in visibleCards) tab(card, Modifier)
             }
         }
+    }
 
+    // The open card with its body, or the prompt to open the list when no tab is open; the card scrolls.
+    val openCard: @Composable (Modifier) -> Unit = { cardModifier ->
         val activeCard = visibleCards.firstOrNull { it.id == activeTab }
         if (activeCard == null) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(theme.spacing.medium),
+                modifier = cardModifier.padding(theme.spacing.medium),
                 verticalArrangement = Arrangement.spacedBy(theme.spacing.small, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -115,9 +116,7 @@ internal fun QuickRoot(
             }
         } else {
             Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
+                cardModifier
                     .verticalScrollbar(cardScrollState)
                     .verticalScroll(cardScrollState),
             ) {
@@ -141,10 +140,32 @@ internal fun QuickRoot(
                             glyphs = glyphs,
                             shown = shown,
                             uiLog = uiLog,
+                            piano = piano,
                         )
                     }
                 }
             }
+        }
+    }
+
+    if (piano) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = theme.spacing.small, vertical = theme.spacing.labelGap),
+            horizontalArrangement = Arrangement.spacedBy(theme.spacing.small),
+        ) {
+            tabs(Modifier.weight(PIANO_TABS_WEIGHT).fillMaxHeight())
+            openCard(Modifier.weight(PIANO_CARD_WEIGHT).fillMaxHeight())
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = theme.spacing.small, vertical = theme.spacing.labelGap),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(theme.spacing.small),
+            ) {
+                tabs(Modifier.weight(1f).heightIn(max = tabStripMaxHeight))
+            }
+            openCard(Modifier.weight(1f).fillMaxWidth())
         }
     }
 }

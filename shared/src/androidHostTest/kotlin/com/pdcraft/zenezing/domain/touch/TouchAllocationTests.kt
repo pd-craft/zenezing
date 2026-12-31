@@ -26,18 +26,44 @@ class TouchAllocationTests {
         return sum
     }
 
+    private fun pianoBurst(field: TouchField): Float {
+        var sum = 0f
+        for (v in -1 until 130) {
+            val y = v * 1.6f
+            val key = field.keyAt(x = v * 12f, y = y)
+            if (key == NO_KEY) continue
+            sum += field.padOf(key).value + field.heightAt(key, y)
+        }
+        return sum
+    }
+
     @Test
-    fun perHitFunctionsDoNotAllocate() {
+    fun perHitFunctionsDoNotAllocate() = assertNoAllocation { hitBurst() }
+
+    @Test
+    fun pianoKeysDoNotAllocate() {
+        for (shown in PianoShown.entries) {
+            val keys = PianoKeys(shown, width = 1500f, height = 200f, blackShare = pianoBlackShare(shown, viewOpen = false))
+            assertNoAllocation { pianoBurst(keys) }
+        }
+    }
+
+    // Not a (() -> Float): its result would be boxed.
+    private fun interface Burst {
+        fun play(): Float
+    }
+
+    private fun assertNoAllocation(burst: Burst) {
         var sum = 0f
         threads.currentThreadAllocatedBytes
-        repeat(WARM_UP_ROUNDS) { sum += hitBurst() }
+        repeat(WARM_UP_ROUNDS) { sum += burst.play() }
         // The least over a few rounds. The JVM allocates on this thread too: when a method is hot enough for the optimising compiler, its
         // caller first makes the String constants of the method's class, once per class (PadIndex: 64 bytes; JDK 21, 2026-12-22). When
         // that comes depends on the tests before and the load. An allocation per hit shows in every round.
         var allocatedBytes = Long.MAX_VALUE
         repeat(MEASURED_ROUNDS) {
             val before = threads.currentThreadAllocatedBytes
-            sum += hitBurst()
+            sum += burst.play()
             allocatedBytes = minOf(allocatedBytes, threads.currentThreadAllocatedBytes - before)
         }
         assertEquals(0L, allocatedBytes)

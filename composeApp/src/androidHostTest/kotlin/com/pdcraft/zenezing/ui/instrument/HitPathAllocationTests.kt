@@ -25,10 +25,13 @@ import com.pdcraft.zenezing.services.state.api.hitsPlay
 import com.pdcraft.zenezing.services.statefile.api.StateFileLoad
 import com.pdcraft.zenezing.services.statefile.api.StateFileStore
 import com.pdcraft.zenezing.domain.settings.Settings
-import com.pdcraft.zenezing.domain.touch.GridHitTest
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.PianoKeys
+import com.pdcraft.zenezing.domain.touch.PianoShown
+import com.pdcraft.zenezing.domain.touch.TouchField
+import com.pdcraft.zenezing.domain.touch.pianoBlackShare
 import com.pdcraft.zenezing.domain.time.millisToNanos
 import java.lang.management.ManagementFactory
 import kotlinx.coroutines.CoroutineScope
@@ -38,14 +41,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The pad canvas's per-down work up to the engine's noteOn, through the screen's listener, is the note path, where nothing may allocate;
- * JVM proxy for the phone's runtime.
+ * The pad and piano canvases' per-down work up to the engine's noteOn, through the screen's listener, is the note path, where nothing
+ * may allocate; JVM proxy for the phone's runtime.
  */
 @Suppress("FunctionName")
 class HitPathAllocationTests {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-    private var layout = padLayout(width = 1080f, height = 1500f, gap = 24f)
+    private var field: TouchField = padLayout(width = 1080f, height = 1500f, gap = 24f)
     private val pointers = PointerTable(POINTER_SLOTS)
+    private var hits = 0
     private var played = 0
     private var strengthSum = 0L
 
@@ -57,38 +61,25 @@ class HitPathAllocationTests {
             true
         }
 
-    // The canvas's steps per new down (PadCanvas pointer loop), then the finger's up.
-    private fun downs(): Int {
-        var hits = 0
+    // The canvas's own per-down object, made once per field as PadCanvas and PianoCanvas do.
+    private fun padDowns(onPadDown: PadDownListener): PadDowns =
+        PadDowns(
+            field,
+            pointers,
+            onPadDown,
+            velocityRange = { HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) or DEFAULT_LAYER_STARTS },
+            volumeRange = { ParameterCatalogue.defaultHitVolumeDb },
+            onPlayed = { _, _, _, _ -> hits++ },
+        )
+
+    // New downs over the canvas and past its edges, each finger's up after it.
+    private fun play(downs: PadDowns) {
         for (v in -2 until 160) {
-            val x = v * 7.1f
-            val y = v * 9.7f
-            val pad = layout.padAt(x, y)
-            if (pad == GridHitTest.NO_HIT) continue
-            val heightFraction = layout.heightAt(pad, y)
-            val packed = VelocityRangeProvider { HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) or DEFAULT_LAYER_STARTS }
-            val volume = VolumeRangeProvider { ParameterCatalogue.defaultHitVolumeDb }
-            val strength =
-                HitStrength.forTouch(
-                    heightFraction,
-                    minVelocity = HitStrength.unpackMinVelocity(packed.packedRange()),
-                    maxVelocity = HitStrength.unpackMaxVelocity(packed.packedRange()),
-                )
             val id = v.toLong()
-            val playedDown =
-                listener.onPadDown(
-                    pad,
-                    strength,
-                    HitStrength.layer(strength, packed.packedRange()),
-                    HitStrength.gain(strength, volume.packedDb()),
-                    heightFraction,
-                    millisToNanos(id),
-                )
-            if (playedDown) hits++
-            pointers.add(id, pad)
+            downStartBytes = threads.currentThreadAllocatedBytes
+            downs.down(id, x = v * 7.1f, y = v * 9.7f, eventTimeNanos = millisToNanos(id))
             pointers.remove(id)
         }
-        return hits
     }
 
     @Test
@@ -97,19 +88,28 @@ class HitPathAllocationTests {
     // The largest layout: the hit test runs over 33 centres.
     @Test
     fun HitPath_ChromaticHoneycombAllocatesNothingAfterWarmUp() {
-        layout = padLayout(width = 1080f, height = 1500f, gap = 24f, mode = PadLayoutMode.WickiFull)
+        field = padLayout(width = 1080f, height = 1500f, gap = 24f, mode = PadLayoutMode.WickiFull)
         assertDownsAllocateNothing()
     }
 
+    @Test
+    fun HitPath_PianoAllocatesNothingAfterWarmUp() {
+        for (shown in PianoShown.entries) {
+            hits = 0
+            field = PianoKeys(shown, width = 1080f, height = 1500f, blackShare = pianoBlackShare(shown, viewOpen = false))
+            assertDownsAllocateNothing()
+        }
+    }
+
     private fun assertDownsAllocateNothing() {
-        var hits = 0
+        val downs = padDowns(listener)
         threads.currentThreadAllocatedBytes
-        repeat(WARM_UP_ROUNDS) { hits += downs() }
+        repeat(WARM_UP_ROUNDS) { play(downs) }
         // The least over a few rounds, as in shared TouchAllocationTests: a one-off of the JVM can land in one round.
         var allocatedBytes = Long.MAX_VALUE
         repeat(MEASURED_ROUNDS) {
             val before = threads.currentThreadAllocatedBytes
-            hits += downs()
+            play(downs)
             allocatedBytes = minOf(allocatedBytes, threads.currentThreadAllocatedBytes - before)
         }
         assertEquals(0L, allocatedBytes)
@@ -166,34 +166,6 @@ class HitPathAllocationTests {
             override fun traceBank(bankId: String) = Unit
         }
 
-    // The canvas's steps per new down up to the screen listener, as in downs().
-    private fun screenDowns(listener: PadDownListener) {
-        for (v in -2 until 160) {
-            downStartBytes = threads.currentThreadAllocatedBytes
-            val x = v * 7.1f
-            val y = v * 9.7f
-            val pad = layout.padAt(x, y)
-            if (pad == GridHitTest.NO_HIT) continue
-            val heightFraction = layout.heightAt(pad, y)
-            val packed = VelocityRangeProvider { HitStrength.packVelocityRange(HitStrength.MIN, HitStrength.MAX) or DEFAULT_LAYER_STARTS }
-            val volume = VolumeRangeProvider { ParameterCatalogue.defaultHitVolumeDb }
-            val strength =
-                HitStrength.forTouch(
-                    heightFraction,
-                    minVelocity = HitStrength.unpackMinVelocity(packed.packedRange()),
-                    maxVelocity = HitStrength.unpackMaxVelocity(packed.packedRange()),
-                )
-            listener.onPadDown(
-                pad,
-                strength,
-                HitStrength.layer(strength, packed.packedRange()),
-                HitStrength.gain(strength, volume.packedDb()),
-                heightFraction,
-                millisToNanos(v.toLong()),
-            )
-        }
-    }
-
     @Test
     @Suppress("InjectDispatcher") // Test fixture runs loader and collector synchronously in the allocation harness.
     fun ScreenListenerToEngineNoteOn_AllocatesNothingAfterWarmUp() {
@@ -225,15 +197,15 @@ class HitPathAllocationTests {
         store.dispatch(BankApplied(request, ActionSource.Engine))
         store.flush()
         assertTrue(hitsPlay(store.state.value))
-        val listener = padDownListener(core.notes, store::dispatch)
+        val downs = padDowns(padDownListener(core.notes, store::dispatch))
         threads.currentThreadAllocatedBytes
-        repeat(WARM_UP_ROUNDS) { screenDowns(listener) }
+        repeat(WARM_UP_ROUNDS) { play(downs) }
         notes = 0
         // The least over a few rounds, as above.
         var allocatedBytes = Long.MAX_VALUE
         repeat(MEASURED_ROUNDS) {
             noteOnBytes = 0L
-            screenDowns(listener)
+            play(downs)
             allocatedBytes = minOf(allocatedBytes, noteOnBytes)
         }
         assertEquals(0L, allocatedBytes)

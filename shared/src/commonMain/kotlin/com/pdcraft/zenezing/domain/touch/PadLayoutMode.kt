@@ -12,12 +12,15 @@ enum class PadTiling {
 
     /** Flat-top hexagons in columns; a shorter column sits half a cell in from top and bottom. */
     HexFlat,
+
+    /** Piano keys over the whole area: no pads to lay out, [PianoKeys] places what is drawn and touched. */
+    Keys,
 }
 
 /**
  * The pad layouts the player switches between. [lines] holds the pads per line: a line is a row, top to bottom, for [PadTiling.Rect]
- * and [PadTiling.HexPointy], a column, left to right, for [PadTiling.HexFlat]. Pad indices run line by line, a row from its left, a
- * column from its top. [wireKey] is the persisted name: never renamed.
+ * and [PadTiling.HexPointy], a column, left to right, for [PadTiling.HexFlat], all keys on one line for [PadTiling.Keys]. Pad indices run
+ * line by line, a row from its left, a column from its top. [wireKey] is the persisted name: never renamed.
  */
 @Suppress("MagicNumber") // The pads per line are each layout's own definition, named by its entry.
 enum class PadLayoutMode(override val wireKey: String, val tiling: PadTiling, val lines: List<Int>) : WireKeyed {
@@ -31,6 +34,7 @@ enum class PadLayoutMode(override val wireKey: String, val tiling: PadTiling, va
     WickiFull("wicki_full", PadTiling.HexPointy, listOf(7, 6, 7, 6, 7)),
     HarmonicCompact("harmonic_compact", PadTiling.HexFlat, listOf(4, 3, 4, 3, 4)),
     HarmonicFull("harmonic_full", PadTiling.HexFlat, listOf(5, 4, 5, 4, 5, 4, 5)),
+    Piano("piano", PadTiling.Keys, listOf(PIANO_KEY_COUNT)),
     ;
 
     val padCount: Int = lines.sum()

@@ -2,6 +2,7 @@ package com.pdcraft.zenezing.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +50,8 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  * the saved [position]). [steps] > 1: the drag stops at that many evenly spaced positions, both ends included. An optional [hint]
  * sits under the bar. The bar takes the theme's drag fill while dragged. The value line, where the fill ends, glows where the theme
  * gives a slider glow. Zero per-frame work.
+ * [compact]: for bars side by side: caption-size text and the smallest side padding, so the longest label and value fit half a card;
+ * no room of its own above and below, the caller spaces the lines.
  * A screen reader moves by [readerSteps] stops, the drag's own unless given; two stops stick (its step rounds back onto the same one).
  */
 @Suppress("LongParameterList", "LongMethod") // Flat: no per-drag state holder; the drag and the semantics read the same providers.
@@ -65,8 +68,15 @@ internal fun SliderRow(
     steps: Int = 0,
     readerSteps: Int = steps,
     hint: String? = null,
+    compact: Boolean = false,
 ) {
     val theme = AppTheme.values
+    val outerPadding =
+        if (compact) {
+            PaddingValues(horizontal = theme.spacing.labelGap)
+        } else {
+            PaddingValues(horizontal = theme.spacing.medium, vertical = theme.spacing.rowPadding)
+        }
     val shape = RoundedCornerShape(theme.radii.pill)
     var dragging by remember { mutableStateOf(false) }
     val currentPosition by rememberUpdatedState(position)
@@ -80,7 +90,7 @@ internal fun SliderRow(
     var lastTap by remember { mutableStateOf<TapRecord?>(null) }
 
     Column(
-        modifier.fillMaxWidth().padding(horizontal = theme.spacing.medium, vertical = theme.spacing.rowPadding),
+        modifier.fillMaxWidth().padding(outerPadding),
         verticalArrangement = Arrangement.spacedBy(theme.spacing.labelGap),
     ) {
         Surface(
@@ -125,6 +135,7 @@ internal fun SliderRow(
                 valueText = valueText,
                 positionProvider = { currentPosition },
                 livePositionProvider = livePositionProvider,
+                compact = compact,
             )
         }
         if (hint != null) Text(hint, style = theme.text.hint)
@@ -138,8 +149,11 @@ private fun SliderBarContent(
     valueText: String,
     positionProvider: () -> Float,
     livePositionProvider: () -> Float,
+    compact: Boolean,
 ) {
     val theme = AppTheme.values
+    val labelStyle = if (compact) theme.text.barLabel.copy(fontSize = theme.type.caption) else theme.text.barLabel
+    val valueStyle = if (compact) theme.text.value.copy(fontSize = theme.type.caption) else theme.text.value
     val glow = theme.controls.sliderGlow
     val look = theme.controls.sliderLook
     // Remembered per look: the cached bar below is keyed on the skin, so it is rebuilt only when the look changes.
@@ -176,19 +190,19 @@ private fun SliderBarContent(
             Modifier
                 .fillMaxWidth()
                 .drawWithCache(drawBar)
-                .padding(horizontal = theme.spacing.medium),
+                .padding(horizontal = if (compact) theme.spacing.labelGap else theme.spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(theme.spacing.small),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) theme.spacing.labelGap else theme.spacing.small),
     ) {
         Text(
             text = label,
-            style = theme.text.barLabel,
+            style = labelStyle,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = valueText,
-            style = theme.text.value,
+            style = valueStyle,
             textAlign = TextAlign.End,
             maxLines = 1,
             modifier = Modifier.widthIn(min = theme.sizes.sliderValueWidth),

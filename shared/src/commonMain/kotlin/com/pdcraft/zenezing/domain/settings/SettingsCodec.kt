@@ -11,6 +11,7 @@ import com.pdcraft.zenezing.domain.json.Json
 import com.pdcraft.zenezing.domain.json.JsonObjectReader
 import com.pdcraft.zenezing.domain.json.SavedValue
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.PianoView
 import com.pdcraft.zenezing.domain.wire.WireKeyed
 
 private val DEFAULTS = Settings()
@@ -66,6 +67,7 @@ object SettingsCodec {
             },
             number("play.layer_loud_from", Settings::loudFrom) { s, v -> s.copy(loudFrom = Settings.clampLoudFrom(v, s.mediumFrom)) },
             choice("play.pad_layout", PadLayoutMode.entries, Settings::padLayout) { s, v -> s.copy(padLayout = v) },
+            choice("play.piano_view", PianoView.entries, Settings::pianoView) { s, v -> s.copy(pianoView = v) },
             choice("play.gesture_span", GestureSpan.entries, Settings::gestureSpan) { s, v -> s.copy(gestureSpan = v) },
             switch("play.demo_played", Settings::demoPlayed) { s, v -> s.copy(demoPlayed = v) },
             choice("app.language", AppLanguage.entries, Settings::language) { s, v -> s.copy(language = v) },

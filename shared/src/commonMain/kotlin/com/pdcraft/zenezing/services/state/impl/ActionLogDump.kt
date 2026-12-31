@@ -42,6 +42,7 @@ import com.pdcraft.zenezing.services.state.api.SetParameter
 import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetShowFxTabs
 import com.pdcraft.zenezing.services.state.api.SetPadShape
+import com.pdcraft.zenezing.services.state.api.SetPianoView
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.SetShowPro
 import com.pdcraft.zenezing.services.state.api.SetSlideEffect
@@ -101,6 +102,7 @@ internal fun actionTarget(action: Action, rows: List<ParameterRow>): String =
         is SetShowFxTabs -> "SetShowFxTabs"
         is SetShowPro -> "SetShowPro"
         is SetPadLayout -> "SetPadLayout ${action.layout.wireKey}"
+        is SetPianoView -> "SetPianoView ${action.view.wireKey}"
         is SetShowNoteLabels -> "SetShowNoteLabels"
         is SetGestureSpan -> "SetGestureSpan ${action.span.name}"
         is SetPadShape -> "SetPadShape ${action.mode.wireKey}"

@@ -14,6 +14,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onLayoutRectChanged
+import androidx.compose.ui.unit.IntRect
 import com.pdcraft.zenezing.domain.bank.BankFailure
 import com.pdcraft.zenezing.domain.festive.PadShapeStyle
 import com.pdcraft.zenezing.domain.gesture.GestureSpan
@@ -22,6 +24,7 @@ import com.pdcraft.zenezing.domain.settings.AnimationRate
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
+import com.pdcraft.zenezing.domain.touch.pianoBlackShare
 import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
@@ -34,6 +37,7 @@ import com.pdcraft.zenezing.services.state.api.GestureState
 import com.pdcraft.zenezing.services.state.api.GestureTick
 import com.pdcraft.zenezing.services.state.api.HitCounter
 import com.pdcraft.zenezing.services.state.api.PadHit
+import com.pdcraft.zenezing.services.state.api.ShownPiano
 import com.pdcraft.zenezing.ui.components.AppText
 import com.pdcraft.zenezing.ui.components.TextRole
 import com.pdcraft.zenezing.ui.markers.UiLog
@@ -46,10 +50,11 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Pad canvas slot with bank status notice overlay. A pad hit goes to [notes] (note path), then a played hit to [dispatch] as [PadHit];
- * the hit's slide goes to [dispatch] as gesture actions, and while [gesture] glides back each frame dispatches a [GestureTick]. A
- * festive theme reads [hits] for the pads' halos and shapes, shapes the pads by [padShape], draws [sparkles] if on,
- * and tells [onPlay] of every played hit (the snowfall's start, the garland's flash). Hit effects and the [slideEffect] step at [animationRate].
+ * Instrument slot with bank status notice overlay: the pads of [padLayout], or the piano's keys when [piano] holds them. A hit goes to
+ * [notes] (note path), then a played hit to [dispatch] as [PadHit]; the hit's slide goes to [dispatch] as gesture actions and ends when
+ * the canvas leaves or moves, and while [gesture] glides back each frame dispatches a [GestureTick]. A festive theme reads [hits] for
+ * the pads' halos and shapes, shapes the pads by [padShape], draws [sparkles] if on, and tells [onPlay] of every played hit (the
+ * snowfall's start, the garland's flash). Hit effects and the [slideEffect] step at [animationRate].
  */
 @Suppress("LongParameterList") // Flat slot parameters passed from the app shell.
 @Composable
@@ -78,6 +83,7 @@ internal fun InstrumentPadArea(
     padShape: PadShapeStyle,
     animationRate: AnimationRate,
     slideEffect: SlideEffect,
+    piano: ShownPiano,
     modifier: Modifier = Modifier,
 ) {
     // Made once: the canvas calls it on the note path without restarting pointerInput when the velocity range or layer starts change.
@@ -99,8 +105,14 @@ internal fun InstrumentPadArea(
     val gestures = remember(dispatch, uiLog) { gestureListener(dispatch, uiLog, gestureNow) }
     val gliding = gesture.isGliding
     val currentDispatch by rememberUpdatedState(dispatch)
-    // The canvas gets no lift once it is gone: a finger down while the layout changes would keep the slide live.
-    DisposableEffect(Unit) { onDispose { currentDispatch(GestureStopped(ActionSource.User)) } }
+    // A canvas gets no lift once it is gone: a finger down while pads and piano change places, or while both leave, would keep the slide
+    // live.
+    val keysShown = piano is ShownPiano.Keys
+    DisposableEffect(keysShown) { onDispose { currentDispatch(GestureStopped(ActionSource.User)) } }
+    // A slide's hit point holds only while its canvas stays where it is: once the canvas moves, a finger at rest lies far from the point
+    // and its next move would jump to full travel. The store decides whether a slide is live: the view here may be a frame old. Made
+    // anew with each canvas, whose first layout is no move.
+    val onCanvasPlace = remember(keysShown) { canvasPlaceListener { currentDispatch(GestureStopped(ActionSource.User)) } }
     LaunchedEffect(gliding) {
         // Frames only while a lane glides back: the glide has no event of its own.
         while (gliding) {
@@ -111,17 +123,47 @@ internal fun InstrumentPadArea(
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // The exclusion takes the canvas back from the side Back zone (at most its bottom-most 200 dp per edge); the scaffold keeps the
         // grid out of the zone's side inset.
-        PadCanvas(
-            onPadDown, traceFlash, uiLog, padLayout, padNotes, showNoteLabels, sparkles, Modifier.fillMaxSize().edgeGestureExclusion(),
-            velocityRange = velocityRange,
-            volumeRange = volumeRange,
-            gestures = gestures, gesture = gestureNow, gestureSpan = gestureSpan, hitCounts = hitCounts, shapeStyle = padShape,
-            animationRate = animationRate,
-            slideEffect = slideEffect,
-        )
+        // No throttle or debounce: the slide ends in the layout pass that moves the canvas, before the finger's next event.
+        val canvasModifier =
+            Modifier
+                .fillMaxSize()
+                .edgeGestureExclusion()
+                .onLayoutRectChanged(throttleMillis = 0, debounceMillis = 0, callback = { onCanvasPlace(it.boundsInWindow) })
+        when (piano) {
+            ShownPiano.None -> PadCanvas(
+                onPadDown, traceFlash, uiLog, padLayout, padNotes, showNoteLabels, sparkles, canvasModifier,
+                velocityRange = velocityRange,
+                volumeRange = volumeRange,
+                gestures = gestures, gesture = gestureNow, gestureSpan = gestureSpan, hitCounts = hitCounts, shapeStyle = padShape,
+                animationRate = animationRate,
+                slideEffect = slideEffect,
+            )
+            is ShownPiano.Keys -> PianoCanvas(
+                onPadDown, traceFlash, uiLog, piano.shown, pianoBlackShare(piano.shown, piano.viewOpen), padNotes, showNoteLabels,
+                velocityRange = velocityRange,
+                volumeRange = volumeRange,
+                gestures = gestures, gesture = gestureNow, gestureSpan = gestureSpan,
+                animationRate = animationRate,
+                slideEffect = slideEffect,
+                modifier = canvasModifier,
+            )
+        }
         bankErrorNotice(bank)?.let { AppText(stringResource(it), TextRole.Label) }
     }
 }
+
+/** Takes the canvas's bounds in the window at each layout and tells [onMoved] when they changed after the first. */
+private fun canvasPlaceListener(onMoved: () -> Unit): (IntRect) -> Unit {
+    var last = IntRect.Zero // main thread only
+    return { now ->
+        val moved = canvasMoved(last, now)
+        last = now
+        if (moved) onMoved()
+    }
+}
+
+/** Whether the canvas that stood at [before] changed its place or size at [now]; an empty [before] had no key a slide could start on. */
+internal fun canvasMoved(before: IntRect, now: IntRect): Boolean = !before.isEmpty && now != before
 
 /** The pad canvas's hit: the note to [notes] (note path), its trace record, then a played hit to [dispatch] and [onPlayed]. */
 internal fun padDownListener(
