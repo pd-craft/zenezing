@@ -41,7 +41,7 @@ class State internal constructor(
     val celebration: Int = 0,
     /** The Play screen's view: Stage at start, never saved. */
     val playView: PlayView = PlayView.Stage,
-    /** The demo song plays ([SetDemoPlaying]); only on the bare Stage, the 3 × 3 layout and with a playing bank. Never saved. */
+    /** The demo song plays ([SetDemoPlaying]); only on the bare Stage, [isDemoLayout] and with a playing bank. Never saved. */
     val demoPlaying: Boolean = false,
 ) {
     /** The value set for the row (by the user, a preset or the start state); what the engine gets is [output]. */

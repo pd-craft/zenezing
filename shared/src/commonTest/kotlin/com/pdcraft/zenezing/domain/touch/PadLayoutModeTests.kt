@@ -8,15 +8,26 @@ import kotlin.test.assertTrue
 class PadLayoutModeTests {
     @Test
     fun Layouts_PadCountsFitThePadSlots() {
-        assertEquals(listOf(9, 15, 18, 33, 18, 32), PadLayoutMode.entries.map { it.padCount })
+        assertEquals(listOf(9, 15, 9, 9, 9, 9, 18, 33, 18, 32), PadLayoutMode.entries.map { it.padCount })
         for (layout in PadLayoutMode.entries) assertTrue(layout.padCount <= PadConfig.MAX_PAD_COUNT, layout.name)
+    }
+
+    // Major15 has three rows too, the hexagon layouts have lines of three: neither is 3 × 3.
+    @Test
+    fun Is3x3_OnlyThreeRectangularRowsOfThree() {
+        val expected =
+            listOf(PadLayoutMode.Grid3x3, PadLayoutMode.Pentatonic, PadLayoutMode.Hijaz, PadLayoutMode.Onoleo, PadLayoutMode.Aegean)
+        assertEquals(expected, PadLayoutMode.entries.filter { it.is3x3 })
     }
 
     // The persisted names are fixed.
     @Test
     fun WireKeys_AreTheFileFormats() {
         assertEquals(
-            listOf("grid_3x3", "major_15", "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full"),
+            listOf(
+                "grid_3x3", "major_15", "pentatonic", "hijaz", "onoleo", "aegean",
+                "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full",
+            ),
             PadLayoutMode.entries.map { it.wireKey },
         )
     }
@@ -24,7 +35,7 @@ class PadLayoutModeTests {
     // The preview notes' pad: the middle line's middle pad (Grid3x3: pad 4, the 3 × 3 centre).
     @Test
     fun CentrePad_MiddleOfTheMiddleLine() {
-        assertEquals(listOf(4, 7, 8, 16, 8, 15), PadLayoutMode.entries.map { it.centrePad.value })
+        assertEquals(listOf(4, 7, 4, 4, 4, 4, 8, 16, 8, 15), PadLayoutMode.entries.map { it.centrePad.value })
     }
 
     @Test

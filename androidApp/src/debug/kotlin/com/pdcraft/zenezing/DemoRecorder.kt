@@ -37,11 +37,16 @@ private const val PADS_HIDDEN_LINE = "ZENEZING ui: instrument showing=0"
 
 /**
  * Debug builds, start extra `--ez demo_record true`: writes what is played on the 3 × 3 pads as demo takes, one file per take. Returns
- * the reader of the `ZENEZING ui:` lines, which tell where the pads are; null without the extra. The take files are written on [loader].
+ * the reader of the `ZENEZING ui:` lines, which tell where the pads are; null without the extra. [onDemoLayout] tells the demo's layout
+ * from a scale, whose pads stand in the same places. The take files are written on [loader].
  */
-internal fun startDemoRecorder(activity: ComponentActivity, loader: CoroutineDispatcher): ((String) -> Unit)? {
+internal fun startDemoRecorder(
+    activity: ComponentActivity,
+    loader: CoroutineDispatcher,
+    onDemoLayout: () -> Boolean,
+): ((String) -> Unit)? {
     if (!activity.intent.getBooleanExtra(RECORD_KEY, false)) return null
-    val recorder = DemoRecorder(activity, loader)
+    val recorder = DemoRecorder(activity, loader, onDemoLayout)
     val window = activity.window
     window.callback = TouchTap(window.callback, recorder::onTouch)
     return recorder::onUiLine
@@ -53,8 +58,12 @@ private class TouchTap(app: Window.Callback, private val onTouch: (MotionEvent) 
 }
 
 /** The takes of one Activity; main thread only, but for turning a take into its file. */
-private class DemoRecorder(private val activity: ComponentActivity, private val loader: CoroutineDispatcher) {
-    // Null while the pads cannot be recorded: another layout, or no place yet.
+private class DemoRecorder(
+    private val activity: ComponentActivity,
+    private val loader: CoroutineDispatcher,
+    private val onDemoLayout: () -> Boolean,
+) {
+    // Null while the pads cannot be recorded: a layout without nine pads, or no place yet.
     private var grid: DemoGrid? = null
     private var padsShown = false
 
@@ -88,7 +97,7 @@ private class DemoRecorder(private val activity: ComponentActivity, private val 
         val index = event.actionIndex
         val xPx = event.getX(index)
         val yPx = event.getY(index)
-        val pads = grid.takeIf { padsShown } ?: return
+        val pads = grid.takeIf { padsShown && onDemoLayout() } ?: return
         if (pads.padAt(xPx, yPx) == GridHitTest.NO_HIT) return
         ending?.cancel()
         if (takeGrid == null) takeGrid = pads

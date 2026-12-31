@@ -9,7 +9,7 @@ internal const val GRID_LINE_PREFIX = "ZENEZING ui: grid "
 
 private val GRID_3X3 = Regex("""${GRID_LINE_PREFIX}x=(\S+) y=(\S+) w=(\S+) h=(\S+) side=(\S+) centres=((?:[^;]+;){8}[^;]+)""")
 
-/** The 3 × 3 pads in [window]'s pixels, from the grid line's screen pixels; null for another layout, no line, or no size yet. */
+/** The 3 × 3 pads in [window]'s pixels, from the grid line's screen pixels; null without nine pads, a line or a size yet. */
 internal fun demoGrid(line: String, window: Window): DemoGrid? =
     GRID_3X3.matchEntire(line)?.let { gridOf(it.groupValues.drop(1), window) }?.takeIf { it.widthPx > 0f }
 

@@ -106,7 +106,11 @@ class StateFileNodesTests {
         assertEquals(listOf("system", "hu", "en"), AppLanguage.entries.map { it.wireKey })
         assertEquals(listOf("every_hit", "hits_and_background"), SnowMode.entries.map { it.wireKey })
         assertEquals(listOf("drawn", "painted_village", "moonlit_cabin"), StageBackground.entries.map { it.wireKey })
-        val layouts = listOf("grid_3x3", "major_15", "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full")
+        val layouts =
+            listOf(
+                "grid_3x3", "major_15", "pentatonic", "hijaz", "onoleo", "aegean",
+                "wicki_compact", "wicki_full", "harmonic_compact", "harmonic_full",
+            )
         assertEquals(layouts, PadLayoutMode.entries.map { it.wireKey })
         assertEquals(listOf(15, 30, 45, 60, 90), AnimationRate.entries.map { it.hz })
         assertEquals(listOf("up", "down", "left", "right"), GestureDirection.entries.map { it.key })

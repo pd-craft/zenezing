@@ -589,9 +589,9 @@ private fun DrawScope.drawGesture(
     drawLine(color, hit, travel, trailWidth, cap = StrokeCap.Round)
 }
 
-// The 3 × 3 sample pads keep their rims; the note layouts show their pads by face alone (owner's choice of look), except a C pad,
+// The 3 × 3 layouts keep their pads' rims; the others show their pads by face alone (owner's choice of look), except a C pad,
 // whose rim and glow show on every layout.
-private fun drawsRims(mode: PadLayoutMode): Boolean = mode == PadLayoutMode.Grid3x3
+private fun drawsRims(mode: PadLayoutMode): Boolean = mode.is3x3
 
 // A C pad's glow as overlapping strokes along its outline, widths stepping evenly to twice the reach, each at its alpha from
 // glowBandAlphas: the light falls off from the rim and fades to near nothing at the end.

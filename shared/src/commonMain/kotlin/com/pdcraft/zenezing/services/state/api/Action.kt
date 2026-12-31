@@ -81,7 +81,7 @@ enum class DemoCause { FirstStart, PlayButton, HelpPage, Touch, LeftApp, PadsMov
 
 /**
  * Starts or stops the demo song. On: closes the open layers, shows Stage and sets `Settings.demoPlayed`; NoChange while no bank plays,
- * off the 3 × 3 layout, and while it plays already. Off before its first start gives that start up: it sets `Settings.demoPlayed` too.
+ * off the demo's layout, and while it plays already. Off before its first start gives that start up: it sets `Settings.demoPlayed` too.
  */
 data class SetDemoPlaying(val on: Boolean, val cause: DemoCause) : Action {
     override val source = ActionSource.User

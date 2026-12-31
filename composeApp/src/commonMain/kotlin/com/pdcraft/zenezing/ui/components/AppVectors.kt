@@ -76,7 +76,7 @@ internal val PlayIcon: ImageVector = vectorArt("play", GLYPH_VIEWPORT) { line(PL
 /** A square: stop. */
 internal val StopIcon: ImageVector = vectorArt("stop", GLYPH_VIEWPORT) { line(STOP) }
 
-/** The pad layout of a 3 × 3 grid of pads, the glyph of both rectangle layouts (3 × 3 and 15-pad) at this size. */
+/** The pad layout of a 3 × 3 grid of pads, the glyph of every rectangle layout at this size. */
 internal val Grid3x3Icon: ImageVector =
     vectorArt("grid-3x3", GLYPH_VIEWPORT) {
         line(GRID_3X3_FRAME)

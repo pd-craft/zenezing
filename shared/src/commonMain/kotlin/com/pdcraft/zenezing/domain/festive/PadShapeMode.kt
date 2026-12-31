@@ -24,9 +24,9 @@ enum class PadShapeMode(override val wireKey: String) : WireKeyed {
     GlowByHits("glow_by_hits"),
     ;
 
-    /** The mode [layout] draws: outlines change on the 3 × 3 grid only (the other layouts' pads touch), the glow on every layout. */
+    /** The mode [layout] draws: outlines change on the 3 × 3 layouts only (the other layouts' pads touch), the glow on every layout. */
     fun forLayout(layout: PadLayoutMode): PadShapeMode =
-        if (layout == PadLayoutMode.Grid3x3) {
+        if (layout.is3x3) {
             this
         } else {
             when (this) {

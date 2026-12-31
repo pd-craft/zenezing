@@ -23,6 +23,12 @@ private const val G3_STEP = 3 * 7 + 4 // octave 3 (MIDI 48 = C3) times seven ste
 private const val E3_STEP = 3 * 7 + 2 // octave 3 times seven steps, plus E's step
 private const val C_MIDI_OCTAVE_OFFSET = 1 // MIDI 12 × (octave + 1) is that octave's C
 
+// The scales' notes from the bottom-left pad, row by row, in C.
+private val PENTATONIC = intArrayOf(55, 57, 60, 62, 64, 67, 69, 72, 74) // G3 A3 C4, D4 E4 G4, A4 C5 D5
+private val HIJAZ = intArrayOf(48, 55, 58, 60, 61, 64, 65, 67, 70) // C3 G3 A#3, C4 C#4 E4, F4 G4 A#4
+private val ONOLEO = intArrayOf(48, 55, 56, 60, 64, 65, 67, 68, 72) // C3 G3 G#3, C4 E4 F4, G4 G#4 C5
+private val AEGEAN = intArrayOf(48, 52, 55, 59, 60, 64, 66, 67, 71) // C3 E3 G3, B3 C4 E4, F#4 G4 B4
+
 // Lowest note (the bottom-left pad) of each hexagonal layout.
 private const val WICKI_COMPACT_LOWEST = 53 // F3
 private const val WICKI_FULL_LOWEST = 49 // C#3
@@ -34,17 +40,23 @@ private val C_TRIAD_STRINGS = listOf(48, 52, 55, 60, 64, 67, 72, 76, 79)
 
 /**
  * The note each pad of [layout] plays before pitch, in its pad order: Grid3x3 climbs C major from G3 and Major15 from E3, row by row
- * from the bottom-left, so C4 is the first pad of the middle row on both; Wicki-Hayden rows step a whole tone right, a fifth up-right
- * and a fourth up-left; Harmonic Table columns step a fifth up, a major third up-right and a minor third down-right.
+ * from the bottom-left, so C4 is the first pad of the middle row on both; a scale climbs its own notes the same way; Wicki-Hayden
+ * rows step a whole tone right, a fifth up-right and a fourth up-left; Harmonic Table columns step a fifth up, a major third up-right
+ * and a minor third down-right.
  */
 fun layoutNotes(layout: PadLayoutMode): List<Int> =
     List(layout.padCount) { pad ->
         val line = layout.lineOf(pad)
         val slot = layout.slotOf(pad)
         val rowFromBottom = layout.lines.size - 1 - line
+        val climb = rowFromBottom * layout.lines[line] + slot // the rectangular layouts' place from the bottom-left pad
         when (layout) {
-            PadLayoutMode.Grid3x3 -> cMajor(G3_STEP, rowFromBottom * layout.lines[line] + slot)
-            PadLayoutMode.Major15 -> cMajor(E3_STEP, rowFromBottom * layout.lines[line] + slot)
+            PadLayoutMode.Grid3x3 -> cMajor(G3_STEP, climb)
+            PadLayoutMode.Major15 -> cMajor(E3_STEP, climb)
+            PadLayoutMode.Pentatonic -> PENTATONIC[climb]
+            PadLayoutMode.Hijaz -> HIJAZ[climb]
+            PadLayoutMode.Onoleo -> ONOLEO[climb]
+            PadLayoutMode.Aegean -> AEGEAN[climb]
             PadLayoutMode.WickiCompact -> wicki(WICKI_COMPACT_LOWEST, rowFromBottom, slot)
             PadLayoutMode.WickiFull -> wicki(WICKI_FULL_LOWEST, rowFromBottom, slot)
             PadLayoutMode.HarmonicCompact -> harmonic(HARMONIC_COMPACT_LOWEST, column = line, fromBottom = layout.lines[line] - 1 - slot)

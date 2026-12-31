@@ -15,7 +15,7 @@ import org.w3c.dom.Element
 private val ALLOWED_EQUAL: Set<String> = setOf(
     // Instrument, effect and pad layout names.
     "bank_saxello", "bank_dan_tranh", "bank_strumstick", "fx_shimmer_title", "fx_chorus_title", "fx_lo_fi_title",
-    "pad_layout_group_wicki",
+    "pad_layout_group_wicki", "pad_layout_hijaz", "pad_layout_onoleo", "pad_layout_aegean",
     // Words kept in every language.
     "view_pro", "param_delay_mix_label", "param_reverb_mix_label", "param_distortion_mix_label", "param_chorus_mix_label",
     // The Stage view's shown name, and the rest of it after the logo.

@@ -20,7 +20,8 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 /**
  * A pop-up menu over a scrim, its top-start at [anchorOffset] (pixels from the top start of the area this pop-up fills): [content] on
  * the menu's panel; an outside tap calls [onDismiss] and is consumed, so no pad plays under it; the panel scrolls when the window below
- * the anchor is too short. A dropdown is this with a [RadioList] inside.
+ * the anchor is too short. A dropdown under a header button is this with a [RadioList] inside; one in a row is
+ * [DropdownChoice].
  */
 @Composable
 internal fun AnchoredPopover(

@@ -25,6 +25,11 @@ class BankLayoutMapperTests {
                 PadLayoutMode.Grid3x3 to listOf(65, 67, 69, 60, 62, 64, 55, 57, 59),
                 // C major from E3: A4–E5 / C4–G4 / E3–B3, C4 the first pad of the middle row.
                 PadLayoutMode.Major15 to listOf(69, 71, 72, 74, 76, 60, 62, 64, 65, 67, 52, 53, 55, 57, 59),
+                // The scales, three rows of three like the grid: top row first, the lowest note at the bottom-left.
+                PadLayoutMode.Pentatonic to listOf(69, 72, 74, 62, 64, 67, 55, 57, 60),
+                PadLayoutMode.Hijaz to listOf(65, 67, 70, 60, 61, 64, 48, 55, 58),
+                PadLayoutMode.Onoleo to listOf(67, 68, 72, 60, 64, 65, 48, 55, 56),
+                PadLayoutMode.Aegean to listOf(66, 67, 71, 59, 60, 64, 48, 52, 55),
                 // Wicki-Hayden from F3: +2 right, +7 up-right, +12 two rows up.
                 PadLayoutMode.WickiCompact to listOf(77, 79, 81, 83, 72, 74, 76, 65, 67, 69, 71, 60, 62, 64, 53, 55, 57, 59),
                 PadLayoutMode.WickiFull to

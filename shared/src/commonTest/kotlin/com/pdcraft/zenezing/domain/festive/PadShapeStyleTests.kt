@@ -201,8 +201,14 @@ class PadShapeStyleTests {
     }
 
     @Test
+    fun ThreeByThreeLayouts_KeepEveryMode() {
+        val layouts =
+            listOf(PadLayoutMode.Grid3x3, PadLayoutMode.Pentatonic, PadLayoutMode.Hijaz, PadLayoutMode.Onoleo, PadLayoutMode.Aegean)
+        for (layout in layouts) for (mode in PadShapeMode.entries) assertEquals(mode, mode.forLayout(layout), "$mode on $layout")
+    }
+
+    @Test
     fun OtherLayouts_KeepTheGlowOnly() {
-        for (mode in PadShapeMode.entries) assertEquals(mode, mode.forLayout(PadLayoutMode.Grid3x3))
         assertEquals(PadShapeMode.Off, PadShapeMode.Pop.forLayout(PadLayoutMode.WickiFull))
         assertEquals(PadShapeMode.Off, PadShapeMode.ByHits.forLayout(PadLayoutMode.Major15))
         assertEquals(PadShapeMode.Glow, PadShapeMode.GlowByHits.forLayout(PadLayoutMode.HarmonicFull))

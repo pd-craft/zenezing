@@ -179,10 +179,16 @@
     <string name="view_switch_desc">Nézet</string>
     <string name="favourite_desc">Kedvenc %1$s: %2$s</string>
     <string name="pad_layout_group_pads">Padok</string>
+    <string name="pad_layout_scale_label">Skála</string>
     <string name="pad_layout_group_wicki">Wicki-Hayden</string>
     <string name="pad_layout_group_harmonic">Harmonikus</string>
     <string name="pad_layout_grid">%1$s × %2$s</string>
+    <string name="pad_layout_major">Dúr</string>
     <string name="pad_layout_melody">Dallam (%1$s)</string>
+    <string name="pad_layout_pentatonic">Pentaton</string>
+    <string name="pad_layout_hijaz">Hijaz</string>
+    <string name="pad_layout_onoleo">Onoleo</string>
+    <string name="pad_layout_aegean">Aegean</string>
     <string name="pad_layout_large">Nagy (%1$s)</string>
     <string name="pad_layout_chromatic">Kromatikus (%1$s)</string>
     <string name="pad_layout_note_names">Hangnevek</string>

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.SoundEffectOnInteraction
 import androidx.lifecycle.lifecycleScope
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
 import com.pdcraft.zenezing.services.assets.api.AssetRead
+import com.pdcraft.zenezing.services.state.api.isDemoLayout
 import com.pdcraft.zenezing.ui.app.App
 import com.pdcraft.zenezing.ui.app.collectForViews
 import com.pdcraft.zenezing.ui.markers.UiLog
@@ -140,7 +141,7 @@ class MainActivity : ComponentActivity() {
 
     private fun createUiLog(): UiLog? {
         // Debug builds only, asked by the `demo_record` start extra; else null.
-        val recorderUiLine = startDemoRecorder(this, holder.loader)
+        val recorderUiLine = startDemoRecorder(this, holder.loader) { isDemoLayout(holder.store.state.value) }
         if (!BuildConfig.DIAGNOSTICS) return null
         return UiLog {
             Log.i(EngineHolder.TAG, it)

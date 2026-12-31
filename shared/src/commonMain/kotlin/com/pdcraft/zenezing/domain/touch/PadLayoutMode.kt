@@ -23,6 +23,10 @@ enum class PadTiling {
 enum class PadLayoutMode(override val wireKey: String, val tiling: PadTiling, val lines: List<Int>) : WireKeyed {
     Grid3x3("grid_3x3", PadTiling.Rect, List(PadConfig.ROWS) { PadConfig.COLUMNS }),
     Major15("major_15", PadTiling.Rect, listOf(5, 5, 5)),
+    Pentatonic("pentatonic", PadTiling.Rect, Grid3x3.lines),
+    Hijaz("hijaz", PadTiling.Rect, Grid3x3.lines),
+    Onoleo("onoleo", PadTiling.Rect, Grid3x3.lines),
+    Aegean("aegean", PadTiling.Rect, Grid3x3.lines),
     WickiCompact("wicki_compact", PadTiling.HexPointy, listOf(4, 3, 4, 3, 4)),
     WickiFull("wicki_full", PadTiling.HexPointy, listOf(7, 6, 7, 6, 7)),
     HarmonicCompact("harmonic_compact", PadTiling.HexFlat, listOf(4, 3, 4, 3, 4)),
@@ -30,6 +34,9 @@ enum class PadLayoutMode(override val wireKey: String, val tiling: PadTiling, va
     ;
 
     val padCount: Int = lines.sum()
+
+    /** Whether the pads are the rectangular 3 × 3 square: the look with rims and festive forms. */
+    val is3x3: Boolean = tiling == PadTiling.Rect && lines.size == PadConfig.ROWS && lines.all { it == PadConfig.COLUMNS }
 
     /** The middle line's middle pad (of an even line, the lower index): the preview notes play it. Cold path. */
     val centrePad: PadIndex

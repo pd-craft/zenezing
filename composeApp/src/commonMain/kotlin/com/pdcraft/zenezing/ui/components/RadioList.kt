@@ -28,9 +28,10 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
  * A list of options, one row each: a radio mark and the name; the chosen row in the theme's chosen look. The chooser contract of
  * [SegmentedRow]: [items] are the shown names, [selected] the chosen index (none when out of range), [onSelect] gets a tapped index.
  * [itemModifier] carries each row's trace target. [dataNames]: the items are data names (bank, sample, preset), one line each, cut with
- * an ellipsis and spoken in full; fixed names wrap.
+ * an ellipsis and spoken in full; fixed names wrap. [trailing] places a control after row [index]'s name; it takes no room when it draws
+ * nothing. The control takes its own taps, so they do not choose the row.
  */
-@Suppress("LongParameterList") // The chooser contract plus the per-row trace targets and the name kind.
+@Suppress("LongParameterList") // The chooser contract plus the per-row trace targets, the name kind and the row's trailing control.
 @Composable
 internal fun RadioList(
     items: List<String>,
@@ -39,6 +40,7 @@ internal fun RadioList(
     modifier: Modifier = Modifier,
     itemModifier: (Int) -> Modifier = { Modifier },
     dataNames: Boolean = false,
+    trailing: @Composable (index: Int) -> Unit = {},
 ) {
     val theme = AppTheme.values
     val look = theme.controls
@@ -68,6 +70,7 @@ internal fun RadioList(
                     maxLines = if (dataNames) 1 else Int.MAX_VALUE,
                     overflow = if (dataNames) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
+                trailing(index)
             }
         }
     }

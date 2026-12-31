@@ -180,10 +180,16 @@
     <string name="view_switch_desc">View</string>
     <string name="favourite_desc">Favourite %1$s: %2$s</string>
     <string name="pad_layout_group_pads">Pads</string>
+    <string name="pad_layout_scale_label">Scale</string>
     <string name="pad_layout_group_wicki">Wicki-Hayden</string>
     <string name="pad_layout_group_harmonic">Harmonic</string>
     <string name="pad_layout_grid">%1$s × %2$s</string>
+    <string name="pad_layout_major">Major</string>
     <string name="pad_layout_melody">Melody (%1$s)</string>
+    <string name="pad_layout_pentatonic">Pentatonic</string>
+    <string name="pad_layout_hijaz">Hijaz</string>
+    <string name="pad_layout_onoleo">Onoleo</string>
+    <string name="pad_layout_aegean">Aegean</string>
     <string name="pad_layout_large">Large (%1$s)</string>
     <string name="pad_layout_chromatic">Chromatic (%1$s)</string>
     <string name="pad_layout_note_names">Note names</string>
