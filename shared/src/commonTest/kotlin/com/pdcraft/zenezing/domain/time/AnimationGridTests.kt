@@ -1,6 +1,5 @@
 package com.pdcraft.zenezing.domain.time
 
-import com.pdcraft.zenezing.domain.settings.AnimationRate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -33,10 +32,10 @@ class AnimationGridTests {
         for (display in listOf(DISPLAY_90_NS, DISPLAY_60_NS)) {
             val displayHz = (secondsToNanos(1f) + display / 2) / display
             val frames = frames(display, SECONDS * displayHz.toInt())
-            for (rate in AnimationRate.entries) {
-                val steps = steps(frames, first = 0, rate.periodNs).size
-                val expected = SECONDS * minOf(rate.hz.toLong(), displayHz)
-                assertTrue(steps.toLong() in expected - 1..expected + 1,"${rate.hz} Hz on $displayHz Hz: $steps steps in $SECONDS s")
+            for (hz in RATES_HZ) {
+                val steps = steps(frames, first = 0, AnimationGrid.periodNs(hz)).size
+                val expected = SECONDS * minOf(hz.toLong(), displayHz)
+                assertTrue(steps.toLong() in expected - 1..expected + 1,"$hz Hz on $displayHz Hz: $steps steps in $SECONDS s")
             }
         }
     }
@@ -45,21 +44,21 @@ class AnimationGridTests {
     fun Rate90_OnA90HzDisplay_StepsEveryFrame() {
         for (display in listOf(DISPLAY_90_NS, DISPLAY_90_NS + 1)) {
             val frames = frames(display, FRAMES)
-            assertEquals((1 until FRAMES).toList(), steps(frames, first = 0, AnimationRate.Hz90.periodNs))
+            assertEquals((1 until FRAMES).toList(), steps(frames, first = 0, PERIOD_90))
         }
     }
 
     @Test
     fun Rate90_OnA60HzDisplay_StepsEveryFrame() {
         val frames = frames(DISPLAY_60_NS, FRAMES)
-        assertEquals((1 until FRAMES).toList(), steps(frames, first = 0, AnimationRate.Hz90.periodNs))
+        assertEquals((1 until FRAMES).toList(), steps(frames, first = 0, PERIOD_90))
     }
 
     // 60 Hz on a 90 Hz display: 1.5 display frames a step, so the gaps alternate between one and two frames, 60 steps a second.
     @Test
     fun Rate60_OnA90HzDisplay_Uneven_AveragesSixty() {
         val frames = frames(DISPLAY_90_NS, SECONDS * 90)
-        val steps = steps(frames, first = 0, AnimationRate.Hz60.periodNs)
+        val steps = steps(frames, first = 0, PERIOD_60)
         val gaps = steps.zipWithNext { a, b -> b - a }.toSet()
         assertEquals(setOf(1, 2), gaps)
         assertTrue(steps.size in SECONDS * 60 - 1..SECONDS * 60 + 1, "${steps.size} steps in $SECONDS s")
@@ -71,11 +70,11 @@ class AnimationGridTests {
     fun TwoLoops_StartedAtDifferentFrames_StepOnTheSameFrames() {
         for (display in listOf(DISPLAY_90_NS, DISPLAY_60_NS)) {
             val frames = frames(display, FRAMES)
-            for (rate in AnimationRate.entries) {
-                val early = steps(frames, first = 0, rate.periodNs)
+            for (hz in RATES_HZ) {
+                val early = steps(frames, first = 0, AnimationGrid.periodNs(hz))
                 for (lateStart in LATE_STARTS) {
-                    val late = steps(frames, first = lateStart, rate.periodNs)
-                    assertEquals(early.filter { it > lateStart }, late, "${rate.hz} Hz, late loop from frame $lateStart")
+                    val late = steps(frames, first = lateStart, AnimationGrid.periodNs(hz))
+                    assertEquals(early.filter { it > lateStart }, late, "$hz Hz, late loop from frame $lateStart")
                 }
             }
         }
@@ -87,11 +86,11 @@ class AnimationGridTests {
     fun LoopStartedFromRest_StepsOnItsFirstFrame_WhenFirstOfItsCell() {
         for (display in listOf(DISPLAY_90_NS, DISPLAY_60_NS)) {
             val frames = frames(display, FRAMES)
-            for (rate in AnimationRate.entries) {
-                val early = steps(frames, first = 0, rate.periodNs)
+            for (hz in RATES_HZ) {
+                val early = steps(frames, first = 0, AnimationGrid.periodNs(hz))
                 for (lateStart in LATE_STARTS) {
-                    val late = stepsFromRest(frames, first = lateStart, rate.periodNs, display)
-                    assertEquals(early.filter { it >= lateStart }, late, "${rate.hz} Hz, loop from rest at frame $lateStart")
+                    val late = stepsFromRest(frames, first = lateStart, AnimationGrid.periodNs(hz), display)
+                    assertEquals(early.filter { it >= lateStart }, late, "$hz Hz, loop from rest at frame $lateStart")
                 }
             }
         }
@@ -102,7 +101,7 @@ class AnimationGridTests {
     fun Rate90_OnA90HzDisplay_LoopFromRest_StepsOnItsFirstFrame() {
         val frames = frames(DISPLAY_90_NS, FRAMES)
         for (lateStart in LATE_STARTS) {
-            assertTrue(AnimationGrid.isFirstStep(frames[lateStart], AnimationRate.Hz90.periodNs, DISPLAY_90_NS), "frame $lateStart")
+            assertTrue(AnimationGrid.isFirstStep(frames[lateStart], PERIOD_90, DISPLAY_90_NS), "frame $lateStart")
         }
     }
 
@@ -110,16 +109,16 @@ class AnimationGridTests {
     @Test
     fun ShorterFramePeriod_NeverAddsAStep() {
         val frames = frames(DISPLAY_60_NS, FRAMES)
-        for (rate in AnimationRate.entries) {
-            val early = steps(frames, first = 0, rate.periodNs).toSet()
+        for (hz in RATES_HZ) {
+            val early = steps(frames, first = 0, AnimationGrid.periodNs(hz)).toSet()
             for (framePeriodNs in listOf(DISPLAY_120_NS, 0L)) {
                 for (lateStart in LATE_STARTS) {
-                    val late = stepsFromRest(frames, first = lateStart, rate.periodNs, framePeriodNs)
-                    assertTrue(early.containsAll(late), "${rate.hz} Hz, frame period $framePeriodNs, from frame $lateStart")
+                    val late = stepsFromRest(frames, first = lateStart, AnimationGrid.periodNs(hz), framePeriodNs)
+                    assertTrue(early.containsAll(late), "$hz Hz, frame period $framePeriodNs, from frame $lateStart")
                 }
             }
         }
-        assertTrue(!AnimationGrid.isFirstStep(frames[1], AnimationRate.Hz90.periodNs, 0L))
+        assertTrue(!AnimationGrid.isFirstStep(frames[1], PERIOD_90, 0L))
     }
 
     /** [count] display frames [intervalNs] apart from [T0]. */
@@ -137,6 +136,11 @@ class AnimationGridTests {
         // A phone's monotonic clock some hours after boot, not on a cell edge.
         const val T0 = 12_345_678_901_234L
         const val PERIOD_30 = 33_333_333L
+        const val PERIOD_60 = 16_666_666L
+        const val PERIOD_90 = 11_111_111L
+
+        // As the AnimationRate entries of the settings, which this block does not import.
+        val RATES_HZ = listOf(15, 30, 45, 60, 90)
         const val DISPLAY_90_NS = 11_111_111L
         const val DISPLAY_60_NS = 16_666_667L
         const val DISPLAY_120_NS = 8_333_333L

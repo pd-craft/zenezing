@@ -73,8 +73,8 @@ interface AudioEngine {
     fun freeClip(clip: DecodedClip)
 
     /**
-     * Latency trace, after the [noteOn] of the same hit and outside the note path: the hit's strength (1–127), layer, gain and pad height
-     * fraction. Does nothing while the trace is off.
+     * Latency trace, after the [noteOn] of the same hit and outside the note path: the hit's strength (1–127), layer, gain and height
+     * fraction (0 = the loudest end of the pad or key, 1 = the softest). Does nothing while the trace is off.
      */
     fun traceHit(pad: PadIndex, strength: Int, layer: Int, gain: Float, heightFraction: Float)
 

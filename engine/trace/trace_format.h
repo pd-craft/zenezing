@@ -22,8 +22,8 @@
 //   H2,now,note,input,pad,strength,layer,gainMilli,heightPermille
 //     per hit, after its noteOn. note = N1 id (-1 = the hit gave no note); input touch, or none for a sound without a
 //     hit; strength 1-127 (-1 = no hit); layer 0 loud, 1 medium, 2 soft; gainMilli = hit gain x 1000; heightPermille =
-//     the touch's height within its pad x 1000 as the strength used it (0 = the pad's top edge, 1000 = its bottom edge;
-//     -1 = no hit).
+//     the touch's height in its key's strength range x 1000 as the strength used it (0 = the loudest end: a pad's top
+//     edge, a piano key's bottom edge; 1000 = the softest end; -1 = no hit).
 //   S2,now,audioFrames,renderMedian,renderMax,maxBlockGap,xruns,bufferFrames,voices,voicesHigh,droppedNotes,
 //      droppedCommands,fullScale,jvmAllocBytes,gcCount
 //     per second. renderMedian and renderMax (render time of a callback) and maxBlockGap (between the starts of two

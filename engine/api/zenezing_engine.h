@@ -118,8 +118,8 @@ zenezing_trace* zenezing_trace_create(zenezing_engine* engine, zenezing_trace_si
 // Not real-time; only after the output over the engine is destroyed: detaches, then stops the writer after its last
 // lines.
 void zenezing_trace_destroy(zenezing_trace* trace);
-// Main thread only. A hit, after the noteOn it led to; height = the touch's height within its pad, 0 (top) to 1
-// (bottom) (strength -1 and height below 0: a sound without a hit).
+// Main thread only. A hit, after the noteOn it led to; height = the touch's height in its key's strength
+// range, 0 (the loudest end: a pad's top, a piano key's bottom) to 1 (the softest) (strength -1 and height below 0: a sound without a hit).
 void zenezing_trace_hit(zenezing_trace* trace, int32_t pad, int32_t strength, int32_t layer, float gain, float height);
 // Main thread only. A screen or sheet opened or closed; `key` is cut at the trace's screen key length
 // (engine/trace/tracer.h kScreenKeyCapacity).

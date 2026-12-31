@@ -1,7 +1,5 @@
 package com.pdcraft.zenezing.domain.touch
 
-import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
-import com.pdcraft.zenezing.domain.settings.Settings
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.test.Test
@@ -11,18 +9,18 @@ import kotlin.test.assertTrue
 class HitStrengthTests {
     private fun db(gain: Float): Double = 20.0 * log10(gain.toDouble())
 
-    // The Input Volume rows' defaults: −32 dB at the softest hit, +3 dB at the hardest (owner 2026-12-21, as before the rows).
-    private val defaultDb = ParameterCatalogue.defaultHitVolumeDb
+    // As the Input Volume rows' defaults (ParameterCatalogue.defaultHitVolumeDb): −32 dB at the softest hit, +3 dB at the hardest.
+    private val defaultDb = HitStrength.packDbRange(minDb = -32f, maxDb = 3f)
 
     private fun gain(strength: Int): Float = HitStrength.gain(strength, defaultDb)
 
-    private val defaultStarts = HitStrength.packLayerStarts(Settings.DEFAULT_MEDIUM_FROM, Settings.DEFAULT_LOUD_FROM)
+    private val defaultStarts = HitStrength.packLayerStarts(DEFAULT_MEDIUM_FROM, DEFAULT_LOUD_FROM)
 
     private fun layer(strength: Int): Int = HitStrength.layer(strength, defaultStarts)
 
     private fun fullRange(fraction: Float): Int = HitStrength.forTouch(fraction, HitStrength.MIN, HitStrength.MAX)
 
-    // The owner's values (design 2026-12-12): top 5 % plays 127; a 3 × 3 grid; the default layer starts (owner 2026-12-23).
+    // The owner's values (design 2026-12-12): top 5 % plays 127; a 3 × 3 grid.
     @Test
     fun configurationHoldsTheOwnerValues() {
         assertEquals(0.05f, PadConfig.TOUCH_TOP)
@@ -30,8 +28,6 @@ class HitStrengthTests {
         assertEquals(3, PadConfig.COLUMNS)
         assertEquals(9, PadConfig.PAD_BUS_COUNT)
         assertEquals(36, PadConfig.MAX_PAD_COUNT)
-        assertEquals(43, Settings.DEFAULT_MEDIUM_FROM)
-        assertEquals(105, Settings.DEFAULT_LOUD_FROM)
     }
 
     @Test
@@ -42,10 +38,10 @@ class HitStrengthTests {
             105 to HitStrength.LOUD, 127 to HitStrength.LOUD,
         )
         for ((strength, expected) in cases) assertEquals(expected, layer(strength), "strength $strength")
-        assertEquals(HitStrength.MEDIUM, layer(Settings.DEFAULT_MEDIUM_FROM))
-        assertEquals(HitStrength.SOFT, layer(Settings.DEFAULT_MEDIUM_FROM - 1))
-        assertEquals(HitStrength.LOUD, layer(Settings.DEFAULT_LOUD_FROM))
-        assertEquals(HitStrength.MEDIUM, layer(Settings.DEFAULT_LOUD_FROM - 1))
+        assertEquals(HitStrength.MEDIUM, layer(DEFAULT_MEDIUM_FROM))
+        assertEquals(HitStrength.SOFT, layer(DEFAULT_MEDIUM_FROM - 1))
+        assertEquals(HitStrength.LOUD, layer(DEFAULT_LOUD_FROM))
+        assertEquals(HitStrength.MEDIUM, layer(DEFAULT_LOUD_FROM - 1))
     }
 
     // The layers start where the two starts say: medium from 20, loud from 100.
@@ -60,19 +56,9 @@ class HitStrengthTests {
         for ((strength, expected) in cases) assertEquals(expected, HitStrength.layer(strength, starts), "strength $strength")
     }
 
-    // Soft and medium each keep at least one strength: medium starts in 2..126, loud above medium and at most 127.
+    // The extreme starts the settings allow: 1 still plays soft and 127 loud, and the medium layer keeps one strength.
     @Test
-    fun layerStartsClampSoThatSoftAndMediumKeepAStrength() {
-        assertEquals(2, Settings.clampMediumFrom(1))
-        assertEquals(2, Settings.clampMediumFrom(-5))
-        assertEquals(126, Settings.clampMediumFrom(127))
-        assertEquals(60, Settings.clampMediumFrom(60))
-        assertEquals(61, Settings.clampLoudFrom(40, mediumFrom = 60))
-        assertEquals(61, Settings.clampLoudFrom(60, mediumFrom = 60))
-        assertEquals(127, Settings.clampLoudFrom(200, mediumFrom = 60))
-        assertEquals(90, Settings.clampLoudFrom(90, mediumFrom = 60))
-
-        // The extreme starts: 1 still plays soft and 127 loud, and the medium layer keeps one strength.
+    fun extremeLayerStartsKeepEveryLayer() {
         val lowest = HitStrength.packLayerStarts(mediumFrom = 2, loudFrom = 3)
         assertEquals(HitStrength.SOFT, HitStrength.layer(1, lowest))
         assertEquals(HitStrength.MEDIUM, HitStrength.layer(2, lowest))
@@ -151,7 +137,7 @@ class HitStrengthTests {
             assertTrue(step < previousStep, "step shrinks at $v")
             previousStep = step
         }
-        for (boundary in intArrayOf(Settings.DEFAULT_MEDIUM_FROM, Settings.DEFAULT_LOUD_FROM)) {
+        for (boundary in intArrayOf(DEFAULT_MEDIUM_FROM, DEFAULT_LOUD_FROM)) {
             val across = db(gain(boundary)) - db(gain(boundary - 1))
             val below = db(gain(boundary - 1)) - db(gain(boundary - 2))
             assertTrue(across < below, "step at $boundary")
@@ -225,5 +211,11 @@ class HitStrengthTests {
         val packed = HitStrength.packVelocityRange(35, 115)
         assertEquals(35, HitStrength.unpackMinVelocity(packed))
         assertEquals(115, HitStrength.unpackMaxVelocity(packed))
+    }
+
+    private companion object {
+        // As Settings.DEFAULT_MEDIUM_FROM and DEFAULT_LOUD_FROM, which this block does not import.
+        const val DEFAULT_MEDIUM_FROM = 43
+        const val DEFAULT_LOUD_FROM = 105
     }
 }

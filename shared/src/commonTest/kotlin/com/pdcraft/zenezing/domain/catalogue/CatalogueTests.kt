@@ -3,6 +3,7 @@ package com.pdcraft.zenezing.domain.catalogue
 import com.pdcraft.zenezing.domain.gesture.Macro
 import com.pdcraft.zenezing.domain.gesture.MacroLink
 import com.pdcraft.zenezing.domain.gesture.MacroSweep
+import com.pdcraft.zenezing.domain.touch.HitStrength
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -63,6 +64,7 @@ class CatalogueTests {
         val volumeMax = row("input.volume_max")
         assertEquals(listOf(-48f, 3f, -32f), listOf(volumeMin.min, volumeMin.max, volumeMin.default))
         assertEquals(listOf(-48f, 3f, 3f), listOf(volumeMax.min, volumeMax.max, volumeMax.default))
+        assertEquals(HitStrength.packDbRange(minDb = -32f, maxDb = 3f), ParameterCatalogue.defaultHitVolumeDb)
         for (volumeEnd in listOf(volumeMin, volumeMax)) {
             assertEquals(ParameterUnit.Db, volumeEnd.unit, volumeEnd.key)
             val flags = listOf(volumeEnd.modulatable, volumeEnd.main, volumeEnd.drivesEngine)

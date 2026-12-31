@@ -1,6 +1,5 @@
 package com.pdcraft.zenezing.domain.touch
 
-import com.pdcraft.zenezing.domain.settings.Settings
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -78,7 +77,7 @@ class TouchAllocationTests {
         const val CANVAS = 300f
         const val PAD_SIDE = 80f
         val VOLUME_DB = HitStrength.packDbRange(minDb = -48f, maxDb = 3f)
-        val LAYER_STARTS = HitStrength.packLayerStarts(Settings.DEFAULT_MEDIUM_FROM, Settings.DEFAULT_LOUD_FROM)
+        val LAYER_STARTS = HitStrength.packLayerStarts(mediumFrom = 43, loudFrom = 105)
         val CENTRE = floatArrayOf(50f, 150f, 250f)
         val CENTRE_X = FloatArray(PadConfig.ROWS * PadConfig.COLUMNS) { CENTRE[it % PadConfig.COLUMNS] }
         val CENTRE_Y = FloatArray(PadConfig.ROWS * PadConfig.COLUMNS) { CENTRE[it / PadConfig.COLUMNS] }

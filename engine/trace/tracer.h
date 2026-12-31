@@ -65,7 +65,8 @@ public:
     // Stamps jniReturn: called right after the note's queue push (or its refusal).
     void note_sent(int32_t id, int32_t pad, NoteStatus status, int64_t touch_ns) noexcept [[clang::nonblocking]];
     // The hit that led to the last note sent (-1 = none since the last hit): strength -1 and height below 0 for a sound
-    // without a hit; height = the touch's height within its pad, 0 (top) to 1 (bottom).
+    // without a hit; height = the touch's height in its key's strength range,
+    // 0 (the loudest end: a pad's top, a piano key's bottom) to 1 (the softest).
     void hit(int32_t pad, int32_t strength, int32_t layer, float gain, float height) noexcept [[clang::nonblocking]];
     void screen(const char* key, bool open) noexcept [[clang::nonblocking]];
     // The pad canvas drew a played hit's flash for the first time (F1); the times in ns, 0 = not known.
