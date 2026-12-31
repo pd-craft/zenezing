@@ -44,7 +44,6 @@ import com.pdcraft.zenezing.domain.settings.Settings
 import com.pdcraft.zenezing.domain.touch.HitStrength
 import com.pdcraft.zenezing.domain.touch.PadIndex
 import com.pdcraft.zenezing.domain.touch.PadTiling
-import com.pdcraft.zenezing.domain.touch.PianoShown
 import com.pdcraft.zenezing.services.audio.api.NoteSender
 import com.pdcraft.zenezing.services.state.api.Action
 import com.pdcraft.zenezing.services.state.api.ActionSource
@@ -73,7 +72,6 @@ import com.pdcraft.zenezing.services.state.api.SetPadLayout
 import com.pdcraft.zenezing.services.state.api.SetPianoView
 import com.pdcraft.zenezing.services.state.api.SetShowNoteLabels
 import com.pdcraft.zenezing.services.state.api.ShowView
-import com.pdcraft.zenezing.services.state.api.ShownPiano
 import com.pdcraft.zenezing.ui.components.Divider
 import com.pdcraft.zenezing.ui.components.DividerAxis
 import com.pdcraft.zenezing.ui.fx.FxListScreen
@@ -104,7 +102,6 @@ import com.pdcraft.zenezing.ui.settings.SettingsScreen
 import com.pdcraft.zenezing.ui.settings.StateFileActions
 import com.pdcraft.zenezing.ui.theme.AppTheme
 import com.pdcraft.zenezing.ui.theme.WindowLook
-import com.pdcraft.zenezing.ui.theme.WindowSizeClassBucket
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlin.math.roundToInt
@@ -174,20 +171,15 @@ fun App(
         val padNotes = remember(state.engineBank, state.settings.padLayout) { shownPadNotes(state) }
         // What the piano shows (none on a layout of pads). Its keys take the window whatever its size.
         val pianoShown = shownPiano(state)
-        val piano = pianoShown is ShownPiano.Keys
+        // The layout in use, built again only when its inputs change; the parts of the screen read its fields.
+        val form = remember(pianoShown, state.settings.pianoView, sizeClass) { playForm(pianoShown, state.settings.pianoView, sizeClass) }
         val pickerOpen = Layer.BankPicker in state.layers
         val padLayoutOpen = Layer.PadLayoutPicker in state.layers
         val page = openPage(state.layers)
         // Read here, not in the gear's lambda: a lambda that holds the State is new on each slide step and recomposes the header.
         val settingsOpen = Layer.Settings in state.layers
-        // A side pane would cover part of the keys, so on the piano the pages are full screen at any width.
-        val pageFullScreen = sizeClass == WindowSizeClassBucket.Compact || piano
-        // The piano's strip holds the favourites from 600 dp of width; a split window gives them their own row at the bottom.
-        val favouritesInStrip = piano && sizeClass != WindowSizeClassBucket.Compact
-        // No pop-up or full-screen layer over the instrument: the snow and the Stage scene run only then (animations never tick under
-        // a cover).
-        val uncovered = !pickerOpen && !padLayoutOpen && !(page != null && pageFullScreen)
-        val stageShown = state.playView == PlayView.Stage && uncovered
+        val uncovered = isUncovered(state.layers, form.pages)
+        val stageShown = isStageOpen(state.playView, uncovered)
         // The snow's area: the whole window in every view (Settings' full-screen snow) or the Stage scene only. A played hit starts a
         // run there when none falls (a new run number); the snow ends it once faded and reads the number itself, so a run recomposes
         // only the snow.
@@ -258,32 +250,15 @@ fun App(
                     onSelect = { dispatch(SelectPreset(it, ActionSource.User)) },
                     uiLog = uiLog,
                     columns = columns,
-                    pianoStrip = favouritesInStrip,
+                    compact = form.favourites == FavouritesPlace.Strip,
                     modifier = rowModifier,
                 )
             }
             val metrics = adaptiveWindowMetrics(adaptiveInfo, safeWidthDp = maxWidth.value, safeHeightDp = maxHeight.value)
-            val headerHeightDp = theme.sizes.controlRowWithCaption.value
-            val arrangement =
-                arrangementFor(
-                    windowInfo = metrics,
-                    headerHeightDp = headerHeightDp,
-                    sideMarginDp = theme.sizes.sideMargin.value,
-                    minFxPanelHeightDp = theme.sizes.minFxPanelHeight.value,
-                    gestureInsetDp = sideGestureInset().value,
-                    maxGridSideDp = maxGridSide(theme.pad.maxPadSide, theme.pad.gap).value,
-                    touchTargetDp = theme.sizes.touchTarget.value,
-                    instrumentScale = instrumentScale(state.playView),
-                    roofDp = theme.roofHeight.value,
-                    bottomReserveDp = if (pinnedPresets.isNotEmpty()) theme.sizes.favouritesRow.value else 0f,
-                    piano = piano,
-                )
+            val ownFavouritesRow = pinnedPresets.isNotEmpty() && form.favourites == FavouritesPlace.OwnRow
+            val arrangement = themedArrangement(metrics, pianoShown, state.playView, ownFavouritesRow)
             val viewOpen = state.playView != PlayView.Stage
-            val ownFavouritesRow = pinnedPresets.isNotEmpty() && !favouritesInStrip
-            val pianoHeights = shownPianoHeights(pianoShown, maxHeight, favouritesRow = ownFavouritesRow)
-            // A phone's piano leaves the view no room: a Stage that is not on screen starts no snow.
-            val stageOnScreen = stageShown && (!piano || pianoHeights.viewDp > 0f)
-            val snowShown = if (state.settings.fullScreenSnow) uncovered else stageOnScreen
+            val snowShown = canSnowStart(state.settings.fullScreenSnow, uncovered, isStageOnScreen(stageShown, arrangement))
             val onPlay =
                 remember(stageLook, snowShown, theme.garland) {
                     val snows = stageLook != null && snowShown
@@ -299,11 +274,7 @@ fun App(
                         }
                     }
                 }
-            val instrumentPlayable =
-                !pickerOpen &&
-                    !padLayoutOpen &&
-                    !(viewOpen && arrangement.usesFullScreenFxOverlay()) &&
-                    !(page != null && pageFullScreen)
+            val instrumentPlayable = isInstrumentPlayable(state.playView, uncovered, arrangement)
             if (uiLog != null) {
                 DisposableEffect(instrumentPlayable, uiLog) {
                     if (instrumentPlayable) uiLog.write(instrumentMarker(showing = true))
@@ -322,7 +293,6 @@ fun App(
                 viewOpen = viewOpen,
                 instrumentScale = instrumentScale(state.playView),
                 instrumentFullWidth = state.settings.padLayout.tiling != PadTiling.Rect,
-                pianoHeights = pianoHeights,
                 header = {
                     InstrumentHeader(
                         view = state.playView,
@@ -349,14 +319,12 @@ fun App(
                         },
                         favourites = {
                             // One share per favourite, as each view button has one: the strip's views and favourites are equally wide.
-                            if (favouritesInStrip && pinnedPresets.isNotEmpty()) {
+                            if (form.favourites == FavouritesPlace.Strip && pinnedPresets.isNotEmpty()) {
                                 favouritesRow(PresetLibrary.MAX_PINNED_PRESETS, Modifier.weight(pinnedPresets.size.toFloat()))
                             }
                         },
-                        showPianoView = pianoShown is ShownPiano.Keys && pianoShown.shown != PianoShown.Kit,
-                        pianoView = state.settings.pianoView,
+                        form = form.header,
                         onShowPianoView = { dispatch(SetPianoView(it, ActionSource.User)) },
-                        pianoStrip = piano,
                         loadingInHeader = bankSpinnerInHeader(pinnedPresets, presetLibrary?.activeId, state.bank),
                         uiLog = uiLog,
                         modifier =
@@ -393,7 +361,7 @@ fun App(
                                         background = state.settings.stageBackground,
                                         images = stageImages,
                                         // The ledge is the pads' overlay's, which the piano's keys do not take.
-                                        ledgeInset = theme.garland.above * (if (piano) 0f else 1f),
+                                        ledgeInset = theme.garland.above * (if (form.hasPadsOverlay) 1f else 0f),
                                         celebration = state.celebration,
                                         animationRate = state.settings.animationRate,
                                         snowPlace = snowPlace,
@@ -416,7 +384,7 @@ fun App(
                                     view = PlayView.Quick,
                                     currentBankName = currentBankName,
                                     onOpenInstrument = onOpenInstrument,
-                                    piano = piano,
+                                    quickLayout = form.quick,
                                 )
                             PlayView.Pro ->
                                 FxListScreen(
@@ -426,6 +394,7 @@ fun App(
                                     view = PlayView.Pro,
                                     currentBankName = currentBankName,
                                     onOpenInstrument = onOpenInstrument,
+                                    quickLayout = form.quick,
                                 )
                         }
                     }
@@ -465,7 +434,7 @@ fun App(
                             piano = pianoShown,
                         )
                         // The pads' overlay lays out a pad grid: the keys take neither the icicles nor the garland.
-                        if (!piano && (theme.icicles != null || theme.garland != null)) {
+                        if (form.hasPadsOverlay && (theme.icicles != null || theme.garland != null)) {
                             PadsOverlay(
                                 mode = state.settings.padLayout,
                                 icicles = theme.icicles,
@@ -488,7 +457,7 @@ fun App(
                         PageOverlay(
                             state = state,
                             page = page,
-                            fullScreen = pageFullScreen,
+                            fullScreen = form.pages == PageForm.FullScreen,
                             alignStart = arrangement == ScreenArrangement.ExpandedLandscape,
                             appInfo = appInfo,
                             loader = loader,

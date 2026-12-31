@@ -52,10 +52,10 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The Play header row: the view switch (Stage, then Quick and Pro when the Settings switches show them; the switch is hidden when only
- * Stage is left), the [favourites] slot, the piano view button when [showPianoView] (the glyph of [pianoView]; a tap goes to the next
+ * Stage is left), the [favourites] slot, the piano view button when [form] has one (the glyph of its view; a tap goes to the next
  * view), the pad layout button (its caption from [padLayoutCaptionShown] of this row's own width, else its glyph), and the Settings
- * gear, and after it the bank spinner while [loadingInHeader] (no favourite plays). On the piano's strip ([pianoStrip], a drum kit's
- * too) the pad layout button is always its glyph, the buttons take [ButtonStyle.Strip], and the view buttons and the
+ * gear, and after it the bank spinner while [loadingInHeader] (no favourite plays). On the piano's strip ([form] is a [HeaderForm.Strip],
+ * a drum kit's too) the pad layout button is always its glyph, the buttons take [ButtonStyle.Strip], and the view buttons and the
  * favourites, one share each (the favourites' share is the caller's weight), share the width the glyphs leave. Reads no store.
  */
 @Suppress("LongParameterList", "LongMethod") // Flat header slot parameters; one row of the view switch and two buttons.
@@ -72,23 +72,24 @@ internal fun InstrumentHeader(
     onToggleSettings: () -> Unit,
     loadingInHeader: Boolean,
     uiLog: UiLog?,
+    form: HeaderForm,
     modifier: Modifier = Modifier,
     favourites: @Composable RowScope.() -> Unit = {},
-    showPianoView: Boolean = false,
-    pianoView: PianoView = PianoView.Wide,
     onShowPianoView: (PianoView) -> Unit = {},
-    pianoStrip: Boolean = false,
     shown: (String) -> String = { it },
 ) {
     val theme = AppTheme.values
     val uiWriter = rememberUiLineWriter(uiLog)
     val viewSwitchDesc = shown(stringResource(Res.string.view_switch_desc))
-    val buttonStyle = if (pianoStrip) ButtonStyle.Strip else ButtonStyle.Header
+    val strip = form is HeaderForm.Strip
+    // No view button on a row of pads, nor on a drum kit's strip.
+    val viewButton = (form as? HeaderForm.Strip)?.viewButton ?: PianoViewButton.None
+    val buttonStyle = if (strip) ButtonStyle.Strip else ButtonStyle.Header
     // One share per view button (Stage is always one), so the view buttons and the favourites are equally wide on the piano's strip.
     val viewShares = 1f + (if (showQuick) 1f else 0f) + (if (showPro) 1f else 0f)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // The caption rule reads this row's own width; the piano strip shows glyphs only.
-        val captioned = !pianoStrip && padLayoutCaptionShown(maxWidth.value)
+        val captioned = !strip && padLayoutCaptionShown(maxWidth.value)
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = theme.spacing.small, vertical = theme.spacing.small),
             horizontalArrangement = Arrangement.spacedBy(theme.sizes.targetGap),
@@ -137,7 +138,8 @@ internal fun InstrumentHeader(
                 Spacer(Modifier.weight(1f))
             }
             favourites()
-            if (showPianoView) {
+            if (viewButton is PianoViewButton.Shown) {
+                val pianoView = viewButton.view
                 val pianoViewDesc = shown(stringResource(Res.string.piano_view_desc, stringResource(pianoViewName(pianoView))))
                 PageActionButton(
                     text = "",

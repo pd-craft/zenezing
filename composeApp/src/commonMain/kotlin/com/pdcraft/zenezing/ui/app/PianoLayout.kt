@@ -1,44 +1,24 @@
+@file:Suppress("MatchingDeclarationName") // Holds the piano's heights, their functions and the layout that uses them.
+
 package com.pdcraft.zenezing.ui.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import com.pdcraft.zenezing.domain.touch.PianoShown
-import com.pdcraft.zenezing.services.state.api.ShownPiano
-import com.pdcraft.zenezing.ui.theme.AppTheme
+import com.pdcraft.zenezing.domain.presets.PresetLibrary
 
-/**
- * The heights the theme gives the view area and the keys of [piano] in [safeHeight]: the app root asks them whether the view shows, the
- * scaffold lays both out. [favouritesRow]: the favourites have their own row, not the strip. A layout of pads has no keys.
- */
-@Composable
-internal fun shownPianoHeights(piano: ShownPiano, safeHeight: Dp, favouritesRow: Boolean): PianoHeights {
-    val theme = AppTheme.values
-    val freeDp =
-        pianoFreeHeightDp(
-            safeHeightDp = safeHeight.value,
-            stripDp = theme.sizes.controlRowWithCaption.value,
-            favouritesRowDp = if (favouritesRow) theme.sizes.favouritesRow.value else 0f,
-        )
-    return when (piano) {
-        ShownPiano.None -> PianoHeights(viewDp = freeDp, keysDp = 0f)
-        is ShownPiano.Keys ->
-            pianoHeights(
-                freeDp = freeDp,
-                rows = pianoRows(piano.shown),
-                viewOpen = piano.viewOpen,
-                maxKeyDp = theme.piano.longestKey.value,
-                // The view area's floor is the inline FX panel's, under the Christmas roof as in arrangementFor.
-                minViewDp = theme.sizes.minFxPanelHeight.value + theme.roofHeight.value,
-            )
-    }
+/** The heights in dp of the piano's view area and of its keys: together they fill the height the strip and the favourites row leave. */
+internal data class PianoHeights(val viewDp: Float, val keysDp: Float) {
+    /** Whether the keys leave the view area any room: without it the view is not composed. */
+    val hasView: Boolean get() = viewDp > 0f
 }
-
-/** The rows of keys in [shown], as `PianoKeys.rowCount` (shared code) counts them: the arrangement sizes the keys before any exist. */
-private fun pianoRows(shown: PianoShown): Int =
-    when (shown) {
-        PianoShown.TwoRows -> 2
-        PianoShown.Wide, PianoShown.Dense, PianoShown.Kit -> 1
-    }
 
 /** The height in dp for the view area and the keys: the safe height less the [stripDp] and, with its own row, the favourites row. */
 internal fun pianoFreeHeightDp(safeHeightDp: Float, stripDp: Float, favouritesRowDp: Float): Float =
@@ -58,4 +38,28 @@ internal fun pianoHeights(freeDp: Float, rows: Int, viewOpen: Boolean, maxKeyDp:
     val keys = minOf(free, rows * maxKeyDp)
     val view = free - keys
     return if (view < minViewDp) PianoHeights(viewDp = 0f, keysDp = free) else PianoHeights(viewDp = view, keysDp = keys)
+}
+
+@Suppress("LongParameterList") // Internal arrangement slot helper.
+@Composable
+internal fun PianoLayout(
+    keysHeight: Dp,
+    viewShown: Boolean,
+    sideInsets: SideInsets,
+    header: @Composable () -> Unit,
+    viewArea: @Composable () -> Unit,
+    instrument: @Composable () -> Unit,
+    favourites: (@Composable (columns: Int) -> Unit)?,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth()) { header() }
+        Box(Modifier.fillMaxWidth().weight(1f)) { if (viewShown) viewArea() }
+        // The keys keep clear of the system Back zone by each side's own inset. The zone is at the physical edges, so the sides are
+        // absolute, not start/end; the strip and the view keep the full width.
+        Box(
+            Modifier.fillMaxWidth().height(keysHeight).absolutePadding(left = sideInsets.left, right = sideInsets.right),
+            contentAlignment = Alignment.Center,
+        ) { instrument() }
+        if (favourites != null) Box(Modifier.fillMaxWidth()) { favourites(PresetLibrary.MAX_PINNED_PRESETS) }
+    }
 }

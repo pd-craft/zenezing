@@ -24,6 +24,14 @@ enum class PianoView(override val wireKey: String) : WireKeyed {
 /** The keys on screen: a [PianoView]'s, or a kit's nine. */
 enum class PianoShown { Wide, Dense, TwoRows, Kit }
 
+/** The rows of keys, one above the other. */
+val PianoShown.rows: Int
+    get() =
+        when (this) {
+            PianoShown.TwoRows -> 2
+            PianoShown.Wide, PianoShown.Dense, PianoShown.Kit -> 1
+        }
+
 /** What the piano shows for the chosen [view]: a kit (not [pitched]) its own keys; two rows turn dense while [viewOpen] (Quick or Pro). */
 fun pianoShown(view: PianoView, viewOpen: Boolean, pitched: Boolean): PianoShown =
     when {

@@ -21,10 +21,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.SoundEffectOnInteraction
 import androidx.lifecycle.lifecycleScope
 import com.pdcraft.zenezing.domain.statefile.StateFileCodec
-import com.pdcraft.zenezing.domain.touch.PadLayoutMode
 import com.pdcraft.zenezing.services.assets.api.AssetRead
+import com.pdcraft.zenezing.services.state.api.ShownPiano
 import com.pdcraft.zenezing.services.state.api.State
 import com.pdcraft.zenezing.services.state.api.isDemoLayout
+import com.pdcraft.zenezing.services.state.api.shownPiano
 import com.pdcraft.zenezing.ui.app.App
 import com.pdcraft.zenezing.ui.app.collectForViews
 import com.pdcraft.zenezing.ui.markers.UiLog
@@ -138,7 +139,7 @@ class MainActivity : ComponentActivity() {
 
     // sensorLandscape: landscape either way up, the sensor decides, also with rotation locked; unspecified gives the rotation back.
     private fun screenOrientationOf(state: State): Int =
-        if (state.settings.padLayout == PadLayoutMode.Piano) {
+        if (shownPiano(state) is ShownPiano.Keys) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

@@ -39,6 +39,12 @@ class PianoViewTests {
     }
 
     @Test
+    fun onlyTheTwoRowsViewHasTwoRows() {
+        assertEquals(listOf(PianoShown.TwoRows), PianoShown.entries.filter { it.rows == 2 })
+        assertEquals(listOf(PianoShown.Wide, PianoShown.Dense, PianoShown.Kit), PianoShown.entries.filter { it.rows == 1 })
+    }
+
+    @Test
     fun blackKeysAreShorterWhereARowHasHalfTheHeight() {
         val full = pianoBlackShare(PianoShown.Wide, viewOpen = false)
         assertEquals(full, pianoBlackShare(PianoShown.Dense, viewOpen = false))

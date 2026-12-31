@@ -29,7 +29,7 @@ import com.pdcraft.zenezing.ui.theme.favouriteFaceAt
  * One favourite Sound: its [label] on one line, centred, in the own face of its [slot] in the row. The chosen one has the theme's chosen
  * look (a chosen face, or a frame round its own) and its name in the chosen weight, so the state is never colour alone.
  * [loadingDescription] (null when not loading) puts a spinner at the button's end, spoken as it.
- * [pianoStrip]: the look of the piano's narrow strip, the smallest side padding and the caption size.
+ * [compact]: the tight look, the smallest side padding and the caption size.
  */
 @Suppress("LongParameterList") // Flat favourite texts and state; the caller arranges the buttons.
 @Composable
@@ -41,7 +41,7 @@ internal fun FavouriteButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     loadingDescription: String? = null,
-    pianoStrip: Boolean = false,
+    compact: Boolean = false,
 ) {
     val theme = AppTheme.values
     val look = theme.controls
@@ -76,8 +76,8 @@ internal fun FavouriteButton(
         }
         // On the piano's strip a favourite is about 75 dp wide (Pixel 7 landscape, 2026-12-31): its name takes the smallest side padding
         // and the caption size, so the four factory names stay whole. The other rows keep the label size and their small padding.
-        val sideSpacing = if (pianoStrip) theme.spacing.labelGap else theme.spacing.small
-        val nameStyle = if (pianoStrip) theme.text.caption else theme.text.label
+        val sideSpacing = if (compact) theme.spacing.labelGap else theme.spacing.small
+        val nameStyle = if (compact) theme.text.caption else theme.text.label
         // Equal room at both ends, so the name stays centred; the spinner's room while the bank loads.
         val labelSide =
             if (loadingDescription == null) sideSpacing else theme.sizes.loadingSpinner + sideSpacing + sideSpacing

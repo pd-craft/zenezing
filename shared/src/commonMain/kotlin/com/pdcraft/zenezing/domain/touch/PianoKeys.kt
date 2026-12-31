@@ -22,7 +22,7 @@ private const val HALF_BLACK_WIDTH = 0.31f
  * the canvas: a gap between them is only drawn. Made once per size or change of what is shown; its functions allocate nothing.
  */
 class PianoKeys(val shown: PianoShown, val width: Float, val height: Float, blackShare: Float) : TouchField {
-    val rowCount: Int = if (shown == PianoShown.TwoRows) 2 else 1
+    val rowCount: Int = shown.rows
 
     private val keysPerRow: Int =
         when (shown) {

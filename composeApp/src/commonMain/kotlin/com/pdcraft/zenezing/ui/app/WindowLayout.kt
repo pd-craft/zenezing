@@ -4,30 +4,32 @@ import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.ui.unit.Dp
 import androidx.window.core.layout.WindowSizeClass
 import com.pdcraft.zenezing.domain.touch.PadConfig
+import com.pdcraft.zenezing.domain.touch.rows
+import com.pdcraft.zenezing.services.state.api.ShownPiano
 import com.pdcraft.zenezing.ui.theme.WindowSizeClassBucket
 
 /** Screen arrangement picked by [arrangementFor] from the adaptive window metrics and safe-area size. */
-internal enum class ScreenArrangement {
+internal sealed interface ScreenArrangement {
     /** Phone portrait: header · inline FX panel (when open) · bottom-anchored instrument square. */
-    PhonePortrait,
+    data object PhonePortrait : ScreenArrangement
 
     /** Small phone portrait (free height below theme minimum): FX panel opens full screen over the area between header and favourites. */
-    PhonePortraitFullScreenFx,
+    data object PhonePortraitFullScreenFx : ScreenArrangement
 
     /** Phone landscape (compact height): instrument square on one side · header + FX panel in side column. */
-    PhoneLandscape,
+    data object PhoneLandscape : ScreenArrangement
 
     /** Tablet / unfolded portrait (medium or expanded width): merged header · FX pane top · capped instrument square bottom. */
-    LargePortrait,
+    data object LargePortrait : ScreenArrangement
 
     /** Tablet landscape (expanded width, width >= height): merged header · FX pane + capped instrument square side by side. */
-    ExpandedLandscape,
+    data object ExpandedLandscape : ScreenArrangement
 
     /** Foldable half-opened tabletop: header + FX pane in upper half · instrument square in lower half. */
-    Tabletop,
+    data object Tabletop : ScreenArrangement
 
-    /** Piano: the keys over the full width under one strip; the view area takes what the keys leave (`pianoHeights`, PianoLayout.kt). */
-    Piano,
+    /** Piano: the keys over the full width under one strip; the view area takes what the keys leave, both in [heights]. */
+    data class Piano(val heights: PianoHeights) : ScreenArrangement
 }
 
 /** Pure window metrics used by [arrangementFor] so unit tests cover every device class without Compose runtime. */
@@ -38,9 +40,6 @@ internal data class AdaptiveWindowMetrics(
     val heightDp: Float,
     val isTabletop: Boolean,
 )
-
-/** The heights in dp of the piano's view area and of its keys: together they fill the height the strip and the favourites row leave. */
-internal data class PianoHeights(val viewDp: Float, val keysDp: Float)
 
 /** Maps Material 3 adaptive [windowSizeClass] to the app's width bucket (600 / 840 dp breakpoints). */
 internal fun windowSizeClassBucket(windowSizeClass: WindowSizeClass): WindowSizeClassBucket =
@@ -63,9 +62,9 @@ internal fun adaptiveWindowMetrics(windowInfo: WindowAdaptiveInfo, safeWidthDp: 
 /**
  * Chooses the screen arrangement for [windowInfo] given the header height, side margin, the pads' inputs for [instrumentSide],
  * the Christmas roof ([roofDp], 0 in Studio), the minimum inline FX panel height and the favourites row's bottom reserve (all in dp).
- * Pure function: the chosen [piano] layout wins first, whatever the window; then tabletop, then compact height (phone landscape),
- * then tablet/unfolded layouts, then phone portrait with full-screen FX fallback when the free height above the pads is below
- * [minFxPanelHeightDp].
+ * Pure function: the keys of [piano] win first, whatever the window, and get their heights ([longestKeyDp]: the length a key stops at);
+ * then tabletop, then compact height (phone landscape), then tablet/unfolded layouts, then phone portrait with full-screen FX fallback
+ * when the free height above the pads is below [minFxPanelHeightDp].
  */
 @Suppress("LongParameterList") // Plain dp inputs the caller reads from the theme and the window: no Compose runtime here.
 internal fun arrangementFor(
@@ -78,11 +77,22 @@ internal fun arrangementFor(
     touchTargetDp: Float,
     instrumentScale: Float,
     roofDp: Float,
+    piano: ShownPiano,
+    longestKeyDp: Float,
     bottomReserveDp: Float = 0f,
-    piano: Boolean = false,
 ): ScreenArrangement =
     when {
-        piano -> ScreenArrangement.Piano
+        piano is ShownPiano.Keys ->
+            ScreenArrangement.Piano(
+                pianoHeights(
+                    freeDp = pianoFreeHeightDp(windowInfo.heightDp, headerHeightDp, bottomReserveDp),
+                    rows = piano.shown.rows,
+                    viewOpen = piano.viewOpen,
+                    maxKeyDp = longestKeyDp,
+                    // The view area's floor is the inline FX panel's, under the Christmas roof as above the pads.
+                    minViewDp = minFxPanelHeightDp + roofDp,
+                ),
+            )
         windowInfo.isTabletop -> ScreenArrangement.Tabletop
         windowInfo.compactHeight -> ScreenArrangement.PhoneLandscape
         windowInfo.widthBucket == WindowSizeClassBucket.Expanded && windowInfo.widthDp >= windowInfo.heightDp ->
@@ -165,7 +175,7 @@ internal fun instrumentSide(
             ScreenArrangement.ExpandedLandscape ->
                 safeHeightDp.coerceAtMost(safeWidthDp * EXPANDED_LANDSCAPE_MAX_INSTRUMENT_SHARE).coerceAtMost(maxGridSideDp)
             ScreenArrangement.Tabletop -> error("Tabletop has no single pads side: its layout fits the pads to the lower half")
-            ScreenArrangement.Piano -> error("Piano has no pads side: its keys take the height pianoHeights leaves")
+            is ScreenArrangement.Piano -> error("Piano has no pads side: its keys take the height pianoHeights leaves")
         }
     return side * instrumentScale
 }

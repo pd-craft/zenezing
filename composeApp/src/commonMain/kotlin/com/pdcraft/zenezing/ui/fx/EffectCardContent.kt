@@ -9,11 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.pdcraft.zenezing.domain.catalogue.EffectChip
 import com.pdcraft.zenezing.domain.catalogue.FxCardId
-import com.pdcraft.zenezing.domain.catalogue.OffOn
-import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
 import com.pdcraft.zenezing.domain.catalogue.ParameterId
 import com.pdcraft.zenezing.domain.catalogue.ParameterRow
-import com.pdcraft.zenezing.domain.catalogue.ParameterUnit
 import com.pdcraft.zenezing.domain.catalogue.clamp
 import com.pdcraft.zenezing.domain.catalogue.fromNormalised
 import com.pdcraft.zenezing.domain.catalogue.toNormalised
@@ -35,8 +32,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Shared card body rendered identically in Tab view and expanded List view (its head is the card shell's): optional Reverb chips row,
- * parameter rows in order, optional Pitch controls slot, one hint line. On the [piano] neighbouring sliders stand in two columns, their
- * lines packed; every other row keeps the full width.
+ * parameter rows in order, optional Pitch controls slot, one hint line. On [CardColumns.Two] neighbouring sliders stand in two columns,
+ * their lines packed; every other row keeps the full width.
  */
 @Suppress("LongParameterList", "LongMethod") // Shared stateless card body: slices and callbacks from FxListScreen, one flat list of lines.
 @Composable
@@ -57,15 +54,15 @@ internal fun EffectCardContent(
     glyphs: NumberGlyphs,
     shown: (String) -> String,
     uiLog: UiLog?,
-    piano: Boolean,
+    columns: CardColumns,
     modifier: Modifier = Modifier,
     pitchContent: (@Composable () -> Unit)? = null,
 ) {
     val theme = AppTheme.values
-    val columns = if (piano) PIANO_COLUMNS else 1
+    val compact = columns == CardColumns.Two
     val lines = remember(rows, rowIds, columns) { cardLines(rows, rowIds, columns) }
     // A compact slider has no room of its own above it.
-    val topRoom = if (piano) Modifier.padding(top = theme.spacing.labelGap) else Modifier
+    val topRoom = if (compact) Modifier.padding(top = theme.spacing.labelGap) else Modifier
     Column(
         modifier = modifier.fillMaxWidth().then(topRoom).padding(bottom = theme.spacing.small),
         verticalArrangement = Arrangement.spacedBy(theme.spacing.labelGap),
@@ -82,27 +79,11 @@ internal fun EffectCardContent(
             pitchContent()
         } else {
             for (line in lines) {
-                EvenLine(line, columns = if (isSlider(rows[rowIds[line.first()].index])) columns else 1) { index, cellModifier ->
-                    val id = rowIds[index]
-                    val row = rows[id.index]
-                    if (row.key == ParameterCatalogue.KEY_INPUT_VOLUME_MIN) {
-                        val maxId = ParameterCatalogue.idOf(rows, ParameterCatalogue.KEY_INPUT_VOLUME_MAX)
-                        VolumeRangeRow(
-                            minRow = row,
-                            maxRow = rows[maxId.index],
-                            minDb = valueOf(id),
-                            maxDb = valueOf(maxId),
-                            glyphs = glyphs,
-                            onRangeChange = { minDb, maxDb ->
-                                onSetParameter(id, minDb.toFloat())
-                                onSetParameter(maxId, maxDb.toFloat())
-                            },
-                            shown = shown,
-                            uiLog = uiLog,
-                        )
-                    } else {
-                        CardParameterRow(
-                            row = row,
+                when (line) {
+                    is CardLine.Sliders -> EvenLine(line.indices, columns = columns.count) { index, cellModifier ->
+                        val id = rowIds[index]
+                        CardSliderRow(
+                            row = rows[id.index],
                             value = valueOf(id),
                             resting = resting[index],
                             outputOf = { outputOf(id) },
@@ -110,10 +91,42 @@ internal fun EffectCardContent(
                             onValueChange = { onSetParameter(id, it) },
                             shown = shown,
                             uiLog = uiLog,
-                            compact = piano,
+                            compact = compact,
                             modifier = cellModifier,
                         )
                     }
+                    is CardLine.Switch -> {
+                        val id = rowIds[line.index]
+                        CardSwitchRow(
+                            row = rows[id.index],
+                            value = valueOf(id),
+                            glyphs = glyphs,
+                            onValueChange = { onSetParameter(id, it) },
+                            shown = shown,
+                        )
+                    }
+                    is CardLine.Choice -> {
+                        val id = rowIds[line.index]
+                        CardChoiceRow(
+                            row = rows[id.index],
+                            value = valueOf(id),
+                            onValueChange = { onSetParameter(id, it) },
+                            shown = shown,
+                        )
+                    }
+                    is CardLine.VolumeRange -> VolumeRangeRow(
+                        minRow = rows[line.min.index],
+                        maxRow = rows[line.max.index],
+                        minDb = valueOf(line.min),
+                        maxDb = valueOf(line.max),
+                        glyphs = glyphs,
+                        onRangeChange = { minDb, maxDb ->
+                            onSetParameter(line.min, minDb.toFloat())
+                            onSetParameter(line.max, maxDb.toFloat())
+                        },
+                        shown = shown,
+                        uiLog = uiLog,
+                    )
                 }
             }
         }
@@ -126,36 +139,50 @@ internal fun EffectCardContent(
     }
 }
 
-/** Whether [row] shows as a slider: not a switch, a chooser or an end of the Input Volume's range slider. */
-private fun isSlider(row: ParameterRow): Boolean =
-    row.unit != ParameterUnit.Choice &&
-        row.key != ParameterCatalogue.KEY_INPUT_VOLUME_MIN &&
-        row.key != ParameterCatalogue.KEY_INPUT_VOLUME_MAX
-
-/**
- * The card's lines as indices into [rowIds], in order: up to [columns] neighbouring sliders share a line, any other row stands alone.
- * The Input Volume's two rows are one range slider, drawn where its min row stands, so its max row has no line.
- */
-private fun cardLines(rows: List<ParameterRow>, rowIds: List<ParameterId>, columns: Int): List<List<Int>> {
-    val lines = mutableListOf<List<Int>>()
-    var sliders = emptyList<Int>()
-    for (index in rowIds.indices) {
-        val row = rows[rowIds[index].index]
-        if (isSlider(row)) {
-            sliders = sliders + index
-        } else {
-            lines.addAll(sliders.chunked(columns))
-            sliders = emptyList()
-            if (row.key != ParameterCatalogue.KEY_INPUT_VOLUME_MAX) lines.add(listOf(index))
-        }
-    }
-    lines.addAll(sliders.chunked(columns))
-    return lines.toList()
+/** The row's label; a row a macro moves shows the macro's name. */
+@Composable
+private fun cardRowLabel(row: ParameterRow, shown: (String) -> String): String {
+    val rowLabel = keyedText(labelKey(row))
+    val link = row.macro
+    return shown(
+        if (link is MacroLink) stringResource(Res.string.fx_row_macro_label, rowLabel, keyedText(macroKey(link.macro))) else rowLabel,
+    )
 }
 
-@Suppress("LongParameterList") // Internal dispatcher from catalogue row kind to its shared control widget.
 @Composable
-private fun CardParameterRow(
+private fun CardSwitchRow(
+    row: ParameterRow,
+    value: Float,
+    glyphs: NumberGlyphs,
+    onValueChange: (Float) -> Unit,
+    shown: (String) -> String,
+) {
+    ToggleRow(
+        label = cardRowLabel(row, shown),
+        stateText = shown(shownText(shownValue(row, value, glyphs))),
+        checked = value == row.max,
+        onCheckedChange = { onValueChange(if (it) row.max else row.min) },
+    )
+}
+
+@Composable
+private fun CardChoiceRow(
+    row: ParameterRow,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    shown: (String) -> String,
+) {
+    SegmentedRow(
+        label = cardRowLabel(row, shown),
+        items = row.choices.map { shown(keyedText(optionKey(it.wireKey))) },
+        selected = row.clamp(value).toInt(),
+        onSelect = { onValueChange(it.toFloat()) },
+    )
+}
+
+@Suppress("LongParameterList") // Flat row values and callbacks from the card body.
+@Composable
+private fun CardSliderRow(
     row: ParameterRow,
     value: Float,
     resting: Float,
@@ -167,55 +194,28 @@ private fun CardParameterRow(
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // A row a macro moves shows the macro's name.
-    val rowLabel = keyedText(labelKey(row))
     val link = row.macro
-    val label =
-        shown(
-            if (link is MacroLink) stringResource(Res.string.fx_row_macro_label, rowLabel, keyedText(macroKey(link.macro))) else rowLabel,
-        )
     val sliderLine = rememberUiLineWriter(uiLog)
-    when {
-        // An Off/On choice row is a switch, wherever it is saved (Freeze, Low Cut).
-        row.choices == OffOn.entries ->
-            ToggleRow(
-                label = label,
-                stateText = shown(shownText(shownValue(row, value, glyphs))),
-                checked = value == row.max,
-                onCheckedChange = { onValueChange(if (it) row.max else row.min) },
-                modifier = modifier,
-            )
-        row.unit == ParameterUnit.Choice ->
-            SegmentedRow(
-                label = label,
-                items = row.choices.map { shown(keyedText(optionKey(it.wireKey))) },
-                selected = row.clamp(value).toInt(),
-                onSelect = { onValueChange(it.toFloat()) },
-                modifier = modifier,
-            )
-        else -> {
-            val base = shownText(shownValue(row, value, glyphs))
-            SliderRow(
-                label = label,
-                valueText =
-                    shown(
-                        if (link is MacroLink) {
-                            stringResource(Res.string.fx_base_result, base, shownText(shownValue(row, resting, glyphs)))
-                        } else {
-                            base
-                        },
-                    ),
-                position = row.toNormalised(value),
-                livePositionProvider = {
-                    val output = outputOf()
-                    if (output != value) row.toNormalised(output) else Float.NaN
+    val base = shownText(shownValue(row, value, glyphs))
+    SliderRow(
+        label = cardRowLabel(row, shown),
+        valueText =
+            shown(
+                if (link is MacroLink) {
+                    stringResource(Res.string.fx_base_result, base, shownText(shownValue(row, resting, glyphs)))
+                } else {
+                    base
                 },
-                onPositionChange = { onValueChange(row.fromNormalised(it)) },
-                onReset = { onValueChange(row.default) },
-                trackModifier = Modifier.uiTarget(sliderLine, "slider.${row.key}"),
-                modifier = modifier,
-                compact = compact,
-            )
-        }
-    }
+            ),
+        position = row.toNormalised(value),
+        livePositionProvider = {
+            val output = outputOf()
+            if (output != value) row.toNormalised(output) else Float.NaN
+        },
+        onPositionChange = { onValueChange(row.fromNormalised(it)) },
+        onReset = { onValueChange(row.default) },
+        trackModifier = Modifier.uiTarget(sliderLine, "slider.${row.key}"),
+        modifier = modifier,
+        compact = compact,
+    )
 }

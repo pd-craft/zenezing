@@ -15,20 +15,20 @@ import com.pdcraft.zenezing.ui.theme.AppTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The Shape section: one slider per macro at its saved position; a drag calls [onSetMacro] with the new position, 0..1. On the [piano]
- * the sliders stand in two columns with the smallest gaps, for its short view area.
+ * The Shape section: one slider per macro at its saved position; a drag calls [onSetMacro] with the new position, 0..1.
+ * On [CardColumns.Two] (the piano) the sliders stand in two columns with the smallest gaps, for its short view area.
  */
 @Composable
-internal fun ShapeSection(macros: MacroPositions, onSetMacro: (Macro, Float) -> Unit, shown: (String) -> String, piano: Boolean) {
+internal fun ShapeSection(macros: MacroPositions, onSetMacro: (Macro, Float) -> Unit, shown: (String) -> String, columns: CardColumns) {
     val theme = AppTheme.values
-    val columns = if (piano) PIANO_COLUMNS else 1
-    val gap = if (piano) theme.spacing.labelGap else theme.spacing.small
+    val compact = columns == CardColumns.Two
+    val gap = if (compact) theme.spacing.labelGap else theme.spacing.small
     Column(
         Modifier.fillMaxWidth().padding(vertical = gap),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        for (line in Macro.entries.chunked(columns)) {
-            EvenLine(line, columns) { macro, cellModifier ->
+        for (line in Macro.entries.chunked(columns.count)) {
+            EvenLine(line, columns.count) { macro, cellModifier ->
                 val position = macros.of(macro)
                 SliderRow(
                     label = shown(keyedText(macroKey(macro))),
@@ -36,7 +36,7 @@ internal fun ShapeSection(macros: MacroPositions, onSetMacro: (Macro, Float) -> 
                     position = position,
                     onPositionChange = { onSetMacro(macro, it) },
                     modifier = cellModifier,
-                    compact = piano,
+                    compact = compact,
                 )
             }
         }

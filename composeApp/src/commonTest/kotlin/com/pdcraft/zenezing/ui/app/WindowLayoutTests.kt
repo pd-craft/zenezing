@@ -1,5 +1,7 @@
 package com.pdcraft.zenezing.ui.app
 
+import com.pdcraft.zenezing.domain.touch.PianoShown
+import com.pdcraft.zenezing.services.state.api.ShownPiano
 import com.pdcraft.zenezing.ui.instrument.PAD_LAYOUT_CAPTION_MIN_WIDTH_DP
 import com.pdcraft.zenezing.ui.instrument.padLayoutCaptionShown
 import com.pdcraft.zenezing.ui.theme.WindowSizeClassBucket
@@ -7,6 +9,7 @@ import com.pdcraft.zenezing.ui.theme.themeValuesFor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 // Plain dp inputs of a Compact phone (AppTheme.kt sizes, maxPadSide 140 and gap 8); each expected value is worked out in its test.
@@ -18,6 +21,8 @@ private const val TOUCH_TARGET_DP = 48f
 private const val MAX_GRID_SIDE_DP = 444f // (140 + 8) * 3
 private const val GESTURE_INSET_DP = 29.7f // Pixel 7, gesture navigation (AppScaffold.kt sideGestureInset)
 private const val CHRISTMAS_ROOF_DP = 8.5f // roof gap 4 dp + icicle ledge 4.5 dp
+private val ONE_ROW = ShownPiano.Keys(PianoShown.Wide, viewOpen = false)
+private val TWO_ROWS = ShownPiano.Keys(PianoShown.TwoRows, viewOpen = false)
 
 @Suppress("FunctionName")
 class WindowLayoutTests {
@@ -30,12 +35,14 @@ class WindowLayoutTests {
     // The app's reserve with a pinned Sound: the favourites row under the pads.
     private val bottomDp = compactTheme.sizes.favouritesRow.value
 
+    @Suppress("LongParameterList") // One default per input a case varies.
     private fun arrangement(
         metrics: AdaptiveWindowMetrics,
         gestureInsetDp: Float = 0f,
         instrumentScale: Float = 1f,
         roofDp: Float = 0f,
-        piano: Boolean = false,
+        piano: ShownPiano = ShownPiano.None,
+        bottomReserveDp: Float = bottomDp,
     ): ScreenArrangement =
         arrangementFor(
             windowInfo = metrics,
@@ -47,9 +54,18 @@ class WindowLayoutTests {
             touchTargetDp = TOUCH_TARGET_DP,
             instrumentScale = instrumentScale,
             roofDp = roofDp,
-            bottomReserveDp = bottomDp,
             piano = piano,
+            longestKeyDp = longestKeyDp,
+            bottomReserveDp = bottomReserveDp,
         )
+
+    // The heights the arrangement carries in a tablet-wide window: its width and its class do not reach them.
+    private fun heightsIn(windowHeightDp: Float, piano: ShownPiano.Keys, roofDp: Float = 0f, bottomReserveDp: Float = 0f): PianoHeights {
+        val window = AdaptiveWindowMetrics(WindowSizeClassBucket.Expanded, false, 1280f, windowHeightDp, false)
+        return assertIs<ScreenArrangement.Piano>(
+            arrangement(window, roofDp = roofDp, piano = piano, bottomReserveDp = bottomReserveDp),
+        ).heights
+    }
 
     @Test
     fun Arrangement_PhonePortraitTallUsesInlineFxPanel() {
@@ -349,10 +365,44 @@ class WindowLayoutTests {
         val tabletop = AdaptiveWindowMetrics(WindowSizeClassBucket.Medium, false, 600f, 800f, true)
         // Without the piano the Pixel 7 landscape is PhoneLandscape; with the piano every window is Piano.
         assertEquals(ScreenArrangement.PhoneLandscape, arrangement(pixelSeven))
-        assertEquals(ScreenArrangement.Piano, arrangement(pixelSeven, piano = true))
-        assertEquals(ScreenArrangement.Piano, arrangement(tablet, piano = true))
-        assertEquals(ScreenArrangement.Piano, arrangement(split, piano = true))
-        assertEquals(ScreenArrangement.Piano, arrangement(tabletop, piano = true))
+        assertIs<ScreenArrangement.Piano>(arrangement(pixelSeven, piano = ONE_ROW))
+        assertIs<ScreenArrangement.Piano>(arrangement(tablet, piano = ONE_ROW))
+        assertIs<ScreenArrangement.Piano>(arrangement(split, piano = ONE_ROW))
+        assertIs<ScreenArrangement.Piano>(arrangement(tabletop, piano = ONE_ROW))
+    }
+
+    @Test
+    fun Arrangement_PianoRoofRaisesTheViewsFloor() {
+        // 588 dp high: 588 - 64 strip = 524 dp free, the keys 320 dp, 204 dp left for the view: over the 200 dp floor in Studio.
+        assertEquals(PianoHeights(viewDp = 204f, keysDp = 320f), heightsIn(588f, ONE_ROW))
+        // The roof's 8.5 dp raise the floor to 208.5 dp: the same view is too low, and the keys take all.
+        assertEquals(PianoHeights(viewDp = 0f, keysDp = 524f), heightsIn(588f, ONE_ROW, roofDp = CHRISTMAS_ROOF_DP))
+        // 592.5 dp high leaves exactly those 208.5 dp: the view shows.
+        assertEquals(PianoHeights(viewDp = 208.5f, keysDp = 320f), heightsIn(592.5f, ONE_ROW, roofDp = CHRISTMAS_ROOF_DP))
+    }
+
+    @Test
+    fun Arrangement_PianoOwnFavouritesRowTakesFromTheFreeHeight() {
+        // 800 dp high, the favourites in the strip: 736 dp free, the keys 320 dp, the view 416 dp.
+        assertEquals(PianoHeights(viewDp = 416f, keysDp = 320f), heightsIn(800f, ONE_ROW))
+        // Their own row takes 64 dp more: 672 dp free, the view 352 dp.
+        assertEquals(PianoHeights(viewDp = 352f, keysDp = 320f), heightsIn(800f, ONE_ROW, bottomReserveDp = bottomDp))
+        // A phone's split window, 383 dp high: 383 - 64 - 64 = 255 dp, all for the keys.
+        assertEquals(PianoHeights(viewDp = 0f, keysDp = 255f), heightsIn(383f, ONE_ROW, bottomReserveDp = bottomDp))
+    }
+
+    @Test
+    fun Arrangement_PianoTwoRowsTakeTwoKeyLengths() {
+        // 1064 dp high: 1000 dp free. One row takes 320 dp, two rows 640 dp; the view gets the rest.
+        assertEquals(PianoHeights(viewDp = 680f, keysDp = 320f), heightsIn(1064f, ONE_ROW))
+        assertEquals(PianoHeights(viewDp = 360f, keysDp = 640f), heightsIn(1064f, TWO_ROWS))
+    }
+
+    @Test
+    fun Arrangement_PianoOpenViewTakesHalf() {
+        // Pixel 7 landscape: 383 - 64 = 319 dp free; Quick or Pro open: half each.
+        val open = ShownPiano.Keys(PianoShown.Wide, viewOpen = true)
+        assertEquals(PianoHeights(viewDp = 159.5f, keysDp = 159.5f), heightsIn(383f, open))
     }
 
     @Test

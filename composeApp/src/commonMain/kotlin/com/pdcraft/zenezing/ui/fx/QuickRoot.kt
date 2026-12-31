@@ -43,6 +43,8 @@ private const val MAX_TAB_ROWS = 2
 // The piano's view area is short and wide: its tabs stand at the left in two columns, a third of the width; the open card takes the rest.
 private const val PIANO_TABS_WEIGHT = 1f
 private const val PIANO_CARD_WEIGHT = 2f
+// The tab strip's own columns on the piano, not the open card's CardColumns.
+private const val TAB_COLUMNS = 2
 
 /** The Quick view: the visible items as wrapping tabs, the selected one open below ([headBody] draws a head item's body). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -53,7 +55,7 @@ internal fun QuickRoot(
     activeTab: FxCardId?,
     onSelectTab: (FxCardId) -> Unit,
     onOpenPro: () -> Unit,
-    headBody: @Composable (FxCardId) -> Unit,
+    headBody: @Composable (FxCardId, CardColumns) -> Unit,
     rows: List<ParameterRow>,
     valueOf: (ParameterId) -> Float,
     outputOf: (ParameterId) -> Float,
@@ -64,9 +66,10 @@ internal fun QuickRoot(
     glyphs: NumberGlyphs,
     shown: (String) -> String,
     uiLog: UiLog?,
-    piano: Boolean,
+    layout: QuickLayout,
 ) {
     val theme = AppTheme.values
+    val columns = layout.cardColumns
     val uiWriter = rememberUiLineWriter(uiLog)
     val tabScrollState = rememberScrollState()
     val cardScrollState = rememberScrollState()
@@ -91,8 +94,8 @@ internal fun QuickRoot(
             horizontalArrangement = Arrangement.Start,
             verticalArrangement = Arrangement.Top,
         ) {
-            if (piano) {
-                for (line in visibleCards.chunked(PIANO_COLUMNS)) EvenLine(line, PIANO_COLUMNS, tab)
+            if (layout == QuickLayout.TabsBeside) {
+                for (line in visibleCards.chunked(TAB_COLUMNS)) EvenLine(line, TAB_COLUMNS, tab)
             } else {
                 for (card in visibleCards) tab(card, Modifier)
             }
@@ -128,7 +131,7 @@ internal fun QuickRoot(
                     onToggleOn = onToggleOnOf(activeCard, dispatch),
                 ) {
                     if (activeCard.id in FxCardId.HEAD_ITEMS) {
-                        headBody(activeCard.id)
+                        headBody(activeCard.id, columns)
                     } else {
                         FxCardBody(
                             model = rememberCardBody(activeCard, dispatch),
@@ -140,7 +143,7 @@ internal fun QuickRoot(
                             glyphs = glyphs,
                             shown = shown,
                             uiLog = uiLog,
-                            piano = piano,
+                            columns = columns,
                         )
                     }
                 }
@@ -148,7 +151,7 @@ internal fun QuickRoot(
         }
     }
 
-    if (piano) {
+    if (layout == QuickLayout.TabsBeside) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = theme.spacing.small, vertical = theme.spacing.labelGap),
             horizontalArrangement = Arrangement.spacedBy(theme.spacing.small),

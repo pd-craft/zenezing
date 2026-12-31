@@ -49,7 +49,7 @@ internal fun ProRoot(
     cards: List<FxCardState>,
     expandedCard: FxCardId?,
     onToggleExpand: (FxCardId) -> Unit,
-    headBody: @Composable (FxCardId) -> Unit,
+    headBody: @Composable (FxCardId, CardColumns) -> Unit,
     currentBankName: String?,
     onOpenInstrument: () -> Unit,
     rows: List<ParameterRow>,
@@ -104,7 +104,7 @@ internal fun ProRoot(
                         stringResource(if (shapeOpen) Res.string.fx_collapse_card_desc else Res.string.fx_expand_card_desc, title),
                     onToggleExpand = { shapeOpen = !shapeOpen },
                 ) {
-                    headBody(FxCardId.Shape)
+                    headBody(FxCardId.Shape, CardColumns.One)
                 }
                 Divider()
             }
@@ -125,7 +125,7 @@ internal fun ProRoot(
                         stringResource(if (gesturesOpen) Res.string.fx_collapse_card_desc else Res.string.fx_expand_card_desc, title),
                     onToggleExpand = { gesturesOpen = !gesturesOpen },
                 ) {
-                    headBody(FxCardId.Gestures)
+                    headBody(FxCardId.Gestures, CardColumns.One)
                 }
                 Divider()
             }
@@ -162,6 +162,7 @@ internal fun ProRoot(
                         glyphs = glyphs,
                         shown = shown,
                         uiLog = uiLog,
+                        columns = CardColumns.One,
                     )
                 }
                 Divider()

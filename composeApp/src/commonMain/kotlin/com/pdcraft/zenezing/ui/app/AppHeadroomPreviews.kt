@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.window.core.layout.WindowSizeClass
 import com.pdcraft.zenezing.domain.bank.FIRST_BANK
 import com.pdcraft.zenezing.domain.bank.layoutNotes
 import com.pdcraft.zenezing.domain.catalogue.ParameterCatalogue
@@ -15,7 +17,6 @@ import com.pdcraft.zenezing.domain.presets.FactoryPresets
 import com.pdcraft.zenezing.domain.presets.PresetLibrary
 import com.pdcraft.zenezing.domain.settings.AnimationRate
 import com.pdcraft.zenezing.domain.touch.PadLayoutMode
-import com.pdcraft.zenezing.domain.touch.PadTiling
 import com.pdcraft.zenezing.domain.touch.PianoShown
 import com.pdcraft.zenezing.domain.touch.pianoBlackShare
 import com.pdcraft.zenezing.services.state.api.PlayView
@@ -41,18 +42,41 @@ import com.pdcraft.zenezing.ui.theme.atHeadroom
 
 private val PREVIEW_NO_OP_PAD = PadDownListener { _, _, _, _, _, _ -> false }
 
-@Suppress("LongMethod", "LongParameterList") // Preview wiring every AppScaffold slot at the text headroom (`TextHeadroom.kt`).
+/** What a preview shows below the header: pads in the arrangement it names, or the piano's keys, whose arrangement follows from them. */
+private sealed interface PreviewedInstrument {
+    data class Pads(val arrangement: ScreenArrangement) : PreviewedInstrument
+
+    data class Keys(val piano: ShownPiano.Keys) : PreviewedInstrument
+}
+
+/** The metrics of a flat window of [width] × [height]. */
+private fun flatWindow(sizeClass: WindowSizeClassBucket, width: Dp, height: Dp): AdaptiveWindowMetrics =
+    AdaptiveWindowMetrics(
+        widthBucket = sizeClass,
+        compactHeight = height.value < WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND,
+        widthDp = width.value,
+        heightDp = height.value,
+        isTabletop = false,
+    )
+
+@Suppress("LongMethod") // Preview wiring every AppScaffold slot at the text headroom (`TextHeadroom.kt`).
 @Composable
 private fun HeadroomScaffoldPreview(
     sizeClass: WindowSizeClassBucket,
-    arrangement: ScreenArrangement,
+    instrument: PreviewedInstrument,
     view: PlayView,
     pickerOpen: Boolean = false,
     padLayoutOpen: Boolean = false,
-    piano: ShownPiano = ShownPiano.None,
-    stripFavourites: Boolean = false,
 ) {
     val state = State.initial(ParameterCatalogue.rows)
+    val piano =
+        when (instrument) {
+            is PreviewedInstrument.Pads -> ShownPiano.None
+            is PreviewedInstrument.Keys -> instrument.piano
+        }
+    val form = playForm(piano, state.settings.pianoView, sizeClass)
+    val stripFavourites = form.favourites == FavouritesPlace.Strip
+    val padLayout = if (piano is ShownPiano.Keys) PadLayoutMode.Piano else state.settings.padLayout
     val currentBank = FIRST_BANK
     val currentBankName = bankName(currentBank)
     val factoryLibrary = FactoryPresets.defaultLibrary()
@@ -64,7 +88,7 @@ private fun HeadroomScaffoldPreview(
             uiLog = null,
             columns = columns,
             loading = false,
-            pianoStrip = stripFavourites,
+            compact = stripFavourites,
             modifier = rowModifier,
             shown = ::atHeadroom,
         )
@@ -72,18 +96,22 @@ private fun HeadroomScaffoldPreview(
     AppTheme(sizeClass = sizeClass) {
         BoxWithConstraints {
             AppScaffold(
-                arrangement = arrangement,
+                arrangement =
+                    when (instrument) {
+                        is PreviewedInstrument.Pads -> instrument.arrangement
+                        is PreviewedInstrument.Keys ->
+                            themedArrangement(flatWindow(sizeClass, maxWidth, maxHeight), piano, view, ownFavouritesRow = !stripFavourites)
+                    },
                 safeWidth = maxWidth,
                 safeHeight = maxHeight,
                 viewOpen = view != PlayView.Stage,
                 instrumentScale = instrumentScale(view),
-                pianoHeights = shownPianoHeights(piano, maxHeight, favouritesRow = !stripFavourites),
                 header = {
                     InstrumentHeader(
                         view = view,
                         showQuick = true,
                         showPro = true,
-                        padTiling = if (piano is ShownPiano.Keys) PadTiling.Keys else state.settings.padLayout.tiling,
+                        padTiling = padLayout.tiling,
                         padLayoutOpen = padLayoutOpen,
                         settingsOpen = false,
                         onShowView = {},
@@ -98,8 +126,7 @@ private fun HeadroomScaffoldPreview(
                                 favouritesRow(PresetLibrary.MAX_PINNED_PRESETS, Modifier.weight(pinnedCount))
                             }
                         },
-                        showPianoView = piano is ShownPiano.Keys,
-                        pianoStrip = piano is ShownPiano.Keys,
+                        form = form.header,
                     )
                 },
                 viewArea = {
@@ -112,7 +139,7 @@ private fun HeadroomScaffoldPreview(
                             currentBankName = currentBankName,
                             onOpenInstrument = {},
                             uiLog = null,
-                            piano = piano is ShownPiano.Keys,
+                            quickLayout = form.quick,
                         )
                     }
                 },
@@ -190,7 +217,7 @@ private fun HeadroomScaffoldPreview(
 private fun NarrowPhoneFullScreenFxHeadroomPreview() {
     HeadroomScaffoldPreview(
         sizeClass = WindowSizeClassBucket.Compact,
-        arrangement = ScreenArrangement.PhonePortraitFullScreenFx,
+        instrument = PreviewedInstrument.Pads(ScreenArrangement.PhonePortraitFullScreenFx),
         view = PlayView.Quick,
     )
 }
@@ -201,7 +228,7 @@ private fun NarrowPhoneFullScreenFxHeadroomPreview() {
 private fun NarrowPhoneInlineFxHeadroomPreview() {
     HeadroomScaffoldPreview(
         sizeClass = WindowSizeClassBucket.Compact,
-        arrangement = ScreenArrangement.PhonePortrait,
+        instrument = PreviewedInstrument.Pads(ScreenArrangement.PhonePortrait),
         view = PlayView.Quick,
     )
 }
@@ -212,7 +239,7 @@ private fun NarrowPhoneInlineFxHeadroomPreview() {
 private fun NarrowPhoneBankPickerHeadroomPreview() {
     HeadroomScaffoldPreview(
         sizeClass = WindowSizeClassBucket.Compact,
-        arrangement = ScreenArrangement.PhonePortrait,
+        instrument = PreviewedInstrument.Pads(ScreenArrangement.PhonePortrait),
         view = PlayView.Stage,
         pickerOpen = true,
     )
@@ -224,7 +251,7 @@ private fun NarrowPhoneBankPickerHeadroomPreview() {
 private fun NarrowPhonePadLayoutPickerHeadroomPreview() {
     HeadroomScaffoldPreview(
         sizeClass = WindowSizeClassBucket.Compact,
-        arrangement = ScreenArrangement.PhonePortrait,
+        instrument = PreviewedInstrument.Pads(ScreenArrangement.PhonePortrait),
         view = PlayView.Stage,
         padLayoutOpen = true,
     )
@@ -236,7 +263,7 @@ private fun NarrowPhonePadLayoutPickerHeadroomPreview() {
 private fun PhoneLandscapeHeadroomPreview() {
     HeadroomScaffoldPreview(
         sizeClass = WindowSizeClassBucket.Medium,
-        arrangement = ScreenArrangement.PhoneLandscape,
+        instrument = PreviewedInstrument.Pads(ScreenArrangement.PhoneLandscape),
         view = PlayView.Quick,
     )
 }
@@ -247,7 +274,7 @@ private fun PhoneLandscapeHeadroomPreview() {
 private fun MediumPortraitHeadroomPreview() {
     HeadroomScaffoldPreview(
         sizeClass = WindowSizeClassBucket.Medium,
-        arrangement = ScreenArrangement.LargePortrait,
+        instrument = PreviewedInstrument.Pads(ScreenArrangement.LargePortrait),
         view = PlayView.Quick,
     )
 }
@@ -258,7 +285,7 @@ private fun MediumPortraitHeadroomPreview() {
 private fun ExpandedLandscapeHeadroomPreview() {
     HeadroomScaffoldPreview(
         sizeClass = WindowSizeClassBucket.Expanded,
-        arrangement = ScreenArrangement.ExpandedLandscape,
+        instrument = PreviewedInstrument.Pads(ScreenArrangement.ExpandedLandscape),
         view = PlayView.Quick,
     )
 }
@@ -269,9 +296,7 @@ private fun ExpandedLandscapeHeadroomPreview() {
 private fun PianoHeadroomPreview() {
     HeadroomScaffoldPreview(
         sizeClass = WindowSizeClassBucket.Medium,
-        arrangement = ScreenArrangement.Piano,
+        instrument = PreviewedInstrument.Keys(ShownPiano.Keys(PianoShown.Wide, viewOpen = true)),
         view = PlayView.Quick,
-        piano = ShownPiano.Keys(PianoShown.Wide, viewOpen = true),
-        stripFavourites = true,
     )
 }

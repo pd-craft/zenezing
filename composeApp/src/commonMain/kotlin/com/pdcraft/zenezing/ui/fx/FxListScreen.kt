@@ -53,8 +53,8 @@ internal fun FxListScreen(
     view: PlayView,
     currentBankName: String?,
     onOpenInstrument: () -> Unit,
+    quickLayout: QuickLayout,
     modifier: Modifier = Modifier,
-    piano: Boolean = false,
 ) {
     FxList(
         state,
@@ -64,7 +64,7 @@ internal fun FxListScreen(
         currentBankName = currentBankName,
         onOpenInstrument = onOpenInstrument,
         uiLog = uiLog,
-        piano = piano,
+        quickLayout = quickLayout,
         modifier = modifier,
     )
 }
@@ -81,8 +81,8 @@ internal fun FxList(
     currentBankName: String?,
     onOpenInstrument: () -> Unit,
     uiLog: UiLog?,
+    quickLayout: QuickLayout,
     modifier: Modifier = Modifier,
-    piano: Boolean = false,
 ) {
     // The sliders' live markers call this at draw time, so a slide redraws them without recomposing their rows.
     val currentState by rememberUpdatedState(state)
@@ -113,10 +113,11 @@ internal fun FxList(
         }
     }
     // A head item's body: under its Pro head, and its Quick tab's open card.
-    val headBody: @Composable (FxCardId) -> Unit = { item ->
+    val headBody: @Composable (FxCardId, CardColumns) -> Unit = { item, columns ->
         when (item) {
             FxCardId.Shape ->
-                ShapeSection(state.macros, { macro, position -> dispatch(SetMacro(macro, position, ActionSource.User)) }, shown, piano)
+                ShapeSection(state.macros, { macro, position -> dispatch(SetMacro(macro, position, ActionSource.User)) }, shown, columns)
+            // The Gestures sliders stay in one column on the piano (owner 2026-12-31), so this body takes no columns.
             FxCardId.Gestures ->
                 GesturesSection(
                     state.gestureSlots,
@@ -153,7 +154,7 @@ internal fun FxList(
                     glyphs = glyphs,
                     shown = shown,
                     uiLog = uiLog,
-                    piano = piano,
+                    layout = quickLayout,
                 )
             } else {
                 ProRoot(

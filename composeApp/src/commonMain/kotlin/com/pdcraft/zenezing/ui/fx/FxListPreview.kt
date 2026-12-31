@@ -25,6 +25,7 @@ private fun FxListHeadroomPreview() {
             currentBankName = null,
             onOpenInstrument = {},
             uiLog = null,
+            quickLayout = QuickLayout.TabsAbove,
             modifier = Modifier,
         )
     }
@@ -43,6 +44,7 @@ private fun FxListProHeadroomPreview() {
             currentBankName = stringResource(Res.string.bank_tubular_glockenspiel),
             onOpenInstrument = {},
             uiLog = null,
+            quickLayout = QuickLayout.TabsAbove,
             modifier = Modifier,
         )
     }

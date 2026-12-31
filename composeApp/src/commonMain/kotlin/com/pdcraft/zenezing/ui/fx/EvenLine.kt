@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/** The columns of Quick's tabs and of an open card's sliders beside the piano's keys, where the view area is short and wide. */
-internal const val PIANO_COLUMNS = 2
-
 /**
  * One line of up to [columns] equal cells; [cell] gives its item the modifier that sizes it. A line with fewer items keeps its end
  * empty. Weights, not a share of the width: two rounded halves of an odd pixel width would not fit beside each other.
